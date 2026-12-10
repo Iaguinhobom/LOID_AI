@@ -1,3 +1,4 @@
+ HEAD
 # LOID AI — primeira versão funcional
 
 Uma plataforma web de chat com interface própria, histórico local e backend intermediário para conectar provedores compatíveis com a API de Chat Completions da OpenAI. Preparada para Cloudflare Workers + Static Assets.
@@ -77,3 +78,6 @@ Os testes usam um endpoint fictício e não fazem chamadas à API NabeesTech. Pa
 ## Limites e segurança do protótipo
 
 O login é uma senha compartilhada para uma versão de testes, não um sistema de contas. Antes de abrir publicamente, adicione autenticação por usuário, proteção antiabuso no edge, observabilidade e armazenamento persistente. Não publique a senha de acesso nem as chaves das APIs. As mensagens enviadas ao chat são encaminhadas ao provedor selecionado; confira a política de privacidade do provedor antes de enviar informações pessoais.
+
+# LOID_AI
+ 3951859e4cef74e11054fa5f559a484599a1a82e

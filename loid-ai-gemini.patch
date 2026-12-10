@@ -1,0 +1,293 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 31f61ce..fb0b126 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -7,7 +7,7 @@ Construir uma plataforma web de chat com múltiplos provedores de IA, visual pre
+ - Frontend sem framework: `public/index.html`, `public/styles.css`, `public/app.js`.
+ - Backend: Cloudflare Worker em `src/worker.js`.
+ - Hospedagem dos arquivos estáticos e API no mesmo Worker, configurada em `wrangler.toml`.
+-- Segredos do provedor são lidos somente no Worker por `PROVIDERS_JSON`.
++- Provedor padrão: Google Gemini, chave lida somente no Worker por `GEMINI_API_KEY` (modelo opcional em `GEMINI_MODEL`). `PROVIDERS_JSON` é opcional, para provedores extras.
+ - Sessão de acesso compartilhado usa `APP_ACCESS_PASSWORD` e `SESSION_SECRET`.
+ - Histórico é local no navegador (`localStorage`); não existe banco ou sincronização ainda.
+ 
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ac40c91..e7c2deb 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,9 @@
++# LOID AI — 0.2.0
++
++- Google Gemini como provedor padrão via `GEMINI_API_KEY` (endpoint OpenAI-compatible, modelo `gemini-3.5-flash-lite`, configurável por `GEMINI_MODEL`).
++- `PROVIDERS_JSON` deixou de ser obrigatório; agora só adiciona provedores extras.
++- `wrangler.toml`: Secrets obrigatórios passam a ser `APP_ACCESS_PASSWORD`, `SESSION_SECRET` e `GEMINI_API_KEY`.
++
+ # LOID AI — 0.1.0
+ 
+ - Primeira interface web responsiva.
+diff --git a/README.md b/README.md
+index 0af72c1..9bdf504 100644
+--- a/README.md
++++ b/README.md
+@@ -19,14 +19,14 @@ Uma plataforma web de chat com interface própria, histórico local e backend in
+ - Não há cadastro individual, banco de dados ou sincronização de conversas entre dispositivos. O histórico fica no `localStorage` do navegador.
+ - Não há upload de imagens/arquivos, voz ou geração de imagens.
+ - O chat usa resposta JSON normal (`stream: false`); streaming ainda depende de validar a compatibilidade do provedor.
+-- A API NabeesTech ainda precisa ser testada com uma chave válida. O site não contém token e não deve ser considerado conectado antes dessa configuração.
++- O provedor padrão é o Google Gemini (`gemini-3.5-flash-lite`), via endpoint compatível com OpenAI. A chave fica apenas no Secret `GEMINI_API_KEY`.
+ - Não há domínio próprio. O primeiro deploy pode usar o subdomínio gratuito `*.workers.dev`, sujeito à disponibilidade e às condições da Cloudflare.
+ 
+ ## Requisitos
+ 
+ - Node.js 20 ou superior.
+ - Conta Cloudflare com Workers habilitado.
+-- Uma chave válida de pelo menos um provedor compatível com `POST /v1/chat/completions`.
++- Uma chave da API Gemini (Google AI Studio).
+ 
+ ## Rodar localmente
+ 
+@@ -36,36 +36,33 @@ Uma plataforma web de chat com interface própria, histórico local e backend in
+ 4. Edite `.dev.vars` e substitua os valores de exemplo. Nunca compartilhe o token nem envie `.dev.vars` ao GitHub.
+ 5. Inicie: `npm run dev`.
+ 
+-Exemplo do conteúdo de `PROVIDERS_JSON` (substitua o token no seu ambiente local):
+-
+-```json
+-[
+-  {
+-    "id": "nabees-uncensored",
+-    "name": "NabeesTech Uncensored",
+-    "model": "uncensored",
+-    "endpoint": "https://uncensored.nabeestech.com/v1/chat/completions",
+-    "apiKey": "SUA_CHAVE_AQUI",
+-    "enabled": true,
+-    "description": "Modelo experimental via NabeesTech"
+-  }
+-]
++Variáveis em `.dev.vars`:
++
++```
++APP_ACCESS_PASSWORD=sua-senha-longa
++SESSION_SECRET=um-segredo-aleatorio-com-32-ou-mais-caracteres
++GEMINI_API_KEY=SUA_CHAVE_GEMINI
+ ```
+ 
+-Para adicionar outros modelos, acrescente novos objetos com `id` único, `name`, `model`, `endpoint`, `apiKey` e `enabled: true`. O seletor recebe apenas IDs e nomes; endpoints e tokens não são enviados ao navegador.
++Opcionais:
++
++- `GEMINI_MODEL` — troca o modelo Gemini (padrão: `gemini-3.5-flash-lite`).
++- `PROVIDERS_JSON` — lista de provedores extras OpenAI-compatible (`id`, `name`, `model`, `endpoint`, `apiKey`, `enabled`). Não é mais obrigatório; se for inválido, é ignorado e o Gemini continua funcionando. O seletor recebe apenas IDs e nomes; endpoints e tokens não são enviados ao navegador.
+ 
+ ## Publicar na Cloudflare Workers
+ 
+ 1. Faça login no Wrangler: `npx wrangler login`.
+-2. Defina os três Secrets no projeto:
++2. Defina os três Secrets no Worker `loid-ai` (rode os comandos dentro da pasta do projeto):
+    - `npx wrangler secret put APP_ACCESS_PASSWORD` — senha compartilhada para entrar no site (use uma senha longa e não reutilize sua senha pessoal).
+    - `npx wrangler secret put SESSION_SECRET` — segredo aleatório com pelo menos 32 caracteres.
+-   - `npx wrangler secret put PROVIDERS_JSON` — cole o JSON completo com os provedores e suas chaves.
++   - `npx wrangler secret put GEMINI_API_KEY` — sua chave da API Gemini.
+ 3. Publique: `npm run deploy`.
+ 4. O Wrangler informará o endereço `https://loid-ai.<seu-identificador>.workers.dev` se o subdomínio Workers estiver habilitado.
+ 
+ Também é possível criar os Secrets no painel Cloudflare: Workers & Pages → selecione o Worker → Settings → Variables and Secrets → Add → Secret. Use exatamente os nomes acima.
+ 
++**Importante:** o `wrangler.toml` declara esses três nomes em `[secrets] required`, e o `wrangler deploy` falha se algum deles não existir como Secret de runtime do Worker `loid-ai`. Valores cadastrados em Settings → Build → *Variables and secrets* (Workers Builds) existem só durante o build e não contam; Secrets de outro Worker, de um projeto Pages ou de outro ambiente (`--env`) também não.
++
+ **Atenção:** `wrangler secret put` cria uma nova versão e pode publicar imediatamente. Configure primeiro os Secrets no painel e depois faça o deploy, ou siga com cuidado o fluxo do Wrangler. Não coloque chaves em `[vars]`, `wrangler.toml`, HTML, JavaScript do navegador ou repositório Git.
+ 
+ ## Testes
+@@ -73,7 +70,7 @@ Também é possível criar os Secrets no painel Cloudflare: Workers & Pages →
+ - Checagem de sintaxe: `npm run check`
+ - Testes de rotas e sessão: `npm test`
+ 
+-Os testes usam um endpoint fictício e não fazem chamadas à API NabeesTech. Para validar a API real, configure a sua chave e faça um teste manual com uma mensagem simples.
++Os testes simulam a resposta do provedor e não fazem chamadas reais à API Gemini. Para validar a API real, configure a sua chave e faça um teste manual com uma mensagem simples.
+ 
+ ## Limites e segurança do protótipo
+ 
+diff --git a/public/app.js b/public/app.js
+index 4b0979b..010f50e 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -270,7 +270,7 @@ function showSetupGate() {
+   showGate('Seu ambiente está quase pronto', 'O site já está instalado, mas falta configurar as credenciais de acesso e pelo menos um provedor de IA no servidor.', `
+     <div class="setup-box"><strong>Configuração necessária</strong><p>Adicione três Secrets no Cloudflare Worker. As chaves ficam no servidor e nunca são enviadas para o navegador.</p><code>APP_ACCESS_PASSWORD
+ SESSION_SECRET
+-PROVIDERS_JSON</code><p>O arquivo README do pacote explica como configurar cada um, inclusive a API NabeesTech que você compartilhou.</p></div>
++GEMINI_API_KEY</code><p>O arquivo README do pacote explica como configurar cada um.</p></div>
+     <div class="setup-note">Esta é uma tela de preparação. Nenhuma API foi chamada e nenhuma chave foi solicitada aqui.</div>`, 'AMBIENTE NÃO CONFIGURADO');
+   setConnection(false, 'Configuração pendente');
+   backendAvailable = false; authenticated = false; updateComposer();
+diff --git a/src/worker.js b/src/worker.js
+index 1e0b4c8..106face 100644
+--- a/src/worker.js
++++ b/src/worker.js
+@@ -80,15 +80,32 @@ async function verifySession(token, secret) {
+   }
+ }
+ 
+-function getProviders(env) {
++const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
++const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
++
++function getGeminiProvider(env) {
++  const apiKey = String(env.GEMINI_API_KEY || "").trim();
++  if (!apiKey) return null;
++  return {
++    id: "gemini",
++    name: "Google Gemini",
++    model: String(env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL).trim(),
++    endpoint: GEMINI_ENDPOINT,
++    apiKey,
++    description: "Google Gemini API",
++  };
++}
++
++// PROVIDERS_JSON é opcional: só adiciona provedores extras além do Gemini.
++function getExtraProviders(env) {
+   if (!env.PROVIDERS_JSON) return [];
+   let parsed;
+   try {
+     parsed = JSON.parse(env.PROVIDERS_JSON);
+   } catch {
+-    throw new Error("PROVIDERS_JSON não contém um JSON válido.");
++    return [];
+   }
+-  if (!Array.isArray(parsed)) throw new Error("PROVIDERS_JSON deve ser uma lista de provedores.");
++  if (!Array.isArray(parsed)) return [];
+   return parsed
+     .filter((provider) => provider && provider.enabled !== false)
+     .map((provider) => ({
+@@ -102,10 +119,16 @@ function getProviders(env) {
+     .filter((provider) => provider.id && provider.model && /^https:\/\//i.test(provider.endpoint) && provider.apiKey);
+ }
+ 
++function getProviders(env) {
++  const gemini = getGeminiProvider(env);
++  const extras = getExtraProviders(env).filter((provider) => !gemini || provider.id !== gemini.id);
++  return gemini ? [gemini, ...extras] : extras;
++}
++
+ function configured(env) {
+   if (!env.APP_ACCESS_PASSWORD || String(env.APP_ACCESS_PASSWORD).length < 10) return false;
+   if (!env.SESSION_SECRET || String(env.SESSION_SECRET).length < 32) return false;
+-  try { return getProviders(env).length > 0; } catch { return false; }
++  return getProviders(env).length > 0;
+ }
+ 
+ function sameOrigin(request) {
+diff --git a/test/worker.test.mjs b/test/worker.test.mjs
+index 78ff3cc..669bdf7 100644
+--- a/test/worker.test.mjs
++++ b/test/worker.test.mjs
+@@ -5,10 +5,7 @@ import worker from '../src/worker.js';
+ const env = {
+   APP_ACCESS_PASSWORD: 'test-password-strong',
+   SESSION_SECRET: 'session-secret-for-tests-at-least-32-chars',
+-  PROVIDERS_JSON: JSON.stringify([{
+-    id: 'nabees-test', name: 'NabeesTech test', model: 'uncensored',
+-    endpoint: 'https://api.example.test/v1/chat/completions', apiKey: 'test-api-key', enabled: true,
+-  }]),
++  GEMINI_API_KEY: 'test-api-key',
+ };
+ 
+ function request(path, options = {}) {
+@@ -59,17 +56,44 @@ test('models route requires an authenticated session', async () => {
+ test('chat route requires an authenticated session', async () => {
+   const response = await worker.fetch(request('/api/chat', {
+     method: 'POST', headers: { origin: 'https://loid-ai.test', 'content-type': 'application/json' },
+-    body: JSON.stringify({ model: 'nabees-test', messages: [{ role: 'user', content: 'Oi' }] }),
++    body: JSON.stringify({ model: 'gemini', messages: [{ role: 'user', content: 'Oi' }] }),
+   }), env);
+   assert.equal(response.status, 401);
+ });
+ 
+-test('invalid provider JSON does not mark the environment configured', async () => {
+-  const badEnv = { ...env, PROVIDERS_JSON: '{not-json' };
+-  const response = await worker.fetch(request('/api/health'), badEnv);
++test('missing GEMINI_API_KEY does not mark the environment configured', async () => {
++  const { GEMINI_API_KEY, ...noKeyEnv } = env;
++  const response = await worker.fetch(request('/api/health'), noKeyEnv);
+   assert.equal((await response.json()).configured, false);
+ });
+ 
++test('PROVIDERS_JSON is optional and an invalid value does not break Gemini', async () => {
++  const response = await worker.fetch(request('/api/health'), { ...env, PROVIDERS_JSON: '{not-json' });
++  assert.equal((await response.json()).configured, true);
++});
++
++test('authenticated session lists Gemini without exposing endpoint or key', async () => {
++  const login = await worker.fetch(request('/api/login', {
++    method: 'POST', headers: { origin: 'https://loid-ai.test', 'content-type': 'application/json' },
++    body: JSON.stringify({ password: env.APP_ACCESS_PASSWORD }),
++  }), env);
++  const cookie = login.headers.get('set-cookie').split(';')[0];
++  const response = await worker.fetch(request('/api/models', { headers: { cookie } }), env);
++  const data = await response.json();
++  assert.deepEqual(data.models, [{ id: 'gemini', name: 'Google Gemini', model: 'gemini-3.5-flash-lite', description: 'Google Gemini API' }]);
++  assert.equal(JSON.stringify(data).includes('test-api-key'), false);
++});
++
++test('GEMINI_MODEL overrides the default model', async () => {
++  const login = await worker.fetch(request('/api/login', {
++    method: 'POST', headers: { origin: 'https://loid-ai.test', 'content-type': 'application/json' },
++    body: JSON.stringify({ password: env.APP_ACCESS_PASSWORD }),
++  }), env);
++  const cookie = login.headers.get('set-cookie').split(';')[0];
++  const response = await worker.fetch(request('/api/models', { headers: { cookie } }), { ...env, GEMINI_MODEL: 'gemini-3.8-flash' });
++  assert.equal((await response.json()).models[0].model, 'gemini-3.8-flash');
++});
++
+ test('chat proxies the prompt and returns final content without exposing provider credentials', async () => {
+   const login = await worker.fetch(request('/api/login', {
+     method: 'POST', headers: { origin: 'https://loid-ai.test', 'content-type': 'application/json' },
+@@ -78,10 +102,13 @@ test('chat proxies the prompt and returns final content without exposing provide
+   const cookie = login.headers.get('set-cookie').split(';')[0];
+   const originalFetch = globalThis.fetch;
+   let receivedAuthorization = '';
++  let receivedUrl = '';
+   globalThis.fetch = async (_url, options) => {
++    receivedUrl = String(_url);
+     receivedAuthorization = new Headers(options.headers).get('authorization');
+     const sent = JSON.parse(options.body);
+-    assert.equal(sent.model, 'uncensored');
++    assert.equal(sent.model, 'gemini-3.5-flash-lite');
++    assert.equal(sent.messages[0].role, 'system');
+     assert.equal(sent.messages.at(-1).content, 'Oi LOID');
+     return new Response(JSON.stringify({ choices: [{ message: { content: 'Olá! Como posso ajudar?' } }] }), {
+       status: 200, headers: { 'content-type': 'application/json' },
+@@ -90,12 +117,13 @@ test('chat proxies the prompt and returns final content without exposing provide
+   try {
+     const response = await worker.fetch(request('/api/chat', {
+       method: 'POST', headers: { cookie, origin: 'https://loid-ai.test', 'content-type': 'application/json' },
+-      body: JSON.stringify({ model: 'nabees-test', messages: [{ role: 'user', content: 'Oi LOID' }] }),
++      body: JSON.stringify({ model: 'gemini', messages: [{ role: 'user', content: 'Oi LOID' }] }),
+     }), env);
+     assert.equal(response.status, 200);
+     const data = await response.json();
+     assert.equal(data.content, 'Olá! Como posso ajudar?');
+     assert.equal(receivedAuthorization, 'Bearer test-api-key');
++    assert.equal(receivedUrl, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+     assert.equal(JSON.stringify(data).includes('test-api-key'), false);
+   } finally { globalThis.fetch = originalFetch; }
+ });
+@@ -113,7 +141,7 @@ test('chat does not expose a reasoning-only provider field as the answer', async
+   try {
+     const response = await worker.fetch(request('/api/chat', {
+       method: 'POST', headers: { cookie, origin: 'https://loid-ai.test', 'content-type': 'application/json' },
+-      body: JSON.stringify({ model: 'nabees-test', messages: [{ role: 'user', content: 'Pergunta' }] }),
++      body: JSON.stringify({ model: 'gemini', messages: [{ role: 'user', content: 'Pergunta' }] }),
+     }), env);
+     assert.equal(response.status, 502);
+     const data = await response.json();
+diff --git a/wrangler.toml b/wrangler.toml
+index f22f41e..ac0754e 100644
+--- a/wrangler.toml
++++ b/wrangler.toml
+@@ -12,4 +12,4 @@ run_worker_first = ["/api/*"]
+ enabled = true
+ 
+ [secrets]
+-required = ["APP_ACCESS_PASSWORD", "SESSION_SECRET", "PROVIDERS_JSON"]
++required = ["APP_ACCESS_PASSWORD", "SESSION_SECRET", "GEMINI_API_KEY"]

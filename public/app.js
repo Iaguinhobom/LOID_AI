@@ -343,15 +343,12 @@ async function initialize() {
     if (!response.ok) throw new Error('API indisponível');
     const data = await response.json();
     configured = Boolean(data.configured); authenticated = Boolean(data.authenticated); backendAvailable = true;
-    if (!configured) { showSetupGate(); return; }
     if (!authenticated) { showLoginGate(); return; }
     els.gate.classList.add('hidden');
     await loadModels();
     setConnection(models.length > 0, models.length ? 'Modelos conectados' : 'Sem modelos');
   } catch {
-    configured = false; backendAvailable = false; showSetupGate();
-    els.gateDescription.textContent = 'Não foi possível alcançar o backend. Confira o deploy do Worker e tente atualizar esta página.';
-    els.gateContent.innerHTML = '<div class="setup-box"><strong>Backend não encontrado</strong><p>O frontend abriu, mas /api/session não respondeu. Em hospedagem local, rode <code>npm run dev</code> para iniciar também o Worker.</p></div>';
+    backendAvailable = false; showLoginGate('O servidor não respondeu. Atualize a página e tente de novo.');
   }
   renderHistory(); renderConversation(); updateComposer();
 }

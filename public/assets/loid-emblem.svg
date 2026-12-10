@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="steel" x1="35" y1="20" x2="220" y2="244" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".22" stop-color="#9ba1ac"/><stop offset=".46" stop-color="#f3f4f7"/><stop offset=".7" stop-color="#626975"/><stop offset="1" stop-color="#d5d8df"/></linearGradient>
+    <linearGradient id="red" x1="128" y1="18" x2="128" y2="241" gradientUnits="userSpaceOnUse"><stop stop-color="#ff9aa5"/><stop offset=".3" stop-color="#fa334e"/><stop offset=".72" stop-color="#a70e2b"/><stop offset="1" stop-color="#ff596c"/></linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <path d="M128 7 153 42 193 29 196 71 238 91 213 126 232 167 190 179 181 222 145 209 128 249 111 209 75 222 66 179 24 167 43 126 18 91 60 71 63 29 103 42 128 7Z" fill="#08090d" stroke="url(#steel)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="m128 21 19 42 31-17-7 42 40 17-32 23 20 39-43-3-14 42-14-39-14 39-14-42-43 3 20-39-32-23 40-17-7-42 31 17 19-42Z" fill="#17191f" stroke="#707783" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m128 34 13 31 20-13-5 29 29 12-24 17 15 29-34-3-14 36-14-36-34 3 15-29-24-17 29-12-5-29 20 13 13-31Z" fill="url(#red)" stroke="#ffd1d6" stroke-width="2" filter="url(#glow)"/>
+  <path d="M45 128 78 88 105 106 128 93 151 106 178 88 211 128 185 157 169 196 128 224 87 196 71 157 45 128Z" fill="#090a0e" stroke="url(#steel)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="m71 139 38-12 19 18-42 10-15-16Zm114 0-38-12-19 18 42 10 15-16Z" fill="url(#red)" stroke="#ffb6bf" stroke-width="2" filter="url(#glow)"/>
+  <path d="m97 172 31 18 31-18-12 34-19 19-19-19-12-34Z" fill="#15171d" stroke="url(#steel)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m128 188 10 10-10 18-10-18 10-10Z" fill="url(#red)" filter="url(#glow)"/>
+  <path d="m45 128 42 14m124-14-42 14M80 190l26 11m70-11-26 11" stroke="#e9edf3" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>
+</svg>

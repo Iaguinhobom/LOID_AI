@@ -1,0 +1,140 @@
+:root {
+  --loid-red: #e52e43;
+  --loid-red-bright: #ff5265;
+  --loid-red-soft: rgba(229, 46, 67, .13);
+  --loid-silver: #c3c7d0;
+}
+
+/* Conversation surface: cleaner spacing and familiar right-aligned user bubbles. */
+[data-testid="message-list"] { max-width: 860px !important; padding-top: 30px !important; padding-bottom: 34px !important; gap: 28px !important; }
+[data-testid="message-list"] article { transition: background .2s ease, border-color .2s ease; }
+[data-testid="message-list"] article.loid-user-message { grid-template-columns: minmax(0, 1fr) !important; justify-items: end; gap: 0 !important; }
+[data-testid="message-list"] article.loid-user-message > div:first-child { display: none !important; }
+[data-testid="message-list"] article.loid-user-message > div:nth-child(2) {
+  width: fit-content; max-width: min(88%, 680px); padding: 12px 16px 13px;
+  border: 1px solid rgba(244, 72, 91, .22); border-radius: 20px 20px 6px 20px;
+  background: linear-gradient(145deg, rgba(83, 25, 35, .56), rgba(31, 20, 27, .94));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
+}
+[data-testid="message-list"] article.loid-user-message p { line-height: 1.65; }
+[data-testid="message-list"] article.loid-assistant-message > div:first-child { box-shadow: 0 0 22px rgba(229, 46, 67, .1); }
+[data-testid="message-list"] article.loid-assistant-message > div:nth-child(2) { min-width: 0; }
+
+/* Settings panel additions. */
+.loid-settings-dialog > div { border-color: rgba(236, 72, 91, .22) !important; background: radial-gradient(120% 80% at 90% 0%, rgba(125, 20, 38, .18), transparent 55%), #111116 !important; }
+.loid-panel { padding: 17px; border: 1px solid rgba(255,255,255,.085); border-radius: 18px; background: linear-gradient(145deg, rgba(36, 23, 29, .76), rgba(18, 18, 24, .96)); box-shadow: inset 0 1px rgba(255,255,255,.025); }
+.loid-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.loid-eyebrow { margin: 0 0 4px; color: #ff7180; font-size: 9px; font-weight: 800; letter-spacing: .18em; }
+.loid-panel-title { margin: 0; color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.loid-muted { margin: 5px 0 0; color: #97929f; font-size: 11px; line-height: 1.55; }
+.loid-count { flex: 0 0 auto; padding: 5px 8px; border: 1px solid rgba(245,76,96,.22); border-radius: 999px; background: rgba(229,46,67,.1); color: #ff9ca7; font-size: 10px; font-weight: 700; }
+.loid-field-group { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
+.loid-field-label { color: #d9d5de; font-size: 11px; font-weight: 700; }
+.loid-input { width: 100%; min-width: 0; height: 41px; padding: 0 12px; border: 1px solid rgba(255,255,255,.11); border-radius: 11px; outline: none; background: rgba(7,7,10,.7); color: #f7f5f8; font: inherit; font-size: 12px; transition: border-color .18s, box-shadow .18s; }
+.loid-input:focus { border-color: rgba(246,76,96,.72); box-shadow: 0 0 0 3px rgba(229,46,67,.1); }
+.loid-input option { background: #141319; color: white; }
+.loid-identity-note { margin: 12px 0 2px; padding: 11px 12px; border-left: 2px solid #e43a50; border-radius: 0 10px 10px 0; background: rgba(225,48,68,.07); }
+.loid-identity-note strong { color: #ffdfe2; font-size: 11px; }
+.loid-identity-note p { margin: 4px 0 0; color: #aaa3af; font-size: 10px; line-height: 1.55; }
+.loid-divider { height: 1px; margin: 16px 0; background: linear-gradient(90deg, rgba(239,65,84,.35), rgba(255,255,255,.04)); }
+.loid-subtitle { margin: 0; color: #f3f0f5; font-size: 12px; font-weight: 800; }
+.loid-api-form { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 13px; }
+.loid-full-field { grid-column: 1 / -1; }
+.loid-primary-button { grid-column: 1 / -1; min-height: 41px; border: 1px solid rgba(255,126,139,.35); border-radius: 11px; background: linear-gradient(110deg, #b91f35, #ec4358 58%, #a91e35); color: white; font-size: 12px; font-weight: 800; box-shadow: 0 8px 20px rgba(176,26,48,.18); transition: transform .16s, filter .16s; }
+.loid-primary-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.loid-form-status { grid-column: 1 / -1; min-height: 14px; margin: -2px 0 0; color: #a8a2ae; font-size: 10px; }
+.loid-form-status[data-state="error"] { color: #ff919e; }
+.loid-form-status[data-state="success"] { color: #8fe1b0; }
+.loid-list-heading { margin: 19px 0 9px; }
+.loid-key-list { display: grid; gap: 8px; }
+.loid-key-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.025); }
+.loid-key-info { display: grid; min-width: 0; gap: 3px; }
+.loid-key-name { overflow: hidden; color: #f7f4f7; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.loid-key-provider { overflow: hidden; color: #898491; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.loid-key-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.loid-small-button, .loid-remove-button { min-height: 30px; padding: 0 9px; border: 1px solid rgba(244,77,96,.28); border-radius: 8px; background: rgba(229,46,67,.1); color: #ffb6bf; font-size: 10px; font-weight: 700; }
+.loid-small-button:disabled { opacity: .55; cursor: default; }
+.loid-remove-button { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.035); color: #aaa4b0; }
+.loid-empty-keys { padding: 13px; border: 1px dashed rgba(255,255,255,.12); border-radius: 11px; color: #888391; font-size: 11px; text-align: center; }
+.loid-security-note { margin: 13px 0 0; color: #837d8b; font-size: 9px; line-height: 1.55; }
+
+/* Provider chooser and voice control in the composer. */
+.loid-provider-selector { max-width: 145px; height: 34px; padding: 0 26px 0 9px; border: 1px solid rgba(241,81,100,.25); border-radius: 10px; outline: none; background: rgba(229,46,67,.075); color: #f6c9ce; font-size: 10px; font-weight: 700; }
+.loid-provider-selector:focus { border-color: rgba(255,94,113,.65); }
+.loid-provider-selector option { background: #171319; color: white; }
+.loid-voice-open-button { display: inline-flex; height: 34px; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid rgba(235,72,91,.28); border-radius: 10px; background: linear-gradient(120deg, rgba(142,22,42,.22), rgba(229,46,67,.11)); color: #ff9ba6; font-size: 11px; font-weight: 800; white-space: nowrap; transition: border-color .18s, background .18s; }
+.loid-voice-open-button:hover { border-color: rgba(255,95,113,.6); background: rgba(229,46,67,.2); }
+.loid-voice-open-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Full-screen voice conversation. */
+.loid-voice-layer { position: fixed; z-index: 100; inset: 0; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(5,5,8,.84); backdrop-filter: blur(18px); }
+.loid-voice-layer.is-open { display: flex; animation: loid-fade-in .2s ease; }
+.loid-voice-panel { display: flex; width: min(100%, 610px); max-height: min(92dvh, 850px); flex-direction: column; overflow: hidden; border: 1px solid rgba(250,87,106,.25); border-radius: 28px; background: radial-gradient(100% 80% at 50% 0%, rgba(126,17,37,.28), transparent 62%), #101015; box-shadow: 0 24px 100px rgba(0,0,0,.58), 0 0 55px rgba(173,28,50,.13); }
+.loid-voice-top { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.loid-voice-brand { display: flex; align-items: center; gap: 9px; color: #f4f0f4; font-size: 12px; font-weight: 900; letter-spacing: .13em; }
+.loid-voice-brand img { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 0 9px rgba(255,38,65,.45)); }
+.loid-voice-brand b { color: #f14b60; }
+.loid-voice-close { width: 34px; height: 34px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(255,255,255,.04); color: #c4bec9; font-size: 23px; line-height: 1; }
+.loid-voice-center { display: flex; flex-direction: column; align-items: center; padding: 28px 20px 19px; text-align: center; }
+.loid-voice-orb { position: relative; display: grid; width: 128px; height: 128px; place-items: center; margin: 5px 0 17px; border: 1px solid rgba(250,67,90,.36); border-radius: 50%; background: radial-gradient(circle, rgba(255,89,109,.18), rgba(145,18,41,.08) 47%, rgba(9,9,13,.9) 72%); box-shadow: 0 0 35px rgba(223,34,61,.16), inset 0 0 30px rgba(255,67,92,.08); }
+.loid-voice-orb:before, .loid-voice-orb:after { position: absolute; inset: -9px; border: 1px solid rgba(240,74,95,.18); border-radius: 50%; content: ""; }
+.loid-voice-orb:after { inset: -19px; border-color: rgba(240,74,95,.09); }
+.loid-voice-orb span { width: 66px; height: 66px; border: 1px solid rgba(255,125,139,.45); border-radius: 43% 57% 48% 52%; background: radial-gradient(circle at 35% 25%, #fb8794, #b21e36 40%, #171117 76%); box-shadow: 0 0 24px rgba(255,47,77,.45), inset 0 0 15px rgba(255,255,255,.13); transform: rotate(45deg); }
+.loid-voice-orb i { position: absolute; width: 26px; height: 3px; border-radius: 50%; background: #ffe5e8; box-shadow: 0 0 12px #ff4961; }
+.loid-voice-orb[data-state="connecting"] span { animation: loid-pulse 1.3s ease-in-out infinite; }
+.loid-voice-orb[data-state="listening"] span { animation: loid-breathe 2s ease-in-out infinite; }
+.loid-voice-orb[data-state="speaking"] span { animation: loid-speak .48s ease-in-out infinite alternate; }
+.loid-voice-orb[data-state="error"] { border-color: rgba(255,115,123,.8); }
+.loid-voice-status { margin: 0; color: #ff8d9b; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.loid-voice-center h2 { margin: 7px 0 0; color: white; font-size: 23px; font-weight: 800; letter-spacing: -.035em; }
+.loid-voice-description { margin: 6px 0 0; color: #9c96a3; font-size: 11px; }
+.loid-voice-transcript { display: flex; min-height: 105px; max-height: 220px; flex: 1 1 auto; flex-direction: column; gap: 10px; overflow: auto; margin: 0 20px; padding: 13px; border: 1px solid rgba(255,255,255,.075); border-radius: 15px; background: rgba(0,0,0,.2); }
+.loid-voice-empty { margin: auto; color: #77717f; font-size: 11px; text-align: center; }
+.loid-voice-line { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.035); }
+.loid-voice-user { border-left: 2px solid #74717a; }
+.loid-voice-assistant { border-left: 2px solid #e64258; background: rgba(229,46,67,.065); }
+.loid-voice-line-label { color: #ff9da8; font-size: 8px; font-weight: 900; letter-spacing: .13em; }
+.loid-voice-line p { margin: 3px 0 0; color: #e8e4eb; font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+.loid-voice-controls { display: flex; justify-content: center; gap: 9px; padding: 18px 20px 8px; }
+.loid-voice-start, .loid-voice-end { min-height: 42px; padding: 0 17px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: linear-gradient(110deg, #a61b32, #e23c54); color: white; font-size: 11px; font-weight: 800; box-shadow: 0 7px 20px rgba(172,28,49,.2); }
+.loid-voice-start span { margin-right: 5px; font-size: 9px; }
+.loid-voice-end { background: rgba(255,255,255,.055); color: #c9c3cf; box-shadow: none; }
+.loid-voice-end:disabled, .loid-voice-start:disabled { cursor: wait; opacity: .55; }
+.loid-voice-footnote { margin: 0; padding: 8px 20px 17px; color: #77717e; font-size: 9px; line-height: 1.5; text-align: center; }
+@keyframes loid-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loid-pulse { 50% { transform: scale(1.12) rotate(45deg); filter: brightness(1.4); } }
+@keyframes loid-breathe { 50% { transform: scale(1.09) rotate(45deg); } }
+@keyframes loid-speak { to { transform: scale(1.2) rotate(45deg); filter: brightness(1.6); } }
+
+@media (max-width: 620px) {
+  .loid-panel { padding: 13px; }
+  .loid-api-form { grid-template-columns: 1fr; }
+  .loid-full-field { grid-column: auto; }
+  .loid-provider-selector { max-width: 120px; }
+  .loid-voice-open-button { width: 36px; justify-content: center; padding: 0; font-size: 0; }
+  .loid-voice-open-button svg { width: 17px; height: 17px; }
+  [data-testid="message-list"] article.loid-user-message > div:nth-child(2) { max-width: 94%; }
+  .loid-voice-panel { border-radius: 21px; }
+  .loid-voice-orb { width: 106px; height: 106px; }
+  .loid-voice-transcript { max-height: 180px; }
+}
+
+/* Cohesive red-accent organization for the existing settings sections. */
+.loid-settings-dialog > div { width: min(100%, 690px) !important; max-width: 690px !important; max-height: 92dvh !important; }
+.loid-settings-dialog .flex-1.space-y-4.overflow-y-auto > section:not(#loid-api-manager) {
+  padding: 14px 15px; border: 1px solid rgba(255,255,255,.075); border-radius: 15px;
+  background: linear-gradient(145deg, rgba(29,25,32,.8), rgba(17,17,22,.85));
+}
+.loid-settings-dialog .flex-1.space-y-4.overflow-y-auto > section:not(#loid-api-manager) label { color: #f0eaf1 !important; font-size: 12px !important; }
+.loid-settings-dialog .flex-1.space-y-4.overflow-y-auto > section:not(#loid-api-manager) p { line-height: 1.55; }
+.loid-settings-dialog input:not([type="checkbox"]),
+.loid-settings-dialog select,
+.loid-settings-dialog textarea {
+  border-color: rgba(255,255,255,.1) !important; border-radius: 10px !important;
+  background-color: #0d0d12 !important; color: #f3eff4 !important;
+}
+.loid-settings-dialog input:focus,
+.loid-settings-dialog select:focus,
+.loid-settings-dialog textarea:focus { border-color: rgba(237,67,88,.72) !important; box-shadow: 0 0 0 3px rgba(229,46,67,.09); }
+.loid-settings-dialog h2 { letter-spacing: -.025em; }
+.loid-settings-dialog button:not(.loid-primary-button):not(.loid-small-button):not(.loid-remove-button) { transition: border-color .18s, background .18s, color .18s; }

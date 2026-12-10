@@ -268,9 +268,8 @@ function showGate(title, description, contentHTML, kicker = 'PRIME INTELLIGENCE'
 function showSetupGate() {
   currentMode = 'setup';
   showGate('Seu ambiente está quase pronto', 'O site já está instalado, mas falta configurar as credenciais de acesso e pelo menos um provedor de IA no servidor.', `
-    <div class="setup-box"><strong>Configuração necessária</strong><p>Adicione três Secrets no Cloudflare Worker. As chaves ficam no servidor e nunca são enviadas para o navegador.</p><code>APP_ACCESS_PASSWORD
-SESSION_SECRET
-PROVIDERS_JSON</code><p>O arquivo README do pacote explica como configurar cada um, inclusive a API NabeesTech que você compartilhou.</p></div>
+    <div class="setup-box"><strong>Configuração necessária</strong><p>Adicione dois Secrets no Cloudflare Worker. As chaves ficam no servidor e nunca são enviadas para o navegador.</p><code>APP_ACCESS_PASSWORD
+GEMINI_API_KEY</code><p>O arquivo README do pacote explica como configurar cada um.</p></div>
     <div class="setup-note">Esta é uma tela de preparação. Nenhuma API foi chamada e nenhuma chave foi solicitada aqui.</div>`, 'AMBIENTE NÃO CONFIGURADO');
   setConnection(false, 'Configuração pendente');
   backendAvailable = false; authenticated = false; updateComposer();

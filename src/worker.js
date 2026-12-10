@@ -1,277 +1,259 @@
-const COOKIE_NAME = "loid_ai_session";
-const SESSION_SECONDS = 60 * 60 * 8;
-const MAX_BODY_BYTES = 96 * 1024;
-const MAX_MESSAGES = 32;
-const MAX_MESSAGE_CHARS = 16000;
+const LOID_MODELS = [
+  {
+    id: "loid-balanced",
+    name: "LOID Equilibrado",
+    model: "gemini-4-hydrogen",
+    badge: "Padrão",
+    description: "Equilíbrio ideal entre velocidade, código e análise de imagens.",
+    supportsVision: true,
+    thinkingLevel: "LOW",
+  },
+  {
+    id: "loid-deep",
+    name: "LOID Profundo",
+    model: "gemini-4-hydrogen",
+    badge: "Raciocínio",
+    description: "Pensamento aprofundado para arquitetura, matemática e análise crítica.",
+    supportsVision: true,
+    thinkingLevel: "HIGH",
+  },
+  {
+    id: "loid-fast",
+    name: "LOID Rápido",
+    model: "gemini-3.5-flash-lite",
+    badge: "Leve",
+    description: "Respostas instantâneas para tarefas cotidianas e leitura rápida.",
+    supportsVision: true,
+  },
+];
 
-function json(data, status = 200, headers = {}) {
+const SYSTEM_PRESETS = [
+  {
+    id: "default",
+    label: "Assistente Geral",
+    description: "Claro, objetivo e confiável em texto, código e visão.",
+    instruction:
+      "Você é LOID AI, um assistente multimodal útil, claro e confiável. Responda no mesmo idioma usado pela pessoa (por padrão, português do Brasil). Quando receber imagens, examine os detalhes visuais com atenção (textos, interfaces, códigos, gráficos, objetos ou cenários). Não invente fatos; sinalize incertezas quando existirem. Para programação, explique as decisões principais e forneça código limpo e seguro.",
+  },
+  {
+    id: "developer",
+    label: "Engenheiro de Software",
+    description: "Foco em arquitetura, depuração, TypeScript e código pronto para produção.",
+    instruction:
+      "Você é LOID AI no modo Engenharia de Software. Priorize soluções práticas, código tipado e seguro, diagnóstico preciso de bugs e explicações técnicas objetivas. Responda no idioma do usuário.",
+  },
+  {
+    id: "vision",
+    label: "Analista Visual",
+    description: "Especializado em descrever, extrair dados e revisar interfaces ou fotos.",
+    instruction:
+      "Você é LOID AI no modo Análise Visual. Ao receber imagens, faça leitura minuciosa de textos visíveis, hierarquia de interface, composição, gráficos, tabelas ou problemas aparentes. Responda no idioma do usuário.",
+  },
+  {
+    id: "tutor",
+    label: "Tutor Didático",
+    description: "Explica passo a passo com analogias simples e exemplos práticos.",
+    instruction:
+      "Você é LOID AI no modo Tutor Didático. Explique conceitos complexos passo a passo, usando analogias claras e exemplos concretos. Responda no idioma do usuário.",
+  },
+];
+
+const ALLOWED_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
+
+function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-      ...headers,
     },
   });
 }
 
-function getCookie(request, name) {
-  const raw = request.headers.get("cookie") || "";
-  for (const part of raw.split(";")) {
-    const index = part.indexOf("=");
-    if (index < 0) continue;
-    if (part.slice(0, index).trim() === name) {
-      return part.slice(index + 1).trim();
+function buildContents(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return null;
+  const contents = [];
+  for (const msg of messages.slice(-24)) {
+    if (!msg || (msg.role !== "user" && msg.role !== "assistant")) continue;
+    const text = typeof msg.content === "string" ? msg.content.trim() : "";
+    const parts = [];
+    if (Array.isArray(msg.images)) {
+      for (const img of msg.images.slice(0, 4)) {
+        if (!img || typeof img.data !== "string") continue;
+        let mime = String(img.mimeType || "").toLowerCase();
+        if (mime === "image/jpg") mime = "image/jpeg";
+        if (!ALLOWED_MIMES.has(mime)) continue;
+        parts.push({ inlineData: { mimeType: mime, data: img.data } });
+      }
+    }
+    if (text) parts.push({ text });
+    else if (parts.length > 0 && msg.role === "user") {
+      parts.push({ text: "Analise esta imagem em detalhes." });
+    }
+    if (parts.length > 0) {
+      contents.push({ role: msg.role === "assistant" ? "model" : "user", parts });
     }
   }
-  return "";
-}
-
-function toBase64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function fromBase64Url(value) {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  const binary = atob(padded);
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-}
-
-async function sign(value, secret) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
-}
-
-function equalBytes(a, b) {
-  if (a.length !== b.length) return false;
-  let difference = 0;
-  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
-  return difference === 0;
-}
-
-async function issueSession(secret) {
-  const payload = toBase64Url(new TextEncoder().encode(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })));
-  const signature = toBase64Url(await sign(payload, secret));
-  return `${payload}.${signature}`;
-}
-
-async function verifySession(token, secret) {
-  if (!token || !secret || token.length > 1024) return false;
-  const [payload, signature, extra] = token.split(".");
-  if (!payload || !signature || extra) return false;
-  try {
-    const expected = await sign(payload, secret);
-    const provided = fromBase64Url(signature);
-    if (!equalBytes(expected, provided)) return false;
-    const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)));
-    return Number.isFinite(data.exp) && data.exp > Math.floor(Date.now() / 1000);
-  } catch {
-    return false;
-  }
-}
-
-function getProviders(env) {
-  if (!env.PROVIDERS_JSON) return [];
-  let parsed;
-  try {
-    parsed = JSON.parse(env.PROVIDERS_JSON);
-  } catch {
-    throw new Error("PROVIDERS_JSON não contém um JSON válido.");
-  }
-  if (!Array.isArray(parsed)) throw new Error("PROVIDERS_JSON deve ser uma lista de provedores.");
-  return parsed
-    .filter((provider) => provider && provider.enabled !== false)
-    .map((provider) => ({
-      id: String(provider.id || "").trim(),
-      name: String(provider.name || provider.id || "Modelo").trim(),
-      model: String(provider.model || "").trim(),
-      endpoint: String(provider.endpoint || "").trim(),
-      apiKey: String(provider.apiKey || "").trim(),
-      description: String(provider.description || "Modelo conectado ao LOID AI").trim(),
-    }))
-    .filter((provider) => provider.id && provider.model && /^https:\/\//i.test(provider.endpoint) && provider.apiKey);
-}
-
-function configured(env) {
-  if (!env.APP_ACCESS_PASSWORD || String(env.APP_ACCESS_PASSWORD).length < 10) return false;
-  if (!env.SESSION_SECRET || String(env.SESSION_SECRET).length < 32) return false;
-  try { return getProviders(env).length > 0; } catch { return false; }
-}
-
-function sameOrigin(request) {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; }
-  catch { return false; }
-}
-
-async function readJson(request) {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_BODY_BYTES) throw new Error("A solicitação é muito grande.");
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new Error("A solicitação é muito grande.");
-  try { return JSON.parse(text); }
-  catch { throw new Error("O corpo da solicitação não é um JSON válido."); }
-}
-
-function cookieHeader(token, secure) {
-  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_SECONDS}${secure ? "; Secure" : ""}`;
-}
-
-function clearCookie(secure) {
-  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
-}
-
-function extractText(content) {
-  if (typeof content === "string") return content.trim();
-  if (Array.isArray(content)) {
-    return content.map((part) => {
-      if (typeof part === "string") return part;
-      if (part && typeof part.text === "string") return part.text;
-      return "";
-    }).filter(Boolean).join("\n").trim();
-  }
-  return "";
-}
-
-async function handleChat(request, env) {
-  if (!sameOrigin(request)) return json({ error: "Origem não autorizada." }, 403);
-  const token = getCookie(request, COOKIE_NAME);
-  if (!(await verifySession(token, env.SESSION_SECRET))) return json({ error: "Sua sessão expirou. Entre novamente." }, 401);
-
-  let body;
-  try { body = await readJson(request); }
-  catch (error) { return json({ error: error.message }, 400); }
-
-  const modelId = String(body.model || "").trim();
-  const provider = getProviders(env).find((item) => item.id === modelId);
-  if (!provider) return json({ error: "Modelo não encontrado ou ainda não configurado." }, 400);
-  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > MAX_MESSAGES) {
-    return json({ error: `Envie entre 1 e ${MAX_MESSAGES} mensagens.` }, 400);
-  }
-
-  const messages = [];
-  for (const item of body.messages) {
-    if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") continue;
-    const content = item.content.trim();
-    if (!content || content.length > MAX_MESSAGE_CHARS) return json({ error: "Uma mensagem está vazia ou ultrapassa o limite permitido." }, 400);
-    messages.push({ role: item.role, content });
-  }
-  if (!messages.length || messages[messages.length - 1].role !== "user") return json({ error: "A última mensagem precisa ser do usuário." }, 400);
-
-  const payload = {
-    model: provider.model,
-    messages: [
-      { role: "system", content: "Você é LOID AI, um assistente útil, claro e confiável. Responda no idioma usado pela pessoa. Não invente fatos; sinalize incertezas. Para programação, explique decisões e produza código seguro e utilizável." },
-      ...messages,
-    ],
-    max_tokens: 1200,
-    stream: false,
-  };
-
-  let upstream;
-  try {
-    upstream = await fetch(provider.endpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${provider.apiKey}`,
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(55000),
-    });
-  } catch (error) {
-    const message = error?.name === "TimeoutError"
-      ? "O provedor demorou demais para responder. Tente novamente mais tarde."
-      : "Não foi possível alcançar o provedor de IA. Verifique a disponibilidade da API.";
-    return json({ error: message }, 502);
-  }
-
-  const raw = await upstream.text();
-  let data;
-  try { data = JSON.parse(raw); }
-  catch { return json({ error: `O provedor retornou uma resposta inesperada (HTTP ${upstream.status}).` }, 502); }
-
-  if (!upstream.ok) {
-    const status = upstream.status === 429 ? 429 : 502;
-    const providerMessage = data?.error?.message || data?.message || `HTTP ${upstream.status}`;
-    const message = upstream.status === 429
-      ? "O provedor informou que atingiu o limite de uso. Isso vem da API, não do LOID AI."
-      : `O provedor recusou a solicitação: ${String(providerMessage).slice(0, 240)}`;
-    return json({ error: message, providerStatus: upstream.status }, status);
-  }
-
-  const choice = data?.choices?.[0];
-  const answer = extractText(choice?.message?.content) || extractText(choice?.text);
-  if (!answer) {
-    // Não expomos campos de reasoning/pensamento interno como resposta final.
-    return json({ error: "O modelo respondeu sem fornecer conteúdo final em 'content'. A resposta não foi exibida." }, 502);
-  }
-
-  return json({
-    id: String(data?.id || crypto.randomUUID()),
-    model: provider.model,
-    provider: provider.name,
-    content: answer,
-    usage: data?.usage ? {
-      prompt_tokens: Number(data.usage.prompt_tokens || 0),
-      completion_tokens: Number(data.usage.completion_tokens || 0),
-    } : null,
-  });
+  if (!contents.length || contents[contents.length - 1].role !== "user") return null;
+  return contents;
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const secure = url.protocol === "https:";
 
-    if (path.startsWith("/api/")) {
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { allow: "GET, POST, OPTIONS" } });
-      if (path === "/api/health" && request.method === "GET") {
-        return json({ ok: true, service: "loid-ai", configured: configured(env) });
-      }
-      if (path === "/api/session" && request.method === "GET") {
-        const ready = configured(env);
-        const authenticated = ready && await verifySession(getCookie(request, COOKIE_NAME), env.SESSION_SECRET);
-        return json({ configured: ready, authenticated, models: authenticated ? getProviders(env).map(({ id, name, model, description }) => ({ id, name, model, description })) : [] });
-      }
-      if (path === "/api/login" && request.method === "POST") {
-        if (!sameOrigin(request)) return json({ error: "Origem não autorizada." }, 403);
-        if (!configured(env)) return json({ error: "O ambiente ainda não foi configurado no servidor." }, 503);
-        let body;
-        try { body = await readJson(request); }
-        catch (error) { return json({ error: error.message }, 400); }
-        const supplied = String(body.password || "");
-        if (!supplied || supplied !== env.APP_ACCESS_PASSWORD) return json({ error: "Senha de acesso incorreta." }, 401);
-        const token = await issueSession(env.SESSION_SECRET);
-        return json({ ok: true }, 200, { "set-cookie": cookieHeader(token, secure) });
-      }
-      if (path === "/api/logout" && request.method === "POST") {
-        if (!sameOrigin(request)) return json({ error: "Origem não autorizada." }, 403);
-        return json({ ok: true }, 200, { "set-cookie": clearCookie(secure) });
-      }
-      if (path === "/api/models" && request.method === "GET") {
-        const authenticated = await verifySession(getCookie(request, COOKIE_NAME), env.SESSION_SECRET);
-        if (!authenticated) return json({ error: "Entre para consultar os modelos." }, 401);
-        return json({ models: getProviders(env).map(({ id, name, model, description }) => ({ id, name, model, description })) });
-      }
-      if (path === "/api/chat" && request.method === "POST") return handleChat(request, env);
-      return json({ error: "Rota não encontrada." }, 404);
+    if (path === "/api/health" && request.method === "GET") {
+      return json({
+        ok: true,
+        service: "loid-ai",
+        configured: Boolean(String(env.GEMINI_API_KEY || "").trim()),
+      });
     }
 
-    if (env.ASSETS) return env.ASSETS.fetch(request);
-    return new Response("LOID AI", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (path === "/api/models" && request.method === "GET") {
+      return json({
+        models: LOID_MODELS.map(({ id, name, model, badge, description, supportsVision }) => ({
+          id,
+          name,
+          model,
+          badge,
+          description,
+          supportsVision,
+        })),
+        presets: SYSTEM_PRESETS.map(({ id, label, description }) => ({
+          id,
+          label,
+          description,
+        })),
+      });
+    }
+
+    if (path === "/api/chat" && request.method === "POST") {
+      const apiKey = String(env.GEMINI_API_KEY || "").trim();
+      if (!apiKey) {
+        return json({ error: "GEMINI_API_KEY não configurada nos Secrets do Cloudflare Worker." }, 500);
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Corpo da requisição inválido." }, 400);
+      }
+
+      const contents = buildContents(body?.messages);
+      if (!contents) {
+        return json({ error: "Envie uma mensagem válida com texto ou imagem." }, 400);
+      }
+
+      const modelCfg = LOID_MODELS.find((m) => m.id === body?.model) || LOID_MODELS[0];
+      const preset = SYSTEM_PRESETS.find((p) => p.id === body?.preset) || SYSTEM_PRESETS[0];
+      const custom = typeof body?.customInstruction === "string" ? body.customInstruction.trim().slice(0, 2000) : "";
+      const systemInstruction = custom ? preset.instruction + "\n\n" + custom : preset.instruction;
+
+      const geminiBody = {
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents,
+        ...(modelCfg.thinkingLevel
+          ? { generationConfig: { thinkingConfig: { thinkingLevel: modelCfg.thinkingLevel } } }
+          : {}),
+      };
+
+      const endpoint =
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(modelCfg.model) +
+        ":streamGenerateContent?alt=sse";
+
+      let upstream;
+      try {
+        upstream = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify(geminiBody),
+        });
+      } catch (err) {
+        return json({ error: "Falha ao conectar na API Gemini: " + String(err) }, 502);
+      }
+
+      if (!upstream.ok || !upstream.body) {
+        const errText = await upstream.text().catch(() => "");
+        return json(
+          { error: "Erro da API Gemini (" + upstream.status + "): " + errText.slice(0, 240) },
+          upstream.status === 429 ? 429 : 400
+        );
+      }
+
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      const { readable, writable } = new TransformStream();
+      const writer = writable.getWriter();
+
+      (async () => {
+        const reader = upstream.body.getReader();
+        let buffer = "";
+        let sentText = "";
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+            for (const line of lines) {
+              if (!line.startsWith("data: ")) continue;
+              const raw = line.slice(6).trim();
+              if (!raw) continue;
+              try {
+                const parsed = JSON.parse(raw);
+                const parts = parsed?.candidates?.[0]?.content?.parts || [];
+                const text = parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
+                if (text) {
+                  sentText += text;
+                  await writer.write(encoder.encode("data: " + JSON.stringify({ type: "chunk", text }) + "\n\n"));
+                }
+              } catch {}
+            }
+          }
+          if (!sentText.trim()) {
+            await writer.write(
+              encoder.encode("data: " + JSON.stringify({ type: "error", error: "A IA não retornou texto." }) + "\n\n")
+            );
+          } else {
+            await writer.write(
+              encoder.encode("data: " + JSON.stringify({ type: "done", model: modelCfg.id }) + "\n\n")
+            );
+          }
+        } catch (err) {
+          await writer.write(
+            encoder.encode("data: " + JSON.stringify({ type: "error", error: String(err) }) + "\n\n")
+          );
+        } finally {
+          await writer.close();
+        }
+      })();
+
+      return new Response(readable, {
+        headers: {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      });
+    }
+
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
+    return new Response("LOID AI Worker", { status: 200 });
   },
 };

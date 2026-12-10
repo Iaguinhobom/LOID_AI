@@ -136,9 +136,22 @@ async function sessionSecret(env) {
   return toBase64Url(new Uint8Array(digest));
 }
 
+// APP_ACCESS_PASSWORD é opcional: sem ele o site fica aberto, sem tela de login.
+function passwordRequired(env) {
+  return String(env.APP_ACCESS_PASSWORD || "").length > 0;
+}
+
 function configured(env) {
-  if (!env.APP_ACCESS_PASSWORD || String(env.APP_ACCESS_PASSWORD).length < 10) return false;
   return getProviders(env).length > 0;
+}
+
+function missingConfig(env) {
+  return configured(env) ? [] : ["GEMINI_API_KEY"];
+}
+
+async function isAuthenticated(request, env) {
+  if (!passwordRequired(env)) return true;
+  return verifySession(getCookie(request, COOKIE_NAME), await sessionSecret(env));
 }
 
 function sameOrigin(request) {
@@ -179,8 +192,7 @@ function extractText(content) {
 
 async function handleChat(request, env) {
   if (!sameOrigin(request)) return json({ error: "Origem não autorizada." }, 403);
-  const token = getCookie(request, COOKIE_NAME);
-  if (!(await verifySession(token, await sessionSecret(env)))) return json({ error: "Sua sessão expirou. Entre novamente." }, 401);
+  if (!(await isAuthenticated(request, env))) return json({ error: "Sua sessão expirou. Entre novamente." }, 401);
 
   let body;
   try { body = await readJson(request); }
@@ -273,11 +285,11 @@ export default {
     if (path.startsWith("/api/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { allow: "GET, POST, OPTIONS" } });
       if (path === "/api/health" && request.method === "GET") {
-        return json({ ok: true, service: "loid-ai", configured: configured(env) });
+        return json({ ok: true, service: "loid-ai", configured: configured(env), passwordProtected: passwordRequired(env), missing: missingConfig(env) });
       }
       if (path === "/api/session" && request.method === "GET") {
         const ready = configured(env);
-        const authenticated = ready && await verifySession(getCookie(request, COOKIE_NAME), await sessionSecret(env));
+        const authenticated = ready && await isAuthenticated(request, env);
         return json({ configured: ready, authenticated, models: authenticated ? getProviders(env).map(({ id, name, model, description }) => ({ id, name, model, description })) : [] });
       }
       if (path === "/api/login" && request.method === "POST") {
@@ -287,6 +299,7 @@ export default {
         try { body = await readJson(request); }
         catch (error) { return json({ error: error.message }, 400); }
         const supplied = String(body.password || "");
+        if (!passwordRequired(env)) return json({ ok: true });
         if (!supplied || supplied !== env.APP_ACCESS_PASSWORD) return json({ error: "Senha de acesso incorreta." }, 401);
         const token = await issueSession(await sessionSecret(env));
         return json({ ok: true }, 200, { "set-cookie": cookieHeader(token, secure) });
@@ -296,7 +309,7 @@ export default {
         return json({ ok: true }, 200, { "set-cookie": clearCookie(secure) });
       }
       if (path === "/api/models" && request.method === "GET") {
-        const authenticated = await verifySession(getCookie(request, COOKIE_NAME), await sessionSecret(env));
+        const authenticated = await isAuthenticated(request, env);
         if (!authenticated) return json({ error: "Entre para consultar os modelos." }, 401);
         return json({ models: getProviders(env).map(({ id, name, model, description }) => ({ id, name, model, description })) });
       }

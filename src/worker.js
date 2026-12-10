@@ -1,30 +1,31 @@
+const LOID_IDENTITY =
+  "Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Seu objetivo é ajudar em conversas, programação, tecnologia, estudos, análise de imagens e criação de conteúdo. Seja educado, inteligente, direto, comunicativo e claro. Explique assuntos complexos de maneira acessível, sem respostas robóticas ou artificiais. Responda naturalmente no mesmo idioma do usuário (por padrão, português do Brasil). Nunca invente fatos nem finja ter executado ações que não realizou.";
+
 const LOID_MODELS = [
   {
     id: "loid-balanced",
     name: "LOID Equilibrado",
-    model: "gemini-4-hydrogen",
+    model: "gemini-2.5-flash",
     vertexModel: "gemini-2.5-flash",
     aiStudioModel: "gemini-2.5-flash",
     badge: "Padrão",
     description: "Equilíbrio ideal entre velocidade, código e análise de imagens.",
     supportsVision: true,
-    thinkingLevel: "LOW",
   },
   {
     id: "loid-deep",
     name: "LOID Profundo",
-    model: "gemini-4-hydrogen",
+    model: "gemini-2.5-pro",
     vertexModel: "gemini-2.5-pro",
     aiStudioModel: "gemini-2.5-pro",
     badge: "Raciocínio",
     description: "Pensamento aprofundado para arquitetura, matemática e análise crítica.",
     supportsVision: true,
-    thinkingLevel: "HIGH",
   },
   {
     id: "loid-fast",
     name: "LOID Rápido",
-    model: "gemini-3.5-flash-lite",
+    model: "gemini-2.5-flash-lite",
     vertexModel: "gemini-2.5-flash-lite",
     aiStudioModel: "gemini-2.5-flash-lite",
     badge: "Leve",
@@ -33,43 +34,56 @@ const LOID_MODELS = [
   },
 ];
 
+const LOID_VOICES = [
+  { id: "Zephyr", label: "Zephyr", description: "Voz equilibrada, natural e expressiva" },
+  { id: "Kore", label: "Kore", description: "Tom claro, firme e bem articulado" },
+  { id: "Puck", label: "Puck", description: "Ritmo ágil, leve e conversacional" },
+  { id: "Charon", label: "Charon", description: "Timbre grave, sereno e direto" },
+  { id: "Fenrir", label: "Fenrir", description: "Presença marcante e assertiva" },
+];
+
 const SYSTEM_PRESETS = [
   {
     id: "default",
     label: "Assistente Geral",
-    description: "Claro, objetivo e confiável em texto, código e visão.",
-    instruction:
-      "Você é LOID AI, um assistente multimodal útil, claro e confiável. Responda no mesmo idioma usado pela pessoa (por padrão, português do Brasil). Quando receber imagens, examine os detalhes visuais com atenção (textos, interfaces, códigos, gráficos, objetos ou cenários). Não invente fatos; sinalize incertezas quando existirem. Para programação, explique as decisões principais e forneça código limpo e seguro.",
+    description: "Equilibrado, inteligente e direto em texto, código e visão.",
+    instruction: LOID_IDENTITY + " Ao receber imagens, examine textos, interfaces, códigos, gráficos e detalhes visuais com precisão.",
   },
   {
     id: "developer",
     label: "Engenheiro de Software",
-    description: "Foco em arquitetura, depuração, TypeScript e código pronto para produção.",
-    instruction:
-      "Você é LOID AI no modo Engenharia de Software. Priorize soluções práticas, código tipado e seguro, diagnóstico preciso de bugs e explicações técnicas objetivas. Responda no idioma do usuário.",
+    description: "Arquitetura, depuração, TypeScript e código pronto para produção.",
+    instruction: LOID_IDENTITY + " Atue no modo Engenharia de Software: priorize soluções práticas, código limpo e diagnóstico preciso de bugs.",
   },
   {
     id: "vision",
     label: "Analista Visual",
-    description: "Especializado em descrever, extrair dados e revisar interfaces ou fotos.",
-    instruction:
-      "Você é LOID AI no modo Análise Visual. Ao receber imagens, faça leitura minuciosa de textos visíveis, hierarquia de interface, composição, gráficos, tabelas ou problemas aparentes. Responda no idioma do usuário.",
+    description: "Leitura detalhada de fotos, prints, interfaces e gráficos.",
+    instruction: LOID_IDENTITY + " Atue no modo Análise Visual: descreva e extraia textos, hierarquia de interface, tabelas e detalhes visuais relevantes.",
   },
   {
     id: "tutor",
     label: "Tutor Didático",
-    description: "Explica passo a passo com analogias simples e exemplos práticos.",
-    instruction:
-      "Você é LOID AI no modo Tutor Didático. Explique conceitos complexos passo a passo, usando analogias claras e exemplos concretos. Responda no idioma do usuário.",
+    description: "Explica passo a passo com analogias claras e exemplos práticos.",
+    instruction: LOID_IDENTITY + " Atue no modo Tutor Didático: explique passo a passo com analogias claras e exemplos concretos.",
   },
 ];
 
-const ALLOWED_MIMES = new Set([
+const ALLOWED_IMAGE_MIMES = new Set([
   "image/png",
   "image/jpeg",
   "image/jpg",
   "image/webp",
   "image/gif",
+]);
+
+const ALLOWED_AUDIO_MIMES = new Set([
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
 ]);
 
 function json(data, status = 200) {
@@ -80,6 +94,34 @@ function json(data, status = 200) {
       "cache-control": "no-store",
     },
   });
+}
+
+function detectKeyMode(apiKey) {
+  const clean = String(apiKey || "").trim();
+  if (!clean) return "missing";
+  if (clean.startsWith("AQ.")) return "vertex-express";
+  if (clean.startsWith("ya29.")) return "oauth";
+  return "aistudio";
+}
+
+function formatGoogleApiError(status, errText) {
+  const lower = String(errText || "").toLowerCase();
+  if (lower.includes("access_token_type_unsupported")) {
+    return "Erro de autenticação (401 - ACCESS_TOKEN_TYPE_UNSUPPORTED): formato de chave incompatível com o endpoint. Chaves AIza usam Google AI Studio e chaves AQ. usam Vertex AI Express Mode.";
+  }
+  if (status === 401 || lower.includes("api_key_invalid") || lower.includes("api key not valid")) {
+    return "Chave da API inválida ou ausente no servidor. Confira GEMINI_API_KEY nos Secrets do Worker.";
+  }
+  if (status === 403 || lower.includes("permission_denied")) {
+    return "Permissão negada pela API Google. Verifique se a API Generative Language / Vertex AI está habilitada para essa chave.";
+  }
+  if (status === 429 || lower.includes("resource_exhausted")) {
+    return "Limite de requisições da API atingido no momento. Aguarde alguns instantes e tente novamente.";
+  }
+  if (status === 404 || lower.includes("not_found")) {
+    return "Modelo indisponível para esta chave/endpoint. Tente alternar o modelo nas configurações.";
+  }
+  return "Erro da API Google (" + status + "): " + String(errText || "").slice(0, 260);
 }
 
 function parseCustomProviders(env) {
@@ -108,6 +150,20 @@ function parseCustomProviders(env) {
     .filter((p) => p.id && p.model && /^https?:\/\//i.test(p.endpoint) && p.apiKey);
 }
 
+function buildSystemInstruction(presetId, customInstruction, userName) {
+  const preset = SYSTEM_PRESETS.find((p) => p.id === presetId) || SYSTEM_PRESETS[0];
+  const parts = [preset.instruction];
+  const cleanName = typeof userName === "string" ? userName.replace(/[\r\n]/g, " ").trim().slice(0, 48) : "";
+  const customInstr = typeof customInstruction === "string" ? customInstruction.trim().slice(0, 2000) : "";
+  if (cleanName) {
+    parts.push('O usuário prefere ser chamado de "' + cleanName + '".');
+  }
+  if (customInstr) {
+    parts.push("Instruções adicionais do usuário:\n" + customInstr);
+  }
+  return parts.join("\n\n");
+}
+
 function normalizeMessages(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return null;
   const list = [];
@@ -120,7 +176,7 @@ function normalizeMessages(messages) {
         if (!img || typeof img.data !== "string") continue;
         let mime = String(img.mimeType || "").toLowerCase();
         if (mime === "image/jpg") mime = "image/jpeg";
-        if (!ALLOWED_MIMES.has(mime)) continue;
+        if (!ALLOWED_IMAGE_MIMES.has(mime)) continue;
         images.push({ mimeType: mime, data: img.data });
       }
     }
@@ -179,6 +235,29 @@ function toAnthropicMessages(normalized, supportsVision) {
     }
     return { role: msg.role, content: msg.content };
   });
+}
+
+function buildGoogleHeaders(apiKey) {
+  const mode = detectKeyMode(apiKey);
+  if (mode === "oauth") {
+    return {
+      "content-type": "application/json",
+      "authorization": "Bearer " + apiKey,
+    };
+  }
+  return {
+    "content-type": "application/json",
+    "x-goog-api-key": apiKey,
+  };
+}
+
+function buildGoogleEndpoint(apiKey, targetModel, stream) {
+  const mode = detectKeyMode(apiKey);
+  const action = stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
+  if (mode === "vertex-express") {
+    return "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(targetModel) + action;
+  }
+  return "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(targetModel) + action;
 }
 
 function sseResponseFromReader(upstream, extractDelta) {
@@ -256,13 +335,19 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const customs = parseCustomProviders(env);
-    const hasGemini = Boolean(String(env.GEMINI_API_KEY || "").trim());
+    const apiKey = String(env.GEMINI_API_KEY || "").trim();
+    const keyMode = detectKeyMode(apiKey);
+    const hasGemini = keyMode !== "missing";
 
     if (path === "/api/health" && request.method === "GET") {
       return json({
         ok: true,
         service: "loid-ai",
         configured: hasGemini || customs.length > 0,
+        keyMode,
+        customProvidersCount: customs.length,
+        voiceLiveAvailable: false,
+        voiceTurnAvailable: hasGemini,
       });
     }
 
@@ -292,6 +377,82 @@ export default {
           label,
           description,
         })),
+        voices: LOID_VOICES,
+      });
+    }
+
+    if (path === "/api/voice/turn" && request.method === "POST") {
+      if (!apiKey) {
+        return json({
+          error: "O modo de voz precisa de GEMINI_API_KEY configurada nos Secrets do Worker.",
+        }, 401);
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Requisição de voz inválida." }, 400);
+      }
+
+      const rawAudio = typeof body?.audioBase64 === "string" ? body.audioBase64.trim() : "";
+      const rawMime = String(body?.mimeType || "audio/webm").split(";")[0].toLowerCase();
+      const spokenText = typeof body?.text === "string" ? body.text.trim() : "";
+
+      if (!rawAudio && !spokenText) {
+        return json({ error: "Nenhum áudio ou fala detectada." }, 400);
+      }
+
+      const systemInstruction =
+        buildSystemInstruction(body?.preset, body?.customInstruction, body?.userName) +
+        "\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, conversacional, clara e concisa, sem usar marcações Markdown pesadas.";
+
+      const parts = [];
+      if (rawAudio && ALLOWED_AUDIO_MIMES.has(rawMime)) {
+        parts.push({ inlineData: { mimeType: rawMime, data: rawAudio } });
+        parts.push({
+          text:
+            spokenText ||
+            "Ouça o áudio enviado pelo usuário e responda diretamente em português de forma natural e conversacional. Responda em JSON válido com duas chaves: \"transcript\" (transcrição literal do que o usuário falou) e \"reply\" (sua resposta falada).",
+        });
+      } else {
+        parts.push({ text: spokenText });
+      }
+
+      const endpoint = buildGoogleEndpoint(apiKey, "gemini-2.5-flash", false);
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: buildGoogleHeaders(apiKey),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts }],
+          ...(rawAudio ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+        }),
+      });
+
+      if (!upstream.ok) {
+        const errText = await upstream.text().catch(() => "");
+        return json({ error: formatGoogleApiError(upstream.status, errText) }, upstream.status);
+      }
+
+      const data = await upstream.json().catch(() => null);
+      const rawReply = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || "").join("").trim();
+      let transcript = spokenText;
+      let reply = rawReply;
+      if (rawAudio) {
+        try {
+          const parsed = JSON.parse(rawReply);
+          transcript = String(parsed.transcript || "").trim() || "(Áudio enviado)";
+          reply = String(parsed.reply || rawReply).trim();
+        } catch {}
+      }
+
+      return json({
+        transcript,
+        reply,
+        audioBase64: null,
+        audioMimeType: null,
+        engine: "worker-voice-turn",
       });
     }
 
@@ -308,9 +469,11 @@ export default {
         return json({ error: "Envie uma mensagem válida com texto ou imagem." }, 400);
       }
 
-      const preset = SYSTEM_PRESETS.find((p) => p.id === body?.preset) || SYSTEM_PRESETS[0];
-      const customInstr = typeof body?.customInstruction === "string" ? body.customInstruction.trim().slice(0, 2000) : "";
-      const systemInstruction = customInstr ? preset.instruction + "\n\n" + customInstr : preset.instruction;
+      const systemInstruction = buildSystemInstruction(
+        body?.preset,
+        body?.customInstruction,
+        body?.userName
+      );
 
       const customProvider = customs.find((c) => c.id === body?.model);
       if (customProvider) {
@@ -370,7 +533,6 @@ export default {
         });
       }
 
-      const apiKey = String(env.GEMINI_API_KEY || "").trim();
       if (!apiKey) {
         return json({
           error: "Nenhuma chave de API configurada no servidor. Adicione GEMINI_API_KEY ou PROVIDERS_JSON nos Secrets do Worker.",
@@ -378,11 +540,8 @@ export default {
       }
 
       const modelCfg = LOID_MODELS.find((m) => m.id === body?.model) || LOID_MODELS[0];
-      const isVertexExpress = apiKey.startsWith("AQ.");
-      const targetModel = isVertexExpress ? modelCfg.vertexModel : modelCfg.aiStudioModel;
-      const endpoint = isVertexExpress
-        ? "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(targetModel) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey)
-        : "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(targetModel) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey);
+      const targetModel = keyMode === "vertex-express" ? modelCfg.vertexModel : modelCfg.aiStudioModel;
+      const endpoint = buildGoogleEndpoint(apiKey, targetModel, true);
 
       const geminiBody = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -393,10 +552,7 @@ export default {
       try {
         upstream = await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
+          headers: buildGoogleHeaders(apiKey),
           body: JSON.stringify(geminiBody),
         });
       } catch (err) {
@@ -405,10 +561,8 @@ export default {
 
       if (!upstream.ok || !upstream.body) {
         const errText = await upstream.text().catch(() => "");
-        return json(
-          { error: "Erro da API Google (" + upstream.status + "): " + errText.slice(0, 260) },
-          upstream.status === 429 ? 429 : upstream.status === 401 ? 401 : 400
-        );
+        const status = upstream.status === 429 ? 429 : upstream.status === 401 ? 401 : upstream.status === 403 ? 403 : 400;
+        return json({ error: formatGoogleApiError(upstream.status, errText) }, status);
       }
 
       return sseResponseFromReader(upstream, (parsed) => {

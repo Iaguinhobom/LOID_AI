@@ -12052,15 +12052,11 @@ function parseStoredSettings(raw) {
 			"vision",
 			"tutor"
 		]);
-		const validModels = /* @__PURE__ */ new Set([
-			"loid-balanced",
-			"loid-deep",
-			"loid-fast"
-		]);
+		const defaultModel = typeof parsed.defaultModel === "string" && parsed.defaultModel.trim() ? parsed.defaultModel.trim() : "loid-balanced";
 		return {
 			preset: validPresets.has(String(parsed.preset)) ? parsed.preset : "default",
 			customInstruction: typeof parsed.customInstruction === "string" ? parsed.customInstruction.slice(0, 2e3) : "",
-			defaultModel: validModels.has(String(parsed.defaultModel)) ? parsed.defaultModel : "loid-balanced"
+			defaultModel
 		};
 	} catch {
 		return DEFAULT_SETTINGS;

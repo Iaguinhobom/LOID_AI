@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0e">
+  <meta name="description" content="LOID AI — um espaço para pensar, criar e programar com inteligência artificial.">
+  <title>LOID AI — Seu espaço de ideias</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <a class="brand" href="#" aria-label="LOID AI início" id="brandHome">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none"><path d="M20 3.8 34.5 12v16L20 36.2 5.5 28V12L20 3.8Z" stroke="currentColor" stroke-width="1.4"/><path d="m12.2 24.7 4.1-11.2 3.1 7.2 3.9-7.2 4.5 11.2" stroke="#ff3b4f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 28.6h18" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg>
+          </span>
+          <span class="brand-copy"><strong>LOID<span>AI</span></strong><small>PRIME INTELLIGENCE</small></span>
+        </a>
+        <button class="icon-button mobile-close" id="closeSidebar" aria-label="Fechar menu" title="Fechar menu"><span class="icon" data-icon="x"></span></button>
+      </div>
+
+      <button class="new-chat-button" id="newChatBtn"><span class="icon" data-icon="plus"></span><span>Nova conversa</span><kbd>⌘ K</kbd></button>
+
+      <div class="sidebar-section">
+        <div class="section-label">ESPAÇO DE TRABALHO</div>
+        <button class="nav-item active" id="chatNav"><span class="icon" data-icon="message-square"></span><span>Conversas</span><span class="nav-dot"></span></button>
+        <button class="nav-item" id="modelsNav"><span class="icon" data-icon="layers"></span><span>Modelos</span><span class="nav-count" id="modelCount">—</span></button>
+      </div>
+
+      <div class="history-section">
+        <div class="history-heading"><span class="section-label">RECENTES</span><button class="tiny-icon" id="clearHistoryBtn" title="Limpar histórico" aria-label="Limpar histórico"><span class="icon" data-icon="trash-2"></span></button></div>
+        <div class="history-list" id="historyList"><div class="history-empty">Suas conversas aparecerão aqui.</div></div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="workspace-card">
+          <div class="workspace-orb"><span class="icon" data-icon="sparkles"></span></div>
+          <div><strong>LOID workspace</strong><small id="workspaceStatus">Preparando ambiente</small></div>
+          <span class="status-led" id="workspaceLed"></span>
+        </div>
+        <button class="profile-row" id="settingsBtn">
+          <span class="profile-avatar">L</span>
+          <span class="profile-copy"><strong>LOID AI</strong><small>Configurações</small></span>
+          <span class="icon profile-more" data-icon="settings-2"></span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-button mobile-menu" id="openSidebar" aria-label="Abrir menu"><span class="icon" data-icon="menu"></span></button>
+          <div class="topbar-breadcrumb"><span class="muted">LOID AI</span><span class="crumb-slash">/</span><strong id="pageTitle">Novo chat</strong></div>
+        </div>
+        <div class="topbar-right">
+          <div class="connection-pill" id="connectionPill"><span class="connection-dot"></span><span id="connectionText">Ambiente não conectado</span></div>
+          <label class="model-select-wrap" title="Selecionar modelo"><span class="icon" data-icon="layers"></span><select id="modelSelect" aria-label="Selecionar modelo"><option value="">Modelos indisponíveis</option></select><span class="icon select-chevron" data-icon="chevron-down"></span></label>
+          <button class="icon-button topbar-settings" id="topSettingsBtn" aria-label="Configurações" title="Configurações"><span class="icon" data-icon="sliders-horizontal"></span></button>
+        </div>
+      </header>
+
+      <section class="chat-stage" id="chatStage">
+        <div class="welcome-screen" id="welcomeScreen">
+          <div class="welcome-eyebrow"><span class="eyebrow-line"></span><span>UM NOVO ESPAÇO PARA CRIAR</span><span class="eyebrow-line"></span></div>
+          <div class="hero-mark-wrap"><div class="hero-ring ring-one"></div><div class="hero-ring ring-two"></div><div class="hero-mark"><svg viewBox="0 0 80 80" fill="none"><path d="M40 5 70 22.5v35L40 75 10 57.5v-35L40 5Z" stroke="currentColor" stroke-width="1.7"/><path d="m23.5 49 8.2-23 7.2 15 8.2-15 9.5 23" stroke="#ff4858" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 57h36" stroke="currentColor" stroke-width="1.3" opacity=".55"/></svg></div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span></div>
+          <h1>Ideias grandes.<br><span>Possibilidades infinitas.</span></h1>
+          <p class="hero-subtitle">Seu espaço para pensar, explorar e construir com inteligência artificial.</p>
+          <div class="prompt-grid">
+            <button class="prompt-card" data-prompt="Me ajude a transformar uma ideia em um projeto real."><span class="prompt-icon coral"><span class="icon" data-icon="lightbulb"></span></span><span><strong>Explorar uma ideia</strong><small>Transforme pensamentos em planos.</small></span><span class="icon prompt-arrow" data-icon="arrow-up-right"></span></button>
+            <button class="prompt-card" data-prompt="Quero criar um projeto de programação. Me ajude a planejar a arquitetura e os primeiros passos."><span class="prompt-icon violet"><span class="icon" data-icon="code-2"></span></span><span><strong>Programar algo</strong><small>Construa, teste e evolua projetos.</small></span><span class="icon prompt-arrow" data-icon="arrow-up-right"></span></button>
+            <button class="prompt-card" data-prompt="Explique um assunto difícil de um jeito simples, com exemplos."><span class="prompt-icon blue"><span class="icon" data-icon="graduation-cap"></span></span><span><strong>Aprender algo</strong><small>Entenda assuntos no seu ritmo.</small></span><span class="icon prompt-arrow" data-icon="arrow-up-right"></span></button>
+            <button class="prompt-card" data-prompt="Analise esta ideia e apresente pontos fortes, riscos e melhorias."><span class="prompt-icon gold"><span class="icon" data-icon="scan-search"></span></span><span><strong>Analisar e melhorar</strong><small>Encontre caminhos mais inteligentes.</small></span><span class="icon prompt-arrow" data-icon="arrow-up-right"></span></button>
+          </div>
+          <div class="welcome-footnote"><span class="icon" data-icon="shield-check"></span> Respostas geradas por provedores conectados. Confira informações importantes.</div>
+        </div>
+
+        <div class="message-list hidden" id="messageList" aria-live="polite"></div>
+        <div class="typing-row hidden" id="typingRow"><span class="typing-avatar">L</span><div class="typing-bubble"><span></span><span></span><span></span><em>LOID está pensando</em></div></div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="composer-wrap">
+          <div class="composer-box" id="composerBox">
+            <textarea id="messageInput" rows="1" maxlength="16000" placeholder="Converse com o LOID..." aria-label="Mensagem para o LOID"></textarea>
+            <div class="composer-bottom"><div class="composer-tools"><span class="composer-hint"><kbd>Enter</kbd> para enviar <span class="hint-separator">·</span> <kbd>Shift + Enter</kbd> para nova linha</span></div><div class="composer-actions"><span class="char-counter" id="charCounter"></span><button class="send-button" id="sendBtn" aria-label="Enviar mensagem" disabled><span class="icon" data-icon="arrow-up"></span></button></div></div>
+          </div>
+          <div class="composer-disclaimer">O LOID AI pode cometer erros. Revise respostas importantes antes de usar.</div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="overlay hidden" id="gateOverlay" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="gate-card">
+      <button class="gate-close icon-button hidden" id="gateClose" aria-label="Fechar"><span class="icon" data-icon="x"></span></button>
+      <div class="gate-logo"><span class="brand-mark"><svg viewBox="0 0 40 40" fill="none"><path d="M20 3.8 34.5 12v16L20 36.2 5.5 28V12L20 3.8Z" stroke="currentColor" stroke-width="1.4"/><path d="m12.2 24.7 4.1-11.2 3.1 7.2 3.9-7.2 4.5 11.2" stroke="#ff3b4f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 28.6h18" stroke="currentColor" stroke-width="1.2" opacity=".6"/></svg></span></div>
+      <div class="gate-kicker" id="gateKicker">PRIME INTELLIGENCE</div>
+      <h2 id="gateTitle">Preparando seu espaço</h2>
+      <p id="gateDescription">Estamos verificando a configuração do LOID AI.</p>
+      <div id="gateContent" class="gate-content"><div class="gate-spinner"></div></div>
+      <div class="gate-foot">LOID AI <span>·</span> acesso protegido</div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-card">
+      <div class="modal-header"><div><div class="modal-kicker">WORKSPACE</div><h2 id="settingsTitle">Configurações</h2></div><button class="icon-button" id="closeSettings" aria-label="Fechar configurações"><span class="icon" data-icon="x"></span></button></div>
+      <div class="settings-body">
+        <section class="settings-section"><div class="settings-section-title"><span class="icon" data-icon="brain-circuit"></span><div><strong>Modelos conectados</strong><small>Provedores configurados no servidor.</small></div></div><div id="settingsModels" class="settings-model-list"><div class="settings-placeholder">Carregando modelos...</div></div></section>
+        <section class="settings-section"><div class="settings-section-title"><span class="icon" data-icon="lock-keyhole"></span><div><strong>Segurança e privacidade</strong><small>Como seus dados são tratados nesta versão.</small></div></div><div class="privacy-note"><p>Suas chaves de API ficam no servidor, não no navegador. As mensagens enviadas são encaminhadas ao provedor selecionado para gerar respostas.</p><p>O histórico desta versão fica salvo apenas neste navegador. Limpar os dados do site pode removê-lo. Ainda não existe sincronização entre dispositivos.</p></div></section>
+        <section class="settings-section settings-danger"><div class="settings-section-title"><span class="icon" data-icon="log-out"></span><div><strong>Sessão</strong><small>Encerre o acesso neste navegador.</small></div></div><button class="secondary-button" id="logoutBtn">Sair da conta <span class="icon" data-icon="arrow-up-right"></span></button></section>
+      </div>
+      <div class="modal-footer"><span>LOID AI · versão inicial</span><button class="text-button" id="clearLocalBtn">Apagar histórico local</button></div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

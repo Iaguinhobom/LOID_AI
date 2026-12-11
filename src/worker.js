@@ -1,3 +1,5 @@
+import { BUILTIN_CHAT_APIS, BUILTIN_TTS_CONFIG } from "./apis.js";
+
 const LOID_IDENTITY =
   "Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Seu objetivo é ajudar em conversas, programação, tecnologia, estudos, análise de imagens e criação de conteúdo. Seja educado, inteligente, direto, comunicativo e claro. Explique assuntos complexos de maneira acessível, sem respostas robóticas ou artificiais. Responda naturalmente no mesmo idioma do usuário (por padrão, português do Brasil). Nunca invente fatos nem finja ter executado ações que não realizou.";
 
@@ -96,32 +98,70 @@ function json(data, status = 200) {
   });
 }
 
+function sanitizeApiKey(rawKey) {
+  const stripQ = (s) =>
+    (s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))
+      ? s.slice(1, -1).trim()
+      : s;
+  let clean = stripQ(String(rawKey || "").trim());
+  if (/^bearer\s+/i.test(clean)) {
+    clean = stripQ(clean.replace(/^bearer\s+/i, "").trim());
+  }
+  return clean;
+}
+
 function detectKeyMode(apiKey) {
-  const clean = String(apiKey || "").trim();
+  const clean = sanitizeApiKey(apiKey);
   if (!clean) return "missing";
   if (clean.startsWith("AQ.")) return "vertex-express";
   if (clean.startsWith("ya29.")) return "oauth";
   return "aistudio";
 }
 
+function extractGoogleErrorInfo(errText) {
+  const trimmed = String(errText || "").trim();
+  try {
+    const parsed = JSON.parse(trimmed);
+    const msg = String(parsed?.error?.message || "").trim();
+    let reason = "";
+    let service = "";
+    if (Array.isArray(parsed?.error?.details)) {
+      for (const d of parsed.error.details) {
+        if (!reason && typeof d?.reason === "string") reason = d.reason;
+        if (!service && typeof d?.metadata?.service === "string") service = d.metadata.service;
+      }
+    }
+    return { message: msg || trimmed.slice(0, 240), reason, service };
+  } catch {
+    return { message: trimmed.slice(0, 240), reason: "", service: "" };
+  }
+}
+
 function formatGoogleApiError(status, errText) {
+  const info = extractGoogleErrorInfo(errText);
   const lower = String(errText || "").toLowerCase();
   if (lower.includes("access_token_type_unsupported")) {
-    return "Erro de autenticação (401 - ACCESS_TOKEN_TYPE_UNSUPPORTED): formato de chave incompatível com o endpoint. Chaves AIza usam Google AI Studio e chaves AQ. usam Vertex AI Express Mode.";
+    return "Erro de autenticação (401 - ACCESS_TOKEN_TYPE_UNSUPPORTED): formato de chave incompatível com o endpoint. Confira GEMINI_API_KEY nos Secrets do Worker (sem aspas extras).";
   }
   if (status === 401 || lower.includes("api_key_invalid") || lower.includes("api key not valid")) {
-    return "Chave da API inválida ou ausente no servidor. Confira GEMINI_API_KEY nos Secrets do Worker.";
+    return "Chave da API inválida ou ausente no servidor (401). Confira GEMINI_API_KEY nos Secrets do Worker." + (info.message ? " Detalhe: " + info.message.slice(0, 180) : "");
   }
-  if (status === 403 || lower.includes("permission_denied")) {
-    return "Permissão negada pela API Google. Verifique se a API Generative Language / Vertex AI está habilitada para essa chave.";
+  if (status === 403 || lower.includes("permission_denied") || lower.includes("api_key_service_blocked")) {
+    if (lower.includes("api_key_http_referrer_blocked") || lower.includes("referer")) {
+      return "Permissão negada (403): essa chave tem restrição por site (HTTP Referer) no Google Cloud e bloqueia chamadas do Worker. Remova a restrição de referenciador ou gere uma nova chave no Google AI Studio.";
+    }
+    if (info.reason === "API_KEY_SERVICE_BLOCKED" || info.reason === "SERVICE_DISABLED") {
+      return "Permissão negada (403 - " + info.reason + "): a API (" + (info.service || "Generative Language / Vertex AI") + ") está bloqueada para essa chave. No Google Cloud → Credenciais, libere Generative Language API e Vertex AI API (ou crie uma chave livre em aistudio.google.com/apikey). Detalhe: " + info.message.slice(0, 180);
+    }
+    return "Permissão negada pela API Google (403" + (info.reason ? " - " + info.reason : "") + "): " + (info.message.slice(0, 200) || "Verifique se Generative Language API / Vertex AI API estão habilitadas para essa chave.");
   }
   if (status === 429 || lower.includes("resource_exhausted")) {
     return "Limite de requisições da API atingido no momento. Aguarde alguns instantes e tente novamente.";
   }
   if (status === 404 || lower.includes("not_found")) {
-    return "Modelo indisponível para esta chave/endpoint. Tente alternar o modelo nas configurações.";
+    return "Modelo indisponível para esta chave/endpoint (404). " + info.message.slice(0, 160);
   }
-  return "Erro da API Google (" + status + "): " + String(errText || "").slice(0, 260);
+  return "Erro da API Google (" + status + "): " + info.message.slice(0, 240);
 }
 
 function parseCustomProviders(env) {
@@ -135,19 +175,94 @@ function parseCustomProviders(env) {
   if (!Array.isArray(parsed)) return [];
   return parsed
     .filter((p) => p && p.enabled !== false)
-    .map((p) => ({
-      id: String(p.id || "").trim(),
-      name: String(p.name || p.id || "Modelo Externo").trim(),
-      model: String(p.model || "").trim(),
-      endpoint: String(p.endpoint || "").trim(),
-      apiKey: String(p.apiKey || "").trim(),
-      badge: String(p.badge || "Externo").trim(),
-      description: String(p.description || "Provedor externo conectado").trim(),
-      type: String(p.type || "").toLowerCase() === "anthropic" ? "anthropic" : "openai",
-      supportsVision: p.supportsVision !== false,
-      headers: p.headers && typeof p.headers === "object" ? p.headers : undefined,
-    }))
-    .filter((p) => p.id && p.model && /^https?:\/\//i.test(p.endpoint) && p.apiKey);
+    .map((p) => {
+      const rawType = String(p.type || "").toLowerCase();
+      const type = rawType === "anthropic" ? "anthropic" : rawType === "get-prompt" ? "get-prompt" : "openai";
+      return {
+        id: String(p.id || "").trim(),
+        name: String(p.name || p.id || "Modelo Externo").trim(),
+        model: String(p.model || "").trim(),
+        endpoint: String(p.endpoint || "").trim(),
+        apiKey: String(p.apiKey || "").trim(),
+        badge: String(p.badge || "Externo").trim(),
+        description: String(p.description || "Provedor externo conectado").trim(),
+        type,
+        queryParam: typeof p.queryParam === "string" && p.queryParam.trim() ? p.queryParam.trim() : "prompt",
+        supportsVision: type === "get-prompt" ? false : p.supportsVision !== false,
+        headers: p.headers && typeof p.headers === "object" ? p.headers : undefined,
+      };
+    })
+    .filter((p) => p.id && p.model && /^https?:\/\//i.test(p.endpoint) && (p.type === "get-prompt" || p.apiKey));
+}
+
+function getResolvedProviders(env) {
+  const fromEnv = parseCustomProviders(env);
+  const envIds = new Set(fromEnv.map((p) => p.id));
+  const builtins = (Array.isArray(BUILTIN_CHAT_APIS) ? BUILTIN_CHAT_APIS : [])
+    .filter((p) => p && p.enabled !== false && !envIds.has(p.id));
+  return [...builtins, ...fromEnv];
+}
+
+function buildGetPromptText(normalized, systemInstruction, maxChars = 3400) {
+  const compactSystem = String(systemInstruction || "").replace(/\s+/g, " ").trim().slice(0, 700);
+  const recent = normalized.slice(-6).map((m) => {
+    const label = m.role === "assistant" ? "LOID" : "Usuário";
+    return label + ": " + String(m.content || "").trim().slice(0, 900);
+  });
+  let combined = ["[Instruções do sistema: " + compactSystem + "]", ...recent, "LOID:"].join("\n\n");
+  if (combined.length > maxChars) {
+    const latest = String(normalized[normalized.length - 1]?.content || "").trim();
+    combined = "[Instruções: " + compactSystem.slice(0, 420) + "]\n\nUsuário: " + latest.slice(0, maxChars - 500) + "\n\nLOID:";
+  }
+  return combined;
+}
+
+function extractGetPromptReply(data) {
+  if (!data || typeof data !== "object") return "";
+  const r = data.result && typeof data.result === "object" ? data.result : null;
+  const candidate =
+    r?.response ?? r?.text ?? r?.message ?? r?.reply ??
+    data.response ?? data.text ?? data.message ?? data.reply ?? data.answer ?? "";
+  return typeof candidate === "string" ? candidate.trim() : "";
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 8192;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+async function synthesizeBuiltinTts(text) {
+  if (!BUILTIN_TTS_CONFIG?.enabled || !BUILTIN_TTS_CONFIG?.endpoint || !String(text || "").trim()) {
+    return null;
+  }
+  try {
+    const cleanSpeech = String(text).replace(/[`*_#>-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 480);
+    if (!cleanSpeech) return null;
+    const ttsUrl = new URL(BUILTIN_TTS_CONFIG.endpoint);
+    ttsUrl.searchParams.set("text", cleanSpeech);
+    ttsUrl.searchParams.set("voice", BUILTIN_TTS_CONFIG.defaultVoice || "pt");
+    const ttsResp = await fetch(ttsUrl.toString());
+    if (!ttsResp.ok) return null;
+    const ttsData = await ttsResp.json().catch(() => null);
+    const audioUrl = ttsData?.result?.url;
+    if (!audioUrl || !/^https?:\/\//i.test(audioUrl)) return null;
+    const wavResp = await fetch(audioUrl);
+    if (!wavResp.ok) return null;
+    const buf = await wavResp.arrayBuffer();
+    if (!buf.byteLength) return null;
+    return {
+      audioBase64: arrayBufferToBase64(buf),
+      audioMimeType: wavResp.headers.get("content-type") || "audio/wav",
+    };
+  } catch {
+    return null;
+  }
 }
 
 function buildSystemInstruction(presetId, customInstruction, userName) {
@@ -237,27 +352,90 @@ function toAnthropicMessages(normalized, supportsVision) {
   });
 }
 
-function buildGoogleHeaders(apiKey) {
+function buildGoogleCandidateTargets(apiKey, modelCfg, stream) {
   const mode = detectKeyMode(apiKey);
+  const action = stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
+  const vertexModel = modelCfg?.vertexModel || "gemini-2.5-flash";
+  const aiStudioModel = modelCfg?.aiStudioModel || "gemini-2.5-flash";
+
   if (mode === "oauth") {
-    return {
+    const headers = {
       "content-type": "application/json",
       "authorization": "Bearer " + apiKey,
     };
+    return [
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
+        headers,
+      },
+      {
+        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
+        headers,
+      },
+    ];
   }
-  return {
+
+  const keyHeaders = {
     "content-type": "application/json",
     "x-goog-api-key": apiKey,
   };
+
+  if (mode === "vertex-express") {
+    const list = [
+      {
+        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
+        headers: keyHeaders,
+      },
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
+        headers: keyHeaders,
+      },
+      {
+        url: "https://aiplatform.googleapis.com/v1beta1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
+        headers: keyHeaders,
+      },
+    ];
+    if (aiStudioModel !== "gemini-2.5-flash") {
+      list.push({
+        url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash" + action,
+        headers: keyHeaders,
+      });
+    }
+    return list;
+  }
+
+  return [
+    {
+      url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
+      headers: keyHeaders,
+    },
+    {
+      url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
+      headers: keyHeaders,
+    },
+  ];
 }
 
-function buildGoogleEndpoint(apiKey, targetModel, stream) {
-  const mode = detectKeyMode(apiKey);
-  const action = stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
-  if (mode === "vertex-express") {
-    return "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(targetModel) + action;
+async function fetchGoogleWithFallback(apiKey, modelCfg, stream, bodyJson) {
+  const targets = buildGoogleCandidateTargets(apiKey, modelCfg, stream);
+  let lastStatus = 500;
+  let lastErrText = "";
+  for (const target of targets) {
+    const attempt = await fetch(target.url, {
+      method: "POST",
+      headers: target.headers,
+      body: bodyJson,
+    });
+    if (attempt.ok) {
+      return { ok: true, response: attempt };
+    }
+    lastStatus = attempt.status;
+    lastErrText = await attempt.text().catch(() => "");
+    if (![401, 403, 404].includes(attempt.status)) {
+      break;
+    }
   }
-  return "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(targetModel) + action;
+  return { ok: false, status: lastStatus, errText: lastErrText };
 }
 
 function sseResponseFromReader(upstream, extractDelta) {
@@ -334,8 +512,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const customs = parseCustomProviders(env);
-    const apiKey = String(env.GEMINI_API_KEY || "").trim();
+    const customs = getResolvedProviders(env);
+    const apiKey = sanitizeApiKey(env.GEMINI_API_KEY);
     const keyMode = detectKeyMode(apiKey);
     const hasGemini = keyMode !== "missing";
 
@@ -347,21 +525,32 @@ export default {
         keyMode,
         customProvidersCount: customs.length,
         voiceLiveAvailable: false,
-        voiceTurnAvailable: hasGemini,
+        voiceTurnAvailable: hasGemini || customs.some((p) => p.type === "get-prompt" || p.type === "openai"),
       });
     }
 
+    if (path === "/api/tts/voices" && request.method === "GET") {
+      let remote = null;
+      if (BUILTIN_TTS_CONFIG?.enabled && BUILTIN_TTS_CONFIG?.voicesEndpoint) {
+        try {
+          const resp = await fetch(BUILTIN_TTS_CONFIG.voicesEndpoint);
+          if (resp.ok) remote = await resp.json().catch(() => null);
+        } catch {
+          remote = null;
+        }
+      }
+      return json({ builtin: BUILTIN_TTS_CONFIG, remote });
+    }
+
     if (path === "/api/models" && request.method === "GET") {
-      const builtinModels = hasGemini || customs.length === 0
-        ? LOID_MODELS.map(({ id, name, model, badge, description, supportsVision }) => ({
-            id,
-            name,
-            model,
-            badge,
-            description,
-            supportsVision,
-          }))
-        : [];
+      const builtinModels = LOID_MODELS.map(({ id, name, model, badge, description, supportsVision }) => ({
+        id,
+        name,
+        model,
+        badge,
+        description,
+        supportsVision,
+      }));
       const customModels = customs.map(({ id, name, model, badge, description, supportsVision }) => ({
         id,
         name,
@@ -382,7 +571,8 @@ export default {
     }
 
     if (path === "/api/voice/turn" && request.method === "POST") {
-      if (!apiKey) {
+      const fallbackGetProvider = customs.find((p) => p.type === "get-prompt");
+      if (!apiKey && !fallbackGetProvider) {
         return json({
           error: "O modo de voz precisa de GEMINI_API_KEY configurada nos Secrets do Worker.",
         }, 401);
@@ -407,6 +597,34 @@ export default {
         buildSystemInstruction(body?.preset, body?.customInstruction, body?.userName) +
         "\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, conversacional, clara e concisa, sem usar marcações Markdown pesadas.";
 
+      if (!apiKey && fallbackGetProvider) {
+        if (!spokenText) {
+          return json({
+            error: "Sem GEMINI_API_KEY no Worker, digite sua mensagem no campo abaixo do Modo Voz para conversar.",
+          }, 400);
+        }
+        const promptText = buildGetPromptText([{ role: "user", content: spokenText }], systemInstruction, 2800);
+        const targetUrl = new URL(fallbackGetProvider.endpoint);
+        targetUrl.searchParams.set(fallbackGetProvider.queryParam || "prompt", promptText);
+        const resp = await fetch(targetUrl.toString());
+        if (!resp.ok) {
+          return json({ error: "Erro na API integrada (" + resp.status + ")." }, resp.status);
+        }
+        const data = await resp.json().catch(() => null);
+        const reply = extractGetPromptReply(data);
+        if (!reply) {
+          return json({ error: "A API integrada não retornou resposta." }, 502);
+        }
+        const ttsAudio = await synthesizeBuiltinTts(reply);
+        return json({
+          transcript: spokenText,
+          reply,
+          audioBase64: ttsAudio?.audioBase64 || null,
+          audioMimeType: ttsAudio?.audioMimeType || null,
+          engine: "worker-builtin-turn",
+        });
+      }
+
       const parts = [];
       if (rawAudio && ALLOWED_AUDIO_MIMES.has(rawMime)) {
         parts.push({ inlineData: { mimeType: rawMime, data: rawAudio } });
@@ -419,21 +637,17 @@ export default {
         parts.push({ text: spokenText });
       }
 
-      const endpoint = buildGoogleEndpoint(apiKey, "gemini-2.5-flash", false);
-      const upstream = await fetch(endpoint, {
-        method: "POST",
-        headers: buildGoogleHeaders(apiKey),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: "user", parts }],
-          ...(rawAudio ? { generationConfig: { responseMimeType: "application/json" } } : {}),
-        }),
+      const payloadJson = JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: "user", parts }],
+        ...(rawAudio ? { generationConfig: { responseMimeType: "application/json" } } : {}),
       });
 
-      if (!upstream.ok) {
-        const errText = await upstream.text().catch(() => "");
-        return json({ error: formatGoogleApiError(upstream.status, errText) }, upstream.status);
+      const googleResult = await fetchGoogleWithFallback(apiKey, LOID_MODELS[0], false, payloadJson);
+      if (!googleResult.ok) {
+        return json({ error: formatGoogleApiError(googleResult.status, googleResult.errText) }, googleResult.status);
       }
+      const upstream = googleResult.response;
 
       const data = await upstream.json().catch(() => null);
       const rawReply = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || "").join("").trim();
@@ -447,11 +661,12 @@ export default {
         } catch {}
       }
 
+      const ttsAudio = await synthesizeBuiltinTts(reply);
       return json({
         transcript,
         reply,
-        audioBase64: null,
-        audioMimeType: null,
+        audioBase64: ttsAudio?.audioBase64 || null,
+        audioMimeType: ttsAudio?.audioMimeType || null,
         engine: "worker-voice-turn",
       });
     }
@@ -477,6 +692,31 @@ export default {
 
       const customProvider = customs.find((c) => c.id === body?.model);
       if (customProvider) {
+        if (customProvider.type === "get-prompt") {
+          const promptText = buildGetPromptText(normalized, systemInstruction);
+          const targetUrl = new URL(customProvider.endpoint);
+          targetUrl.searchParams.set(customProvider.queryParam || "prompt", promptText);
+          let upstream;
+          try {
+            upstream = await fetch(targetUrl.toString(), {
+              method: "GET",
+              headers: customProvider.headers || {},
+            });
+          } catch (err) {
+            return json({ error: "Não foi possível alcançar a API integrada: " + String(err) }, 502);
+          }
+          if (!upstream.ok) {
+            const errText = await upstream.text().catch(() => "");
+            return json({ error: "Erro da API integrada (" + upstream.status + "): " + errText.slice(0, 220) }, upstream.status);
+          }
+          const data = await upstream.json().catch(() => null);
+          const replyText = extractGetPromptReply(data);
+          if (!replyText) {
+            return json({ error: "A API integrada respondeu sem conteúdo." }, 502);
+          }
+          return singleChunkSseResponse(replyText);
+        }
+
         const isAnthropic = customProvider.type === "anthropic";
         const headers = {
           "content-type": "application/json",
@@ -540,32 +780,25 @@ export default {
       }
 
       const modelCfg = LOID_MODELS.find((m) => m.id === body?.model) || LOID_MODELS[0];
-      const targetModel = keyMode === "vertex-express" ? modelCfg.vertexModel : modelCfg.aiStudioModel;
-      const endpoint = buildGoogleEndpoint(apiKey, targetModel, true);
-
-      const geminiBody = {
+      const geminiBodyJson = JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: toGeminiContents(normalized),
-      };
+      });
 
-      let upstream;
+      let googleResult;
       try {
-        upstream = await fetch(endpoint, {
-          method: "POST",
-          headers: buildGoogleHeaders(apiKey),
-          body: JSON.stringify(geminiBody),
-        });
+        googleResult = await fetchGoogleWithFallback(apiKey, modelCfg, true, geminiBodyJson);
       } catch (err) {
         return json({ error: "Falha ao conectar na API Google: " + String(err) }, 502);
       }
 
-      if (!upstream.ok || !upstream.body) {
-        const errText = await upstream.text().catch(() => "");
-        const status = upstream.status === 429 ? 429 : upstream.status === 401 ? 401 : upstream.status === 403 ? 403 : 400;
-        return json({ error: formatGoogleApiError(upstream.status, errText) }, status);
+      if (!googleResult.ok || !googleResult.response?.body) {
+        const st = googleResult.status;
+        const status = st === 429 ? 429 : st === 401 ? 401 : st === 403 ? 403 : st === 404 ? 404 : 400;
+        return json({ error: formatGoogleApiError(st, googleResult.errText) }, status);
       }
 
-      return sseResponseFromReader(upstream, (parsed) => {
+      return sseResponseFromReader(googleResult.response, (parsed) => {
         const parts = parsed?.candidates?.[0]?.content?.parts || [];
         return parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
       });

@@ -178,11 +178,22 @@ async function startServer() {
       });
 
       if (!upstream.ok && upstream.status !== 206) {
+        if (wantDownload) {
+          res.redirect(target);
+          return;
+        }
         res.status(upstream.status).json({ error: `Falha ao obter mídia (${upstream.status}).` });
         return;
       }
 
-      const ct = upstream.headers.get('content-type') || 'application/octet-stream';
+      let ct = upstream.headers.get('content-type') || 'application/octet-stream';
+      if (wantDownload) {
+        if (/\.mp4(\?|$)/i.test(target) || safeFilename.endsWith('.mp4')) {
+          ct = 'video/mp4';
+        } else if (/\.mp3(\?|$)/i.test(target) || safeFilename.endsWith('.mp3')) {
+          ct = 'audio/mpeg';
+        }
+      }
       const cl = upstream.headers.get('content-length');
       const cr = upstream.headers.get('content-range');
       const acceptRanges = upstream.headers.get('accept-ranges');
@@ -212,6 +223,10 @@ async function startServer() {
       }
     } catch (err) {
       if (!res.headersSent) {
+        if (wantDownload) {
+          res.redirect(target);
+          return;
+        }
         res.status(502).json({ error: `Falha ao transferir mídia: ${String(err).slice(0, 140)}` });
       }
     }

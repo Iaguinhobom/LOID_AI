@@ -11,6 +11,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'server.ts',
   'tsconfig.json',
   'vite.config.ts',
+  'wrangler.toml',
 ]);
 
 const ALLOWED_ROOT_DIRS = ['public', 'server', 'src'];
@@ -55,6 +56,7 @@ function collectProjectFiles(rootDir: string): Array<{ relPath: string; absPath:
         entry.name === 'node_modules' ||
         entry.name === 'dist' ||
         entry.name === '.git' ||
+        entry.name === 'package-lock.template.json' ||
         entry.name.startsWith('.env')
       ) {
         continue;
@@ -75,6 +77,15 @@ function collectProjectFiles(rootDir: string): Array<{ relPath: string; absPath:
     if (dirAbs.startsWith(resolvedRoot + path.sep)) {
       walk(dirAbs, dirName);
     }
+  }
+
+  const lockTemplateAbs = path.resolve(resolvedRoot, 'server', 'package-lock.template.json');
+  if (
+    lockTemplateAbs.startsWith(resolvedRoot + path.sep) &&
+    fs.existsSync(lockTemplateAbs) &&
+    fs.statSync(lockTemplateAbs).isFile()
+  ) {
+    collected.push({ relPath: 'package-lock.json', absPath: lockTemplateAbs });
   }
 
   collected.sort((a, b) => a.relPath.localeCompare(b.relPath));

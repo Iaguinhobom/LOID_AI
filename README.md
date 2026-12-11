@@ -1,43 +1,22 @@
-# LOID AI — Cloudflare Workers Edition
+# LOID AI — Cloudflare Workers Edition (ObitoTech Powered)
 
-Plataforma multimodal do **LOID AI** (criado por **Iago Oliveira**), com interface dark carmesim, suporte a streaming SSE, leitura de imagens, modo de voz conversacional e arquivo único centralizado de APIs (`src/apis.js`) + roteamento automático entre **Google AI Studio (`AIza...`)**, **Vertex AI Express Mode (`AQ....`)**, **ObitoTech (Claude + TTS)** e provedores extras via `PROVIDERS_JSON`.
-
----
-
-## 1. Arquivo único de APIs (`src/apis.js`)
-
-Todas as APIs integradas diretamente no código ficam centralizadas em **`src/apis.js`** (importado pelo `src/worker.js`):
-- **`obitotech-claude`**: endpoint `https://obitotechapis.devs.surf/ai/claude` (`type: "get-prompt"`, sem chave).
-- **`BUILTIN_TTS_CONFIG`**: endpoint `https://obitotechapis.devs.surf/ai/tts` e `https://obitotechapis.devs.surf/ai/tts/voices` para áudio falado no Modo Voz.
-
-Para adicionar novos provedores sem criar vários Secrets, basta editar **`src/apis.js`** e rodar `npm run deploy`.
-
-> **Importante:** Quando o repositório estiver público no GitHub, mantenha chaves privadas sensíveis em **Secrets** da Cloudflare (`GEMINI_API_KEY` e `PROVIDERS_JSON`) ou no `.dev.vars` local (nunca suba `.dev.vars` para o GitHub).
-
-### Opção A — Google AI Studio (`AIza...`) ou Vertex AI Express Mode (`AQ....`)
-```bash
-npx wrangler secret put GEMINI_API_KEY
-```
-- Chaves **`AIza`** e **`AQ.`** possuem fallback automático entre Vertex AI Express Mode (`aiplatform.googleapis.com`) e Generative Language (`generativelanguage.googleapis.com`) com cabeçalho `x-goog-api-key`.
-- Para testar localmente com `wrangler dev`, crie `.dev.vars`:
-```ini
-GEMINI_API_KEY=COLE_SUA_CHAVE_AQUI
-```
-
-### Opção B — Outras APIs via Secret `PROVIDERS_JSON`
-Suporta `"type": "openai"` (padrão), `"type": "anthropic"` e `"type": "get-prompt"`.
+Plataforma multimodal do **LOID AI** (criado por **Iago Oliveira**), operando **100% sem chave paga obrigatória** com todas as APIs da **ObitoTech (https://obitotechapis.devs.surf/)** centralizadas em `src/apis.js`.
 
 ---
 
-## 2. Instalação e publicação pelo Termux (Android)
+## Recursos incluídos
+- **Todos os Modelos de IA sem Key**: GPT-5.4 Mini, GPT-6 Luna (o3), Claude Haiku 4.5, Qwen 3.8 27B, GPT-OSS 120B, GPT-OSS 20B, Llama/Tinfoil 120B, Mistral Small, Gemma 4 31B, Pollinations GPT, Compound 120B e Gerador de Imagens (`/ai/imagine`).
+- **Modos do LOID**: `Rápido`, `Equilibrado` e `Profundo` separados da escolha de modelo.
+- **Voz Completa sem Key**: Transcrição do microfone via Whisper (`/ai/whisper`) + Resposta inteligente + Síntese de fala WAV (`/ai/tts`).
+- **Leitura de Imagens e Arquivos**: OCR no navegador + perfil visual de imagens + leitura de arquivos de texto/código/PDF + transcrição de áudio.
+- **Central com 130+ APIs ObitoTech**: Busca, YouTube, YouTube Music, Spotify, Downloaders (TikTok, Instagram, Twitter, Pinterest, MediaFire), Clima, Wikipédia, Ephoto 360, QR Code, Perfis GitHub/Redes e mais.
 
+## Publicação pelo Termux (Android) + GitHub
+Como o pacote `workerd` do Wrangler não suporta ARM64 nativo no Android/Termux, suba para o GitHub conectado ao Cloudflare Workers:
 ```bash
-pkg update && pkg upgrade -y
-pkg install -y git unzip nodejs-lts
-cd ~
-mkdir -p loid_ai && cd loid_ai
-unzip -o ~/storage/downloads/LOID_AI_ATUALIZADO.zip
-npm install
-npx wrangler login
-npm run deploy
+cd ~/LOID_AI
+unzip -o ~/storage/downloads/LOID_AI_ATUALIZADO.zip -d .
+git add .
+git commit -m "LOID AI 3.0 com todas as APIs ObitoTech"
+git push origin main
 ```

@@ -1,73 +1,40 @@
-import { BUILTIN_CHAT_APIS, BUILTIN_TTS_CONFIG } from "./apis.js";
+import {
+  BUILTIN_AI_MODELS,
+  BUILTIN_VOICE_CONFIG,
+  LOID_MODES,
+  LOID_VOICES,
+  OBITOTECH_BASE_URL,
+  OBITOTECH_CATALOG_ITEMS,
+  OBITOTECH_CATEGORY_LABELS,
+} from "./apis.js";
 
 const LOID_IDENTITY =
-  "Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Seu objetivo é ajudar em conversas, programação, tecnologia, estudos, análise de imagens e criação de conteúdo. Seja educado, inteligente, direto, comunicativo e claro. Explique assuntos complexos de maneira acessível, sem respostas robóticas ou artificiais. Responda naturalmente no mesmo idioma do usuário (por padrão, português do Brasil). Nunca invente fatos nem finja ter executado ações que não realizou.";
-
-const LOID_MODELS = [
-  {
-    id: "loid-balanced",
-    name: "LOID Equilibrado",
-    model: "gemini-2.5-flash",
-    vertexModel: "gemini-2.5-flash",
-    aiStudioModel: "gemini-2.5-flash",
-    badge: "Padrão",
-    description: "Equilíbrio ideal entre velocidade, código e análise de imagens.",
-    supportsVision: true,
-  },
-  {
-    id: "loid-deep",
-    name: "LOID Profundo",
-    model: "gemini-2.5-pro",
-    vertexModel: "gemini-2.5-pro",
-    aiStudioModel: "gemini-2.5-pro",
-    badge: "Raciocínio",
-    description: "Pensamento aprofundado para arquitetura, matemática e análise crítica.",
-    supportsVision: true,
-  },
-  {
-    id: "loid-fast",
-    name: "LOID Rápido",
-    model: "gemini-2.5-flash-lite",
-    vertexModel: "gemini-2.5-flash-lite",
-    aiStudioModel: "gemini-2.5-flash-lite",
-    badge: "Leve",
-    description: "Respostas instantâneas para tarefas cotidianas e leitura rápida.",
-    supportsVision: true,
-  },
-];
-
-const LOID_VOICES = [
-  { id: "Zephyr", label: "Zephyr", description: "Voz equilibrada, natural e expressiva" },
-  { id: "Kore", label: "Kore", description: "Tom claro, firme e bem articulado" },
-  { id: "Puck", label: "Puck", description: "Ritmo ágil, leve e conversacional" },
-  { id: "Charon", label: "Charon", description: "Timbre grave, sereno e direto" },
-  { id: "Fenrir", label: "Fenrir", description: "Presença marcante e assertiva" },
-];
+  "Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Você opera em uma plataforma avançada integrada às APIs públicas da ObitoTech (modelos GPT-5.4 Mini, GPT-6 Luna, Claude Haiku, Qwen 3.8, GPT-OSS 120B, Mistral, Gemma 4, geração de imagens Imagine, Whisper STT, TTS, buscas YouTube/Wikipedia, clima, downloads e ferramentas). Seja educado, inteligente, direto, comunicativo e natural. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber conteúdo extraído de imagens (OCR e perfil visual) ou conteúdo de arquivos/áudios transcritos, analise-os diretamente como leitura real do anexo. Nunca invente fatos nem finja ter executado ações que não realizou.";
 
 const SYSTEM_PRESETS = [
   {
     id: "default",
     label: "Assistente Geral",
-    description: "Equilibrado, inteligente e direto em texto, código e visão.",
-    instruction: LOID_IDENTITY + " Ao receber imagens, examine textos, interfaces, códigos, gráficos e detalhes visuais com precisão.",
+    description: "Equilibrado, inteligente e direto para conversas, código, arquivos e imagens.",
+    instruction: LOID_IDENTITY + " Ajude em conversas, programação, leitura de imagens/arquivos, pesquisas e criação de conteúdo com clareza.",
   },
   {
     id: "developer",
     label: "Engenheiro de Software",
     description: "Arquitetura, depuração, TypeScript e código pronto para produção.",
-    instruction: LOID_IDENTITY + " Atue no modo Engenharia de Software: priorize soluções práticas, código limpo e diagnóstico preciso de bugs.",
+    instruction: LOID_IDENTITY + " Atue no modo Engenharia de Software: priorize diagnóstico preciso de bugs (inclusive a partir de prints OCR ou arquivos anexados), arquitetura sólida, código limpo e boas práticas de segurança.",
   },
   {
     id: "vision",
-    label: "Analista Visual",
-    description: "Leitura detalhada de fotos, prints, interfaces e gráficos.",
-    instruction: LOID_IDENTITY + " Atue no modo Análise Visual: descreva e extraia textos, hierarquia de interface, tabelas e detalhes visuais relevantes.",
+    label: "Analista de Imagens e Arquivos",
+    description: "Leitura detalhada de capturas, documentos, código, tabelas e textos extraídos.",
+    instruction: LOID_IDENTITY + " Atue no modo Análise de Mídia e Arquivos: examine cuidadosamente o texto extraído (OCR), dimensões, cores, logs e conteúdos de arquivos anexados para responder de forma estruturada.",
   },
   {
     id: "tutor",
     label: "Tutor Didático",
     description: "Explica passo a passo com analogias claras e exemplos práticos.",
-    instruction: LOID_IDENTITY + " Atue no modo Tutor Didático: explique passo a passo com analogias claras e exemplos concretos.",
+    instruction: LOID_IDENTITY + " Atue no modo Tutor Didático: explique passo a passo com analogias claras e exemplos práticos.",
   },
 ];
 
@@ -77,15 +44,6 @@ const ALLOWED_IMAGE_MIMES = new Set([
   "image/jpg",
   "image/webp",
   "image/gif",
-]);
-
-const ALLOWED_AUDIO_MIMES = new Set([
-  "audio/webm",
-  "audio/ogg",
-  "audio/mp4",
-  "audio/mpeg",
-  "audio/mp3",
-  "audio/wav",
 ]);
 
 function json(data, status = 200) {
@@ -98,70 +56,14 @@ function json(data, status = 200) {
   });
 }
 
-function sanitizeApiKey(rawKey) {
-  const stripQ = (s) =>
-    (s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))
-      ? s.slice(1, -1).trim()
-      : s;
-  let clean = stripQ(String(rawKey || "").trim());
-  if (/^bearer\s+/i.test(clean)) {
-    clean = stripQ(clean.replace(/^bearer\s+/i, "").trim());
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
-  return clean;
-}
-
-function detectKeyMode(apiKey) {
-  const clean = sanitizeApiKey(apiKey);
-  if (!clean) return "missing";
-  if (clean.startsWith("AQ.")) return "vertex-express";
-  if (clean.startsWith("ya29.")) return "oauth";
-  return "aistudio";
-}
-
-function extractGoogleErrorInfo(errText) {
-  const trimmed = String(errText || "").trim();
-  try {
-    const parsed = JSON.parse(trimmed);
-    const msg = String(parsed?.error?.message || "").trim();
-    let reason = "";
-    let service = "";
-    if (Array.isArray(parsed?.error?.details)) {
-      for (const d of parsed.error.details) {
-        if (!reason && typeof d?.reason === "string") reason = d.reason;
-        if (!service && typeof d?.metadata?.service === "string") service = d.metadata.service;
-      }
-    }
-    return { message: msg || trimmed.slice(0, 240), reason, service };
-  } catch {
-    return { message: trimmed.slice(0, 240), reason: "", service: "" };
-  }
-}
-
-function formatGoogleApiError(status, errText) {
-  const info = extractGoogleErrorInfo(errText);
-  const lower = String(errText || "").toLowerCase();
-  if (lower.includes("access_token_type_unsupported")) {
-    return "Erro de autenticação (401 - ACCESS_TOKEN_TYPE_UNSUPPORTED): formato de chave incompatível com o endpoint. Confira GEMINI_API_KEY nos Secrets do Worker (sem aspas extras).";
-  }
-  if (status === 401 || lower.includes("api_key_invalid") || lower.includes("api key not valid")) {
-    return "Chave da API inválida ou ausente no servidor (401). Confira GEMINI_API_KEY nos Secrets do Worker." + (info.message ? " Detalhe: " + info.message.slice(0, 180) : "");
-  }
-  if (status === 403 || lower.includes("permission_denied") || lower.includes("api_key_service_blocked")) {
-    if (lower.includes("api_key_http_referrer_blocked") || lower.includes("referer")) {
-      return "Permissão negada (403): essa chave tem restrição por site (HTTP Referer) no Google Cloud e bloqueia chamadas do Worker. Remova a restrição de referenciador ou gere uma nova chave no Google AI Studio.";
-    }
-    if (info.reason === "API_KEY_SERVICE_BLOCKED" || info.reason === "SERVICE_DISABLED") {
-      return "Permissão negada (403 - " + info.reason + "): a API (" + (info.service || "Generative Language / Vertex AI") + ") está bloqueada para essa chave. No Google Cloud → Credenciais, libere Generative Language API e Vertex AI API (ou crie uma chave livre em aistudio.google.com/apikey). Detalhe: " + info.message.slice(0, 180);
-    }
-    return "Permissão negada pela API Google (403" + (info.reason ? " - " + info.reason : "") + "): " + (info.message.slice(0, 200) || "Verifique se Generative Language API / Vertex AI API estão habilitadas para essa chave.");
-  }
-  if (status === 429 || lower.includes("resource_exhausted")) {
-    return "Limite de requisições da API atingido no momento. Aguarde alguns instantes e tente novamente.";
-  }
-  if (status === 404 || lower.includes("not_found")) {
-    return "Modelo indisponível para esta chave/endpoint (404). " + info.message.slice(0, 160);
-  }
-  return "Erro da API Google (" + status + "): " + info.message.slice(0, 240);
+  return btoa(binary);
 }
 
 function parseCustomProviders(env) {
@@ -195,58 +97,406 @@ function parseCustomProviders(env) {
     .filter((p) => p.id && p.model && /^https?:\/\//i.test(p.endpoint) && (p.type === "get-prompt" || p.apiKey));
 }
 
-function getResolvedProviders(env) {
-  const fromEnv = parseCustomProviders(env);
-  const envIds = new Set(fromEnv.map((p) => p.id));
-  const builtins = (Array.isArray(BUILTIN_CHAT_APIS) ? BUILTIN_CHAT_APIS : [])
-    .filter((p) => p && p.enabled !== false && !envIds.has(p.id));
-  return [...builtins, ...fromEnv];
+function resolveModeSpec(modeId) {
+  return LOID_MODES.find((m) => m.id === modeId) || LOID_MODES.find((m) => m.id === "balanced") || LOID_MODES[0];
 }
 
-function buildGetPromptText(normalized, systemInstruction, maxChars = 3400) {
-  const compactSystem = String(systemInstruction || "").replace(/\s+/g, " ").trim().slice(0, 700);
-  const recent = normalized.slice(-6).map((m) => {
-    const label = m.role === "assistant" ? "LOID" : "Usuário";
-    return label + ": " + String(m.content || "").trim().slice(0, 900);
-  });
-  let combined = ["[Instruções do sistema: " + compactSystem + "]", ...recent, "LOID:"].join("\n\n");
-  if (combined.length > maxChars) {
-    const latest = String(normalized[normalized.length - 1]?.content || "").trim();
-    combined = "[Instruções: " + compactSystem.slice(0, 420) + "]\n\nUsuário: " + latest.slice(0, maxChars - 500) + "\n\nLOID:";
+function buildSystemInstruction(presetId, modeId, customInstruction, userName) {
+  const preset = SYSTEM_PRESETS.find((p) => p.id === presetId) || SYSTEM_PRESETS[0];
+  const mode = resolveModeSpec(modeId);
+  const parts = [preset.instruction, mode.promptHint];
+  const cleanName = typeof userName === "string" ? userName.replace(/[\r\n]/g, " ").trim().slice(0, 48) : "";
+  const customInstr = typeof customInstruction === "string" ? customInstruction.trim().slice(0, 2000) : "";
+  if (cleanName) parts.push('O usuário prefere ser chamado de "' + cleanName + '".');
+  if (customInstr) parts.push("Instruções adicionais do usuário:\n" + customInstr);
+  return parts.join("\n\n");
+}
+
+function buildEnrichedMessageText(msg) {
+  const blocks = [];
+  if (msg.content) blocks.push(msg.content);
+
+  for (const img of msg.images) {
+    const meta = [];
+    if (img.width && img.height) meta.push(img.width + "x" + img.height + "px");
+    if (img.visualSummary) meta.push(img.visualSummary);
+    const ocr = typeof img.ocrText === "string" ? img.ocrText.trim() : "";
+    const header = "[Imagem anexada: " + (img.name || "imagem.png") + (meta.length ? " | " + meta.join(" | ") : "") + "]";
+    if (ocr) {
+      blocks.push(header + '\nTexto lido na imagem (OCR):\n"""\n' + ocr.slice(0, 5000) + '\n"""');
+    } else {
+      blocks.push(header + "\n(Nenhum texto legível foi detectado via OCR automático nesta imagem.)");
+    }
   }
-  return combined;
+
+  for (const f of msg.files) {
+    const content = typeof f.textContent === "string" ? f.textContent.trim() : "";
+    if (content) {
+      blocks.push("[Arquivo anexado: " + f.name + (f.mimeType ? " (" + f.mimeType + ")" : "") + "]\n```\n" + content.slice(0, 12000) + "\n```");
+    } else {
+      blocks.push("[Arquivo anexado: " + f.name + (f.mimeType ? " (" + f.mimeType + ")" : "") + "]");
+    }
+  }
+
+  return blocks.join("\n\n").trim();
 }
 
-function extractGetPromptReply(data) {
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return null;
+  const list = [];
+  for (const msg of messages.slice(-24)) {
+    if (!msg || (msg.role !== "user" && msg.role !== "assistant")) continue;
+    const rawText = typeof msg.content === "string" ? msg.content.trim() : "";
+    const images = [];
+    if (Array.isArray(msg.images)) {
+      for (const img of msg.images.slice(0, 4)) {
+        if (!img || typeof img !== "object") continue;
+        let mime = String(img.mimeType || "image/png").toLowerCase().trim();
+        if (mime === "image/jpg") mime = "image/jpeg";
+        if (!ALLOWED_IMAGE_MIMES.has(mime)) continue;
+        images.push({
+          mimeType: mime,
+          name: typeof img.name === "string" ? img.name.slice(0, 120) : "imagem.png",
+          width: typeof img.width === "number" ? img.width : undefined,
+          height: typeof img.height === "number" ? img.height : undefined,
+          visualSummary: typeof img.visualSummary === "string" ? img.visualSummary.slice(0, 300) : undefined,
+          ocrText: typeof img.ocrText === "string" ? img.ocrText.slice(0, 6000) : undefined,
+        });
+      }
+    }
+    const files = [];
+    if (Array.isArray(msg.files)) {
+      for (const f of msg.files.slice(0, 4)) {
+        if (!f || typeof f.name !== "string" || !f.name.trim()) continue;
+        files.push({
+          name: f.name.trim().slice(0, 140),
+          mimeType: typeof f.mimeType === "string" ? f.mimeType.slice(0, 120) : undefined,
+          textContent: typeof f.textContent === "string" ? f.textContent.slice(0, 14000) : undefined,
+        });
+      }
+    }
+    const fallbackPrompt =
+      images.length > 0 && !rawText
+        ? "Analise a imagem anexada com base no conteúdo extraído e nas informações visuais."
+        : files.length > 0 && !rawText
+          ? "Leia e analise os arquivos anexados em detalhes."
+          : rawText;
+    if (!fallbackPrompt && images.length === 0 && files.length === 0) continue;
+    const enrichedContent = buildEnrichedMessageText({ role: msg.role, content: fallbackPrompt, images, files });
+    list.push({ role: msg.role, rawContent: fallbackPrompt, enrichedContent, images, files });
+  }
+  if (!list.length || list[list.length - 1].role !== "user") return null;
+  return list;
+}
+
+function resolveBuiltinModel(modelId) {
+  if (modelId === "loid-balanced") return BUILTIN_AI_MODELS[0];
+  if (modelId === "loid-deep") return BUILTIN_AI_MODELS[1];
+  if (modelId === "loid-fast") return BUILTIN_AI_MODELS[3];
+  if (modelId === "obitotech-claude") {
+    return BUILTIN_AI_MODELS.find((m) => m.id === "claude-haiku-5-5") || BUILTIN_AI_MODELS[0];
+  }
+  return BUILTIN_AI_MODELS.find((m) => m.id === modelId) || BUILTIN_AI_MODELS[0];
+}
+
+function extractObitoTechReply(data) {
   if (!data || typeof data !== "object") return "";
+  if (Array.isArray(data.choices) && data.choices[0]) {
+    const content = data.choices[0]?.message?.content || data.choices[0]?.text;
+    if (typeof content === "string" && content.trim()) return content.trim();
+  }
   const r = data.result && typeof data.result === "object" ? data.result : null;
-  const candidate =
-    r?.response ?? r?.text ?? r?.message ?? r?.reply ??
-    data.response ?? data.text ?? data.message ?? data.reply ?? data.answer ?? "";
+  const candidate = r?.reply ?? r?.response ?? r?.text ?? r?.message ?? r?.answer ?? data.reply ?? data.response ?? data.text ?? data.message ?? "";
   return typeof candidate === "string" ? candidate.trim() : "";
 }
 
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 8192;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
+function buildCompactPrompt(messages, maxChars = 3400) {
+  const recent = messages.slice(-6).map((m) => (m.role === "assistant" ? "LOID" : "Usuário") + ": " + m.enrichedContent.slice(0, 1200));
+  let combined = recent.length > 1 ? recent.join("\n\n") + "\n\nLOID:" : messages[messages.length - 1].enrichedContent;
+  if (combined.length > maxChars) combined = messages[messages.length - 1].enrichedContent.slice(0, maxChars);
+  return combined;
 }
 
-async function synthesizeBuiltinTts(text) {
-  if (!BUILTIN_TTS_CONFIG?.enabled || !BUILTIN_TTS_CONFIG?.endpoint || !String(text || "").trim()) {
+async function generateImagineMarkdown(prompt) {
+  const clean = String(prompt || "").trim();
+  if (!clean) return { ok: false, error: "Descreva a imagem que você deseja gerar." };
+  const u = new URL(OBITOTECH_BASE_URL + "/ai/imagine");
+  u.searchParams.set("q", clean);
+  const r = await fetch(u.toString());
+  if (!r.ok) return { ok: false, error: "Falha ao gerar imagem (" + r.status + ")." };
+  const d = await r.json().catch(() => null);
+  const url = d?.result?.url;
+  if (!url || !/^https?:\/\//i.test(url)) return { ok: false, error: "A API não retornou uma URL válida." };
+  const alt = clean.replace(/[\[\]\n\r]/g, " ").slice(0, 90);
+  return { ok: true, markdown: 'Imagem gerada para **"' + alt + '"**:\n\n![' + alt + '](' + url + ')\n\n[Abrir imagem em alta resolução](' + url + ')' };
+}
+
+async function maybeExecuteChatSkills(lastMsg, modelId) {
+  const raw = lastMsg.rawContent.trim();
+  if (!raw) return {};
+
+  const imagineSlash = /^\/(?:imagem|img|imagine)\s+(.+)$/i.exec(raw);
+  if (modelId === "imagine" || imagineSlash) {
+    const res = await generateImagineMarkdown(imagineSlash ? imagineSlash[1] : raw);
+    return { handledDirectly: res.ok ? res.markdown : "Não consegui gerar a imagem: " + res.error, sourceLabel: "LOID Imagine" };
+  }
+
+  if (/^\/(?:ajuda|help|apis|comandos)\b/i.test(raw)) {
+    return {
+      handledDirectly:
+        "### Comandos rápidos do LOID AI\n\n" +
+        "- `/imagem <descrição>` — Gera uma imagem com IA\n" +
+        "- `/clima <cidade>` — Previsão do tempo ao vivo\n" +
+        "- `/youtube <busca>` — Pesquisa vídeos no YouTube\n" +
+        "- `/musica <busca>` — Busca no YouTube Music\n" +
+        "- `/wiki <termo>` — Busca na Wikipédia\n" +
+        "- `/qrcode <texto>` — Gera QR Code\n" +
+        "- `/ttp <texto>` · `/ephoto <efeito> <texto>` — Textos estilizados\n" +
+        "- `/github <usuário>` — Perfil do GitHub\n" +
+        "- `/tiktok <url>` · `/instagram <url>` — Downloaders\n" +
+        "- `/anime` · `/meme` · `/dicionario <palavra>`\n\n" +
+        "Ou abra **Central de APIs (130+)** para testar todas as APIs da ObitoTech!",
+    };
+  }
+
+  const qrSlash = /^\/(?:qrcode|qr)\s+(.+)$/i.exec(raw);
+  if (qrSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/tools/qrcode");
+    u.searchParams.set("q", qrSlash[1].trim());
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.result?.url) return { handledDirectly: "QR Code gerado para `" + qrSlash[1].trim() + "`:\n\n![QR Code](" + d.result.url + ")" };
+  }
+
+  const ttpSlash = /^\/ttp\s+(.+)$/i.exec(raw);
+  if (ttpSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/tools/ttp");
+    u.searchParams.set("text", ttpSlash[1].trim());
+    u.searchParams.set("color", "F04455");
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.result?.image) return { handledDirectly: "Texto estilizado **" + ttpSlash[1].trim() + "**:\n\n![TTP](" + d.result.image + ")" };
+  }
+
+  const ephotoSlash = /^\/ephoto\s+(\S+)(?:\s+(.+))?$/i.exec(raw);
+  if (ephotoSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/tools/ephoto");
+    u.searchParams.set("effect", ephotoSlash[1].trim());
+    u.searchParams.set("text", (ephotoSlash[2] || "LOID AI").trim());
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.result?.image_url) return { handledDirectly: "![Ephoto](" + d.result.image_url + ")" };
+    if (Array.isArray(d?.result?.effects)) return { handledDirectly: "Efeitos: " + d.result.effects.map((e) => "`" + e + "`").join(", ") };
+  }
+
+  const animeSlash = /^\/anime(?:\s+(waifu|neko|random|hug|kiss|pat))?$/i.exec(raw);
+  if (animeSlash) {
+    const kind = (animeSlash[1] || "waifu").toLowerCase();
+    const ep = kind === "neko" ? "/anime/neko" : kind === "random" ? "/anime/random" : kind === "waifu" ? "/anime/waifu" : "/anime/waifu/" + kind;
+    const d = await fetch(OBITOTECH_BASE_URL + ep).then((r) => r.json()).catch(() => null);
+    if (d?.result?.url) return { handledDirectly: "![Anime " + kind + "](" + d.result.url + ")" };
+  }
+
+  if (/^\/meme\b/i.test(raw)) {
+    const d = await fetch(OBITOTECH_BASE_URL + "/random/meme").then((r) => r.json()).catch(() => null);
+    if (d?.result?.url) return { handledDirectly: "**" + (d.result.title || "Meme") + "**\n\n![Meme](" + d.result.url + ")" };
+  }
+
+  const weatherMatch =
+    /^\/clima\s+(.+)$/i.exec(raw) ||
+    /(?:qual\s+(?:[eé]\s+)?(?:o\s+)?clima|como\s+est[aá]\s+o\s+tempo|previs[aã]o\s+do\s+tempo)\s+(?:em|de|no|na|para)\s+([a-zA-ZÀ-ÿ0-9\s-]{2,40})/i.exec(raw);
+  if (weatherMatch) {
+    const city = weatherMatch[1].trim().replace(/[?!.]+$/, "");
+    const u = new URL(OBITOTECH_BASE_URL + "/tools/weather");
+    u.searchParams.set("city", city);
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result) return { injectedContext: "[Dados ao vivo do clima (/tools/weather): " + JSON.stringify(d.result) + "]" };
+  }
+
+  const ytMatch =
+    /^\/(?:youtube|yt)\s+(.+)$/i.exec(raw) ||
+    /(?:busque|pesquise|procure)\s+(?:no\s+)?youtube\s+(?:sobre|por)?\s*(.{2,60})/i.exec(raw);
+  if (ytMatch) {
+    const u = new URL(OBITOTECH_BASE_URL + "/api/search");
+    u.searchParams.set("q", ytMatch[1].trim());
+    u.searchParams.set("limit", "5");
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result?.results) return { injectedContext: "[Resultados do YouTube: " + JSON.stringify(d.result.results.slice(0, 5)) + "]" };
+  }
+
+  const musicSlash = /^\/(?:musica|music|spotify)\s+(.+)$/i.exec(raw);
+  if (musicSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/youtube/music/search");
+    u.searchParams.set("q", musicSlash[1].trim());
+    u.searchParams.set("limit", "5");
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result) return { injectedContext: "[Resultados do YouTube Music: " + JSON.stringify(d.result).slice(0, 2600) + "]" };
+  }
+
+  const wikiSlash = /^\/wiki(?:pedia)?\s+(.+)$/i.exec(raw);
+  if (wikiSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/search/wikipedia");
+    u.searchParams.set("q", wikiSlash[1].trim());
+    u.searchParams.set("lang", "pt");
+    u.searchParams.set("limit", "3");
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result) return { injectedContext: "[Resultados da Wikipédia: " + JSON.stringify(d.result).slice(0, 2600) + "]" };
+  }
+
+  const ghMatch =
+    /^\/github\s+(\S+)$/i.exec(raw) ||
+    /(?:analise|veja|busque|perfil)\s+(?:do\s+)?github\s+(?:de\s+|@)?([a-zA-Z0-9-]{2,39})/i.exec(raw);
+  if (ghMatch) {
+    const u = new URL(OBITOTECH_BASE_URL + "/stalker/github");
+    u.searchParams.set("username", ghMatch[1].replace(/^@/, "").trim());
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result) return { injectedContext: "[Perfil GitHub: " + JSON.stringify(d.result).slice(0, 2400) + "]" };
+  }
+
+  const dictSlash = /^\/dicionario\s+(\S+)$/i.exec(raw);
+  if (dictSlash) {
+    const u = new URL(OBITOTECH_BASE_URL + "/tools/dictionary");
+    u.searchParams.set("word", dictSlash[1].trim());
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d?.status && d?.result) return { injectedContext: "[Dicionário: " + JSON.stringify(d.result).slice(0, 2400) + "]" };
+  }
+
+  const socialSlash = /^\/(tiktok|instagram|twitter|pinterest|mediafire)\s+(https?:\/\/\S+)$/i.exec(raw);
+  if (socialSlash) {
+    const kind = socialSlash[1].toLowerCase();
+    const u = new URL(OBITOTECH_BASE_URL + "/downloader/" + kind);
+    u.searchParams.set("url", socialSlash[2]);
+    if (kind === "mediafire") u.searchParams.set("download", "false");
+    const d = await fetch(u.toString()).then((r) => r.json()).catch(() => null);
+    if (d) return { injectedContext: "[Downloader ObitoTech (" + kind + "): " + JSON.stringify(d).slice(0, 3000) + "]" };
+  }
+
+  const imagineNatural = /^(?:gere|gera|crie|cria|desenhe|fa[çc]a)\s+(?:uma\s+)?imagem\s+(?:de|da|do|com|sobre)?\s*(.{3,300})$/i.exec(raw);
+  if (imagineNatural) {
+    const res = await generateImagineMarkdown(imagineNatural[1]);
+    if (res.ok) return { handledDirectly: res.markdown, sourceLabel: "LOID Imagine" };
+  }
+
+  return {};
+}
+
+async function callSingleModel(spec, messages, systemInstruction) {
+  if (spec.kind === "duck-openai") {
+    try {
+      const r = await fetch(spec.endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: spec.model,
+          messages: [
+            { role: "system", content: systemInstruction },
+            ...messages.map((m) => ({ role: m.role, content: m.enrichedContent })),
+          ],
+        }),
+      });
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        const t = extractObitoTechReply(d);
+        if (t) return t;
+      }
+    } catch {}
+    if (spec.fallbackGetEndpoint) {
+      try {
+        const u = new URL(spec.fallbackGetEndpoint);
+        u.searchParams.set(spec.fallbackQueryParam || "prompt", buildCompactPrompt(messages));
+        u.searchParams.set("system", systemInstruction.slice(0, 900));
+        const r = await fetch(u.toString());
+        if (r.ok) {
+          const d = await r.json().catch(() => null);
+          const t = extractObitoTechReply(d);
+          if (t) return t;
+        }
+      } catch {}
+    }
     return null;
   }
+
+  if (spec.kind === "get-prompt") {
+    try {
+      const u = new URL(spec.endpoint);
+      const paramName = spec.queryParam || "q";
+      const promptText = buildCompactPrompt(messages);
+      u.searchParams.set(paramName, promptText);
+      if (spec.systemParam) {
+        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 900));
+      } else {
+        u.searchParams.set(paramName, ("[Instruções: " + systemInstruction.slice(0, 500) + "]\n\n" + promptText).slice(0, 3400));
+      }
+      const r = await fetch(u.toString());
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        const t = extractObitoTechReply(d);
+        if (t) return t;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+async function runObitoTechChat(modelId, messages, systemInstruction) {
+  const primary = resolveBuiltinModel(modelId);
+  const lastMsg = messages[messages.length - 1];
+  const skill = await maybeExecuteChatSkills(lastMsg, primary.id);
+  if (skill.handledDirectly) {
+    return { ok: true, text: skill.handledDirectly, modelId: primary.id, modelName: skill.sourceLabel || primary.name };
+  }
+  const effectiveMessages = skill.injectedContext
+    ? [...messages.slice(0, -1), { ...lastMsg, enrichedContent: lastMsg.enrichedContent + "\n\n" + skill.injectedContext }]
+    : messages;
+
+  const candidates = [primary];
+  for (const id of ["gpt-5.4-mini", "qwen3.8-27b", "gpt-oss-120b"]) {
+    const s = BUILTIN_AI_MODELS.find((m) => m.id === id);
+    if (s && !candidates.some((c) => c.id === s.id)) candidates.push(s);
+  }
+  for (const c of candidates) {
+    const t = await callSingleModel(c, effectiveMessages, systemInstruction);
+    if (t) return { ok: true, text: t, modelId: c.id, modelName: c.name };
+  }
+  return { ok: false, error: "Os serviços gratuitos da ObitoTech estão temporariamente ocupados. Tente novamente em instantes." };
+}
+
+async function transcribeWithWhisper(audioBase64, mimeType = "audio/webm") {
   try {
-    const cleanSpeech = String(text).replace(/[`*_#>-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 480);
+    let b64 = String(audioBase64 || "").trim();
+    const idx = b64.indexOf(",");
+    if (b64.startsWith("data:") && idx !== -1) b64 = b64.slice(idx + 1);
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+    if (!bytes.byteLength) return { ok: false, error: "Áudio vazio." };
+    const cleanMime = String(mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+    const ext = cleanMime.includes("wav") ? "wav" : cleanMime.includes("mp4") || cleanMime.includes("m4a") ? "m4a" : cleanMime.includes("ogg") ? "ogg" : cleanMime.includes("mpeg") || cleanMime.includes("mp3") ? "mp3" : "webm";
+    const fd = new FormData();
+    fd.append("audio", new Blob([bytes], { type: cleanMime }), "voice." + ext);
+    const u = new URL(BUILTIN_VOICE_CONFIG.sttEndpoint);
+    u.searchParams.set("model", BUILTIN_VOICE_CONFIG.sttModel || "whisper-large-v3-turbo");
+    const r = await fetch(u.toString(), { method: "POST", body: fd });
+    const d = await r.json().catch(() => null);
+    const text = String(d?.result?.text || "").trim();
+    if (!r.ok || !text) return { ok: false, error: d?.error || "Falha na transcrição Whisper (" + r.status + ")." };
+    return { ok: true, text, language: d?.result?.language };
+  } catch (err) {
+    return { ok: false, error: "Erro ao transcrever áudio: " + String(err) };
+  }
+}
+
+async function synthesizeBuiltinTts(text, voice = BUILTIN_VOICE_CONFIG.defaultVoice) {
+  if (!BUILTIN_VOICE_CONFIG?.enabled || !String(text || "").trim()) return null;
+  try {
+    const cleanSpeech = String(text)
+      .replace(/```[\s\S]*?```/g, " bloco de código ")
+      .replace(/[`*_#>|\[\]]/g, " ")
+      .replace(/https?:\/\/\S+/g, " link ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 480);
     if (!cleanSpeech) return null;
-    const ttsUrl = new URL(BUILTIN_TTS_CONFIG.endpoint);
+    const ttsUrl = new URL(BUILTIN_VOICE_CONFIG.ttsEndpoint);
     ttsUrl.searchParams.set("text", cleanSpeech);
-    ttsUrl.searchParams.set("voice", BUILTIN_TTS_CONFIG.defaultVoice || "pt");
+    ttsUrl.searchParams.set("voice", voice || "pt");
     const ttsResp = await fetch(ttsUrl.toString());
     if (!ttsResp.ok) return null;
     const ttsData = await ttsResp.json().catch(() => null);
@@ -259,183 +509,24 @@ async function synthesizeBuiltinTts(text) {
     return {
       audioBase64: arrayBufferToBase64(buf),
       audioMimeType: wavResp.headers.get("content-type") || "audio/wav",
+      audioUrl,
     };
   } catch {
     return null;
   }
 }
 
-function buildSystemInstruction(presetId, customInstruction, userName) {
-  const preset = SYSTEM_PRESETS.find((p) => p.id === presetId) || SYSTEM_PRESETS[0];
-  const parts = [preset.instruction];
-  const cleanName = typeof userName === "string" ? userName.replace(/[\r\n]/g, " ").trim().slice(0, 48) : "";
-  const customInstr = typeof customInstruction === "string" ? customInstruction.trim().slice(0, 2000) : "";
-  if (cleanName) {
-    parts.push('O usuário prefere ser chamado de "' + cleanName + '".');
-  }
-  if (customInstr) {
-    parts.push("Instruções adicionais do usuário:\n" + customInstr);
-  }
-  return parts.join("\n\n");
-}
-
-function normalizeMessages(messages) {
-  if (!Array.isArray(messages) || messages.length === 0) return null;
-  const list = [];
-  for (const msg of messages.slice(-24)) {
-    if (!msg || (msg.role !== "user" && msg.role !== "assistant")) continue;
-    const text = typeof msg.content === "string" ? msg.content.trim() : "";
-    const images = [];
-    if (Array.isArray(msg.images)) {
-      for (const img of msg.images.slice(0, 4)) {
-        if (!img || typeof img.data !== "string") continue;
-        let mime = String(img.mimeType || "").toLowerCase();
-        if (mime === "image/jpg") mime = "image/jpeg";
-        if (!ALLOWED_IMAGE_MIMES.has(mime)) continue;
-        images.push({ mimeType: mime, data: img.data });
-      }
-    }
-    const finalText = text || (images.length > 0 && msg.role === "user" ? "Analise esta imagem em detalhes." : "");
-    if (!finalText && images.length === 0) continue;
-    list.push({ role: msg.role, content: finalText, images });
-  }
-  if (!list.length || list[list.length - 1].role !== "user") return null;
-  return list;
-}
-
-function toGeminiContents(normalized) {
-  return normalized.map((msg) => {
-    const parts = msg.images.map((img) => ({
-      inlineData: { mimeType: img.mimeType, data: img.data },
-    }));
-    if (msg.content) parts.push({ text: msg.content });
-    return { role: msg.role === "assistant" ? "model" : "user", parts };
-  });
-}
-
-function toOpenAIMessages(normalized, systemInstruction, supportsVision) {
-  const out = [{ role: "system", content: systemInstruction }];
-  for (const msg of normalized) {
-    if (supportsVision && msg.role === "user" && msg.images.length > 0) {
-      out.push({
-        role: "user",
-        content: [
-          { type: "text", text: msg.content },
-          ...msg.images.map((img) => ({
-            type: "image_url",
-            image_url: { url: "data:" + img.mimeType + ";base64," + img.data },
-          })),
-        ],
-      });
-    } else {
-      out.push({ role: msg.role, content: msg.content });
-    }
-  }
-  return out;
-}
-
-function toAnthropicMessages(normalized, supportsVision) {
-  return normalized.map((msg) => {
-    if (supportsVision && msg.role === "user" && msg.images.length > 0) {
-      return {
-        role: "user",
-        content: [
-          ...msg.images.map((img) => ({
-            type: "image",
-            source: { type: "base64", media_type: img.mimeType, data: img.data },
-          })),
-          { type: "text", text: msg.content },
-        ],
-      };
-    }
-    return { role: msg.role, content: msg.content };
-  });
-}
-
-function buildGoogleCandidateTargets(apiKey, modelCfg, stream) {
-  const mode = detectKeyMode(apiKey);
-  const action = stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
-  const vertexModel = modelCfg?.vertexModel || "gemini-2.5-flash";
-  const aiStudioModel = modelCfg?.aiStudioModel || "gemini-2.5-flash";
-
-  if (mode === "oauth") {
-    const headers = {
-      "content-type": "application/json",
-      "authorization": "Bearer " + apiKey,
-    };
-    return [
-      {
-        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
-        headers,
-      },
-      {
-        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
-        headers,
-      },
-    ];
-  }
-
-  const keyHeaders = {
-    "content-type": "application/json",
-    "x-goog-api-key": apiKey,
-  };
-
-  if (mode === "vertex-express") {
-    const list = [
-      {
-        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
-        headers: keyHeaders,
-      },
-      {
-        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
-        headers: keyHeaders,
-      },
-      {
-        url: "https://aiplatform.googleapis.com/v1beta1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
-        headers: keyHeaders,
-      },
-    ];
-    if (aiStudioModel !== "gemini-2.5-flash") {
-      list.push({
-        url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash" + action,
-        headers: keyHeaders,
-      });
-    }
-    return list;
-  }
-
-  return [
-    {
-      url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(aiStudioModel) + action,
-      headers: keyHeaders,
+function singleChunkSseResponse(text, modelId, modelName) {
+  const encoder = new TextEncoder();
+  const body =
+    "data: " + JSON.stringify({ type: "chunk", text }) + "\n\n" +
+    "data: " + JSON.stringify({ type: "done", model: modelId, modelName }) + "\n\n";
+  return new Response(encoder.encode(body), {
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
     },
-    {
-      url: "https://aiplatform.googleapis.com/v1/publishers/google/models/" + encodeURIComponent(vertexModel) + action,
-      headers: keyHeaders,
-    },
-  ];
-}
-
-async function fetchGoogleWithFallback(apiKey, modelCfg, stream, bodyJson) {
-  const targets = buildGoogleCandidateTargets(apiKey, modelCfg, stream);
-  let lastStatus = 500;
-  let lastErrText = "";
-  for (const target of targets) {
-    const attempt = await fetch(target.url, {
-      method: "POST",
-      headers: target.headers,
-      body: bodyJson,
-    });
-    if (attempt.ok) {
-      return { ok: true, response: attempt };
-    }
-    lastStatus = attempt.status;
-    lastErrText = await attempt.text().catch(() => "");
-    if (![401, 403, 404].includes(attempt.status)) {
-      break;
-    }
-  }
-  return { ok: false, status: lastStatus, errText: lastErrText };
+  });
 }
 
 function sseResponseFromReader(upstream, extractDelta) {
@@ -470,18 +561,12 @@ function sseResponseFromReader(upstream, extractDelta) {
         }
       }
       if (!sentText.trim()) {
-        await writer.write(
-          encoder.encode("data: " + JSON.stringify({ type: "error", error: "A IA não retornou texto." }) + "\n\n")
-        );
+        await writer.write(encoder.encode("data: " + JSON.stringify({ type: "error", error: "A IA não retornou texto." }) + "\n\n"));
       } else {
-        await writer.write(
-          encoder.encode("data: " + JSON.stringify({ type: "done" }) + "\n\n")
-        );
+        await writer.write(encoder.encode("data: " + JSON.stringify({ type: "done" }) + "\n\n"));
       }
     } catch (err) {
-      await writer.write(
-        encoder.encode("data: " + JSON.stringify({ type: "error", error: String(err) }) + "\n\n")
-      );
+      await writer.write(encoder.encode("data: " + JSON.stringify({ type: "error", error: String(err) }) + "\n\n"));
     } finally {
       await writer.close();
     }
@@ -495,86 +580,37 @@ function sseResponseFromReader(upstream, extractDelta) {
   });
 }
 
-function singleChunkSseResponse(text) {
-  const encoder = new TextEncoder();
-  const body =
-    "data: " + JSON.stringify({ type: "chunk", text }) + "\n\n" +
-    "data: " + JSON.stringify({ type: "done" }) + "\n\n";
-  return new Response(encoder.encode(body), {
-    headers: {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-cache",
-    },
-  });
-}
-
-async function runGetPromptProvider(provider, normalized, systemInstruction) {
-  const promptText = buildGetPromptText(normalized, systemInstruction);
-  const targetUrl = new URL(provider.endpoint);
-  targetUrl.searchParams.set(provider.queryParam || "prompt", promptText);
-  let upstream;
-  try {
-    upstream = await fetch(targetUrl.toString(), {
-      method: "GET",
-      headers: provider.headers || {},
-    });
-  } catch (err) {
-    return { ok: false, status: 502, error: "Não foi possível alcançar a API integrada: " + String(err) };
-  }
-  if (!upstream.ok) {
-    const errText = await upstream.text().catch(() => "");
-    return { ok: false, status: upstream.status, error: "Erro da API integrada (" + upstream.status + "): " + errText.slice(0, 220) };
-  }
-  const data = await upstream.json().catch(() => null);
-  const replyText = extractGetPromptReply(data);
-  if (!replyText) {
-    return { ok: false, status: 502, error: "A API integrada respondeu sem conteúdo." };
-  }
-  return { ok: true, response: singleChunkSseResponse(replyText) };
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const customs = getResolvedProviders(env);
-    const apiKey = sanitizeApiKey(env.GEMINI_API_KEY);
-    const keyMode = detectKeyMode(apiKey);
-    const hasGemini = keyMode !== "missing";
+    const customs = parseCustomProviders(env);
 
     if (path === "/api/health" && request.method === "GET") {
       return json({
         ok: true,
         service: "loid-ai",
-        configured: hasGemini || customs.length > 0,
-        keyMode,
+        configured: true,
+        engine: "obitotech-free",
+        keyMode: "none",
         customProvidersCount: customs.length,
+        totalCatalogEndpoints: OBITOTECH_CATALOG_ITEMS.length,
         voiceLiveAvailable: false,
-        voiceTurnAvailable: hasGemini || customs.some((p) => p.type === "get-prompt" || p.type === "openai"),
+        voiceTurnAvailable: true,
       });
     }
 
-    if (path === "/api/tts/voices" && request.method === "GET") {
-      let remote = null;
-      if (BUILTIN_TTS_CONFIG?.enabled && BUILTIN_TTS_CONFIG?.voicesEndpoint) {
-        try {
-          const resp = await fetch(BUILTIN_TTS_CONFIG.voicesEndpoint);
-          if (resp.ok) remote = await resp.json().catch(() => null);
-        } catch {
-          remote = null;
-        }
-      }
-      return json({ builtin: BUILTIN_TTS_CONFIG, remote });
-    }
-
     if (path === "/api/models" && request.method === "GET") {
-      const builtinModels = LOID_MODELS.map(({ id, name, model, badge, description, supportsVision }) => ({
+      const builtinModels = BUILTIN_AI_MODELS.map(({ id, name, model, badge, description, providerLabel, supportsVision, supportsFileReading }) => ({
         id,
         name,
         model,
         badge,
         description,
+        providerLabel,
         supportsVision,
+        supportsFileReading,
+        source: "builtin",
       }));
       const customModels = customs.map(({ id, name, model, badge, description, supportsVision }) => ({
         id,
@@ -582,137 +618,190 @@ export default {
         model,
         badge,
         description,
+        providerLabel: "Provedor Externo",
         supportsVision,
+        supportsFileReading: true,
+        source: "custom",
       }));
       return json({
         models: [...builtinModels, ...customModels],
-        presets: SYSTEM_PRESETS.map(({ id, label, description }) => ({
-          id,
-          label,
-          description,
-        })),
+        modes: LOID_MODES.map(({ id, label, description }) => ({ id, label, description })),
+        presets: SYSTEM_PRESETS.map(({ id, label, description }) => ({ id, label, description })),
         voices: LOID_VOICES,
       });
     }
 
-    if (path === "/api/voice/turn" && request.method === "POST") {
-      const fallbackGetProvider = customs.find((p) => p.type === "get-prompt");
-      if (!apiKey && !fallbackGetProvider) {
-        return json({
-          error: "O modo de voz precisa de GEMINI_API_KEY configurada nos Secrets do Worker.",
-        }, 401);
-      }
+    if (path === "/api/tts/voices" && request.method === "GET") {
+      let remote = null;
+      try {
+        const resp = await fetch(BUILTIN_VOICE_CONFIG.voicesEndpoint);
+        if (resp.ok) remote = await resp.json().catch(() => null);
+      } catch {}
+      return json({ builtin: BUILTIN_VOICE_CONFIG, voices: LOID_VOICES, remote });
+    }
 
+    if (path === "/api/tts" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const text = String(body?.text || "").trim();
+      if (!text) return json({ error: "Texto ausente para síntese de voz." }, 400);
+      const voice = LOID_VOICES.some((v) => v.id === body?.voiceName) ? body.voiceName : "pt";
+      const tts = await synthesizeBuiltinTts(text, voice);
+      if (!tts) return json({ error: "TTS temporariamente indisponível." }, 502);
+      return json(tts);
+    }
+
+    if (path === "/api/whisper" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const audioBase64 = String(body?.audioBase64 || "").trim();
+      if (!audioBase64) return json({ error: "Envie um áudio em base64." }, 400);
+      const resW = await transcribeWithWhisper(audioBase64, body?.mimeType || "audio/webm", body?.model);
+      return resW.ok ? json(resW) : json({ error: resW.error }, 502);
+    }
+
+    if (path === "/api/obitotech/catalog" && request.method === "GET") {
+      let endpoints = OBITOTECH_CATALOG_ITEMS;
+      try {
+        const live = await fetch(OBITOTECH_BASE_URL + "/api-catalog.json");
+        if (live.ok) {
+          const parsed = await live.json().catch(() => null);
+          if (Array.isArray(parsed?.endpoints) && parsed.endpoints.length > 0) {
+            endpoints = parsed.endpoints
+              .filter((e) => e.category !== "nsfw")
+              .map((e) => ({
+                cat: e.category,
+                name: e.name,
+                path: e.path,
+                method: e.method || "GET",
+                desc: e.description || "",
+                params: (e.parameters || []).map((p) => ({
+                  n: p.name,
+                  t: p.type || "string",
+                  r: Boolean(p.required),
+                  d: p.default !== undefined ? String(p.default) : "",
+                  e: Array.isArray(p.enum) ? p.enum : undefined,
+                  h: p.description || "",
+                })),
+              }));
+          }
+        }
+      } catch {}
+      return json({
+        baseUrl: OBITOTECH_BASE_URL,
+        categories: OBITOTECH_CATEGORY_LABELS,
+        endpoints,
+      });
+    }
+
+    if (path === "/api/obitotech/run" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const cleanPath = String(body?.path || "").trim();
+      if (!cleanPath.startsWith("/") || cleanPath.startsWith("/nsfw")) {
+        return json({ error: "Rota inválida ou não permitida." }, 400);
+      }
+      const catItem = OBITOTECH_CATALOG_ITEMS.find((e) => e.path === cleanPath);
+      const method = (catItem?.method || body?.method || "GET").toUpperCase();
+      let resolvedPath = cleanPath;
+      const queryParams = {};
+      for (const [k, rawVal] of Object.entries(body?.params || {})) {
+        const val = String(rawVal ?? "").trim();
+        if (!val) continue;
+        if (resolvedPath.includes(":" + k)) {
+          resolvedPath = resolvedPath.replace(":" + k, encodeURIComponent(val));
+        } else {
+          queryParams[k] = val;
+        }
+      }
+      if (catItem) {
+        for (const p of catItem.params) {
+          if (resolvedPath.includes(":" + p.n) && p.d) {
+            resolvedPath = resolvedPath.replace(":" + p.n, encodeURIComponent(p.d));
+          }
+        }
+      }
+      const targetUrl = new URL(OBITOTECH_BASE_URL + resolvedPath);
+      let opts = { method };
+      if (method === "POST" && cleanPath === "/v1/duck/chat/completions") {
+        let parsedBody;
+        try {
+          parsedBody = JSON.parse(queryParams.body || "{}");
+        } catch {
+          parsedBody = { model: "gpt-5.4-mini", messages: [{ role: "user", content: queryParams.body || "Olá" }] };
+        }
+        opts = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(parsedBody) };
+      } else {
+        for (const [k, v] of Object.entries(queryParams)) {
+          targetUrl.searchParams.set(k, v);
+        }
+      }
+      try {
+        const resp = await fetch(targetUrl.toString(), opts);
+        const ct = resp.headers.get("content-type") || "application/json";
+        if (ct.startsWith("image/") || ct.startsWith("audio/")) {
+          const arr = await resp.arrayBuffer();
+          return json({
+            ok: resp.ok,
+            status: resp.status,
+            url: targetUrl.toString(),
+            contentType: ct,
+            binaryBase64: "data:" + ct.split(";")[0] + ";base64," + arrayBufferToBase64(arr),
+          }, resp.ok ? 200 : resp.status);
+        }
+        const txt = await resp.text();
+        let parsed = txt;
+        try { parsed = JSON.parse(txt); } catch {}
+        return json({ ok: resp.ok, status: resp.status, url: targetUrl.toString(), contentType: ct, data: parsed }, resp.ok ? 200 : resp.status);
+      } catch (err) {
+        return json({ error: "Falha ao chamar " + cleanPath + ": " + String(err) }, 502);
+      }
+    }
+
+    if (path === "/api/voice/turn" && request.method === "POST") {
       let body;
       try {
         body = await request.json();
       } catch {
         return json({ error: "Requisição de voz inválida." }, 400);
       }
-
       const rawAudio = typeof body?.audioBase64 === "string" ? body.audioBase64.trim() : "";
       const rawMime = String(body?.mimeType || "audio/webm").split(";")[0].toLowerCase();
-      const spokenText = typeof body?.text === "string" ? body.text.trim() : "";
+      let spokenText = typeof body?.text === "string" ? body.text.trim() : "";
 
       if (!rawAudio && !spokenText) {
-        return json({ error: "Nenhum áudio ou fala detectada." }, 400);
+        return json({ error: "Envie áudio gravado ou texto falado." }, 400);
+      }
+
+      if (rawAudio && !spokenText) {
+        const whisperRes = await transcribeWithWhisper(rawAudio, rawMime);
+        if (!whisperRes.ok) {
+          return json({ error: whisperRes.error }, 502);
+        }
+        spokenText = whisperRes.text;
       }
 
       const systemInstruction =
-        buildSystemInstruction(body?.preset, body?.customInstruction, body?.userName) +
-        "\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, conversacional, clara e concisa, sem usar marcações Markdown pesadas.";
+        buildSystemInstruction(body?.preset, body?.mode, body?.customInstruction, body?.userName) +
+        "\n\nVocê está em uma conversa por voz. Responda de forma natural, falada, clara e concisa, sem blocos de código longos.";
 
-      if (!apiKey && fallbackGetProvider) {
-        if (!spokenText) {
-          return json({
-            error: "Sem GEMINI_API_KEY no Worker, digite sua mensagem no campo abaixo do Modo Voz para conversar.",
-          }, 400);
-        }
-        const promptText = buildGetPromptText([{ role: "user", content: spokenText }], systemInstruction, 2800);
-        const targetUrl = new URL(fallbackGetProvider.endpoint);
-        targetUrl.searchParams.set(fallbackGetProvider.queryParam || "prompt", promptText);
-        const resp = await fetch(targetUrl.toString());
-        if (!resp.ok) {
-          return json({ error: "Erro na API integrada (" + resp.status + ")." }, resp.status);
-        }
-        const data = await resp.json().catch(() => null);
-        const reply = extractGetPromptReply(data);
-        if (!reply) {
-          return json({ error: "A API integrada não retornou resposta." }, 502);
-        }
-        const ttsAudio = await synthesizeBuiltinTts(reply);
-        return json({
-          transcript: spokenText,
-          reply,
-          audioBase64: ttsAudio?.audioBase64 || null,
-          audioMimeType: ttsAudio?.audioMimeType || null,
-          engine: "worker-builtin-turn",
-        });
+      const chatRes = await runObitoTechChat(
+        body?.model || "gpt-5.4-mini",
+        [{ role: "user", rawContent: spokenText, enrichedContent: spokenText, images: [], files: [] }],
+        systemInstruction
+      );
+
+      if (!chatRes.ok) {
+        return json({ error: chatRes.error }, 502);
       }
 
-      const parts = [];
-      if (rawAudio && ALLOWED_AUDIO_MIMES.has(rawMime)) {
-        parts.push({ inlineData: { mimeType: rawMime, data: rawAudio } });
-        parts.push({
-          text:
-            spokenText ||
-            "Ouça o áudio enviado pelo usuário e responda diretamente em português de forma natural e conversacional. Responda em JSON válido com duas chaves: \"transcript\" (transcrição literal do que o usuário falou) e \"reply\" (sua resposta falada).",
-        });
-      } else {
-        parts.push({ text: spokenText });
-      }
+      const voice = LOID_VOICES.some((v) => v.id === body?.voiceName) ? body.voiceName : "pt";
+      const ttsAudio = await synthesizeBuiltinTts(chatRes.text, voice);
 
-      const payloadJson = JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts }],
-        ...(rawAudio ? { generationConfig: { responseMimeType: "application/json" } } : {}),
-      });
-
-      const googleResult = await fetchGoogleWithFallback(apiKey, LOID_MODELS[0], false, payloadJson);
-      if (!googleResult.ok) {
-        if ([401, 403].includes(googleResult.status) && spokenText && fallbackGetProvider) {
-          const promptText = buildGetPromptText([{ role: "user", content: spokenText }], systemInstruction, 2800);
-          const targetUrl = new URL(fallbackGetProvider.endpoint);
-          targetUrl.searchParams.set(fallbackGetProvider.queryParam || "prompt", promptText);
-          const fbResp = await fetch(targetUrl.toString()).catch(() => null);
-          if (fbResp && fbResp.ok) {
-            const fbData = await fbResp.json().catch(() => null);
-            const fbReply = extractGetPromptReply(fbData);
-            if (fbReply) {
-              const ttsAudio = await synthesizeBuiltinTts(fbReply);
-              return json({
-                transcript: spokenText,
-                reply: fbReply,
-                audioBase64: ttsAudio?.audioBase64 || null,
-                audioMimeType: ttsAudio?.audioMimeType || null,
-                engine: "worker-builtin-fallback",
-              });
-            }
-          }
-        }
-        return json({ error: formatGoogleApiError(googleResult.status, googleResult.errText) }, googleResult.status);
-      }
-      const upstream = googleResult.response;
-
-      const data = await upstream.json().catch(() => null);
-      const rawReply = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || "").join("").trim();
-      let transcript = spokenText;
-      let reply = rawReply;
-      if (rawAudio) {
-        try {
-          const parsed = JSON.parse(rawReply);
-          transcript = String(parsed.transcript || "").trim() || "(Áudio enviado)";
-          reply = String(parsed.reply || rawReply).trim();
-        } catch {}
-      }
-
-      const ttsAudio = await synthesizeBuiltinTts(reply);
       return json({
-        transcript,
-        reply,
+        transcript: spokenText,
+        reply: chatRes.text,
         audioBase64: ttsAudio?.audioBase64 || null,
         audioMimeType: ttsAudio?.audioMimeType || null,
-        engine: "worker-voice-turn",
+        audioUrl: ttsAudio?.audioUrl || null,
+        engine: "obitotech-whisper-tts",
       });
     }
 
@@ -723,14 +812,14 @@ export default {
       } catch {
         return json({ error: "Corpo da requisição inválido." }, 400);
       }
-
       const normalized = normalizeMessages(body?.messages);
       if (!normalized) {
-        return json({ error: "Envie uma mensagem válida com texto ou imagem." }, 400);
+        return json({ error: "Envie uma mensagem válida com texto, imagem ou arquivo." }, 400);
       }
 
       const systemInstruction = buildSystemInstruction(
         body?.preset,
+        body?.mode,
         body?.customInstruction,
         body?.userName
       );
@@ -738,10 +827,14 @@ export default {
       const customProvider = customs.find((c) => c.id === body?.model);
       if (customProvider) {
         if (customProvider.type === "get-prompt") {
-          const resGet = await runGetPromptProvider(customProvider, normalized, systemInstruction);
-          return resGet.ok ? resGet.response : json({ error: resGet.error }, resGet.status);
+          const u = new URL(customProvider.endpoint);
+          u.searchParams.set(customProvider.queryParam || "prompt", buildCompactPrompt(normalized));
+          const r = await fetch(u.toString(), { headers: customProvider.headers || {} }).catch(() => null);
+          const d = r ? await r.json().catch(() => null) : null;
+          const t = extractObitoTechReply(d);
+          if (!t) return json({ error: "O provedor externo não respondeu." }, 502);
+          return singleChunkSseResponse(t, customProvider.id, customProvider.name);
         }
-
         const isAnthropic = customProvider.type === "anthropic";
         const headers = {
           "content-type": "application/json",
@@ -751,97 +844,28 @@ export default {
           ...(customProvider.headers || {}),
         };
         const payload = isAnthropic
-          ? {
-              model: customProvider.model,
-              system: systemInstruction,
-              max_tokens: 4096,
-              stream: true,
-              messages: toAnthropicMessages(normalized, customProvider.supportsVision),
-            }
-          : {
-              model: customProvider.model,
-              stream: true,
-              messages: toOpenAIMessages(normalized, systemInstruction, customProvider.supportsVision),
-            };
-
-        let upstream;
-        try {
-          upstream = await fetch(customProvider.endpoint, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(payload),
-          });
-        } catch (err) {
-          return json({ error: "Não foi possível alcançar o provedor externo: " + String(err) }, 502);
+          ? { model: customProvider.model, system: systemInstruction, max_tokens: 4096, stream: true, messages: normalized.map((m) => ({ role: m.role, content: m.enrichedContent })) }
+          : { model: customProvider.model, stream: true, messages: [{ role: "system", content: systemInstruction }, ...normalized.map((m) => ({ role: m.role, content: m.enrichedContent }))] };
+        const upstream = await fetch(customProvider.endpoint, { method: "POST", headers, body: JSON.stringify(payload) }).catch(() => null);
+        if (!upstream || !upstream.ok) {
+          return json({ error: "Erro no provedor externo (" + (upstream?.status || 502) + ")." }, upstream?.status || 502);
         }
-
-        if (!upstream.ok) {
-          const errText = await upstream.text().catch(() => "");
-          return json({ error: "Erro do provedor (" + upstream.status + "): " + errText.slice(0, 240) }, upstream.status);
-        }
-
         const ctype = upstream.headers.get("content-type") || "";
         if (!ctype.includes("text/event-stream")) {
-          const data = await upstream.json().catch(() => null);
-          const text = isAnthropic
-            ? (data?.content || []).map((c) => c?.text || "").join("")
-            : data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text || "";
-          if (!String(text).trim()) return json({ error: "O provedor respondeu sem conteúdo." }, 502);
-          return singleChunkSseResponse(String(text));
+          const d = await upstream.json().catch(() => null);
+          const t = isAnthropic ? (d?.content || []).map((c) => c?.text || "").join("") : extractObitoTechReply(d);
+          return t ? singleChunkSseResponse(t, customProvider.id, customProvider.name) : json({ error: "Sem resposta." }, 502);
         }
-
-        return sseResponseFromReader(upstream, (parsed) => {
-          if (isAnthropic) {
-            return parsed?.type === "content_block_delta" ? (parsed?.delta?.text || "") : "";
-          }
-          return parsed?.choices?.[0]?.delta?.content || "";
-        });
+        return sseResponseFromReader(upstream, (parsed) =>
+          isAnthropic ? (parsed?.type === "content_block_delta" ? parsed?.delta?.text || "" : "") : parsed?.choices?.[0]?.delta?.content || ""
+        );
       }
 
-      const hasImages = normalized.some((m) => m.images.length > 0);
-      const fallbackGetProvider = customs.find((p) => p.useAsGeminiFallback && p.type === "get-prompt");
-
-      if (!apiKey) {
-        if (!hasImages && fallbackGetProvider) {
-          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
-          if (resGet.ok) return resGet.response;
-        }
-        return json({
-          error: "Nenhuma chave de API configurada no servidor. Adicione GEMINI_API_KEY ou PROVIDERS_JSON nos Secrets do Worker, ou selecione LOID · Claude (ObitoTech).",
-        }, 401);
+      const result = await runObitoTechChat(body?.model, normalized, systemInstruction);
+      if (!result.ok) {
+        return json({ error: result.error }, 502);
       }
-
-      const modelCfg = LOID_MODELS.find((m) => m.id === body?.model) || LOID_MODELS[0];
-      const geminiBodyJson = JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: toGeminiContents(normalized),
-      });
-
-      let googleResult;
-      try {
-        googleResult = await fetchGoogleWithFallback(apiKey, modelCfg, true, geminiBodyJson);
-      } catch (err) {
-        if (!hasImages && fallbackGetProvider) {
-          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
-          if (resGet.ok) return resGet.response;
-        }
-        return json({ error: "Falha ao conectar na API Google: " + String(err) }, 502);
-      }
-
-      if (!googleResult.ok || !googleResult.response?.body) {
-        const st = googleResult.status;
-        if ([401, 403].includes(st) && !hasImages && fallbackGetProvider) {
-          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
-          if (resGet.ok) return resGet.response;
-        }
-        const status = st === 429 ? 429 : st === 401 ? 401 : st === 403 ? 403 : st === 404 ? 404 : 400;
-        return json({ error: formatGoogleApiError(st, googleResult.errText) }, status);
-      }
-
-      return sseResponseFromReader(googleResult.response, (parsed) => {
-        const parts = parsed?.candidates?.[0]?.content?.parts || [];
-        return parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
-      });
+      return singleChunkSseResponse(result.text, result.modelId, result.modelName);
     }
 
     if (env.ASSETS) {

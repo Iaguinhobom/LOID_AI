@@ -508,6 +508,31 @@ function singleChunkSseResponse(text) {
   });
 }
 
+async function runGetPromptProvider(provider, normalized, systemInstruction) {
+  const promptText = buildGetPromptText(normalized, systemInstruction);
+  const targetUrl = new URL(provider.endpoint);
+  targetUrl.searchParams.set(provider.queryParam || "prompt", promptText);
+  let upstream;
+  try {
+    upstream = await fetch(targetUrl.toString(), {
+      method: "GET",
+      headers: provider.headers || {},
+    });
+  } catch (err) {
+    return { ok: false, status: 502, error: "Não foi possível alcançar a API integrada: " + String(err) };
+  }
+  if (!upstream.ok) {
+    const errText = await upstream.text().catch(() => "");
+    return { ok: false, status: upstream.status, error: "Erro da API integrada (" + upstream.status + "): " + errText.slice(0, 220) };
+  }
+  const data = await upstream.json().catch(() => null);
+  const replyText = extractGetPromptReply(data);
+  if (!replyText) {
+    return { ok: false, status: 502, error: "A API integrada respondeu sem conteúdo." };
+  }
+  return { ok: true, response: singleChunkSseResponse(replyText) };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -645,6 +670,26 @@ export default {
 
       const googleResult = await fetchGoogleWithFallback(apiKey, LOID_MODELS[0], false, payloadJson);
       if (!googleResult.ok) {
+        if ([401, 403].includes(googleResult.status) && spokenText && fallbackGetProvider) {
+          const promptText = buildGetPromptText([{ role: "user", content: spokenText }], systemInstruction, 2800);
+          const targetUrl = new URL(fallbackGetProvider.endpoint);
+          targetUrl.searchParams.set(fallbackGetProvider.queryParam || "prompt", promptText);
+          const fbResp = await fetch(targetUrl.toString()).catch(() => null);
+          if (fbResp && fbResp.ok) {
+            const fbData = await fbResp.json().catch(() => null);
+            const fbReply = extractGetPromptReply(fbData);
+            if (fbReply) {
+              const ttsAudio = await synthesizeBuiltinTts(fbReply);
+              return json({
+                transcript: spokenText,
+                reply: fbReply,
+                audioBase64: ttsAudio?.audioBase64 || null,
+                audioMimeType: ttsAudio?.audioMimeType || null,
+                engine: "worker-builtin-fallback",
+              });
+            }
+          }
+        }
         return json({ error: formatGoogleApiError(googleResult.status, googleResult.errText) }, googleResult.status);
       }
       const upstream = googleResult.response;
@@ -693,28 +738,8 @@ export default {
       const customProvider = customs.find((c) => c.id === body?.model);
       if (customProvider) {
         if (customProvider.type === "get-prompt") {
-          const promptText = buildGetPromptText(normalized, systemInstruction);
-          const targetUrl = new URL(customProvider.endpoint);
-          targetUrl.searchParams.set(customProvider.queryParam || "prompt", promptText);
-          let upstream;
-          try {
-            upstream = await fetch(targetUrl.toString(), {
-              method: "GET",
-              headers: customProvider.headers || {},
-            });
-          } catch (err) {
-            return json({ error: "Não foi possível alcançar a API integrada: " + String(err) }, 502);
-          }
-          if (!upstream.ok) {
-            const errText = await upstream.text().catch(() => "");
-            return json({ error: "Erro da API integrada (" + upstream.status + "): " + errText.slice(0, 220) }, upstream.status);
-          }
-          const data = await upstream.json().catch(() => null);
-          const replyText = extractGetPromptReply(data);
-          if (!replyText) {
-            return json({ error: "A API integrada respondeu sem conteúdo." }, 502);
-          }
-          return singleChunkSseResponse(replyText);
+          const resGet = await runGetPromptProvider(customProvider, normalized, systemInstruction);
+          return resGet.ok ? resGet.response : json({ error: resGet.error }, resGet.status);
         }
 
         const isAnthropic = customProvider.type === "anthropic";
@@ -773,9 +798,16 @@ export default {
         });
       }
 
+      const hasImages = normalized.some((m) => m.images.length > 0);
+      const fallbackGetProvider = customs.find((p) => p.useAsGeminiFallback && p.type === "get-prompt");
+
       if (!apiKey) {
+        if (!hasImages && fallbackGetProvider) {
+          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
+          if (resGet.ok) return resGet.response;
+        }
         return json({
-          error: "Nenhuma chave de API configurada no servidor. Adicione GEMINI_API_KEY ou PROVIDERS_JSON nos Secrets do Worker.",
+          error: "Nenhuma chave de API configurada no servidor. Adicione GEMINI_API_KEY ou PROVIDERS_JSON nos Secrets do Worker, ou selecione LOID · Claude (ObitoTech).",
         }, 401);
       }
 
@@ -789,11 +821,19 @@ export default {
       try {
         googleResult = await fetchGoogleWithFallback(apiKey, modelCfg, true, geminiBodyJson);
       } catch (err) {
+        if (!hasImages && fallbackGetProvider) {
+          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
+          if (resGet.ok) return resGet.response;
+        }
         return json({ error: "Falha ao conectar na API Google: " + String(err) }, 502);
       }
 
       if (!googleResult.ok || !googleResult.response?.body) {
         const st = googleResult.status;
+        if ([401, 403].includes(st) && !hasImages && fallbackGetProvider) {
+          const resGet = await runGetPromptProvider(fallbackGetProvider, normalized, systemInstruction);
+          if (resGet.ok) return resGet.response;
+        }
         const status = st === 429 ? 429 : st === 401 ? 401 : st === 403 ? 403 : st === 404 ? 404 : 400;
         return json({ error: formatGoogleApiError(st, googleResult.errText) }, status);
       }

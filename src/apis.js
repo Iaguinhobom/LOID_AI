@@ -23,6 +23,7 @@ export const BUILTIN_CHAT_APIS = [
     type: "get-prompt",
     queryParam: "prompt",
     supportsVision: false,
+    useAsGeminiFallback: true,
     enabled: true,
   },
 ];

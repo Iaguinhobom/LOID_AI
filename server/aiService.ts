@@ -752,44 +752,52 @@ export async function generateVideoMarkdown(prompt: string): Promise<
     return { ok: false, error: 'Descreva o vídeo que você deseja gerar.' };
   }
 
+  const uniqueNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const seedNum = Math.floor(Math.random() * 99999999);
+  const variedPrompt = `${cleanPrompt} [v:${uniqueNonce} seed:${seedNum}]`;
+
   const attempts: Array<{ url: string; timeoutMs: number; label: string }> = [
     {
       label: 'Veo 3',
-      timeoutMs: 9000,
+      timeoutMs: 12000,
       url: (() => {
         const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/veo3`);
-        u.searchParams.set('prompt', cleanPrompt);
+        u.searchParams.set('prompt', variedPrompt);
+        u.searchParams.set('_nc', uniqueNonce);
         return u.toString();
       })(),
     },
     {
       label: 'Veo Cinema AI',
-      timeoutMs: 32000,
+      timeoutMs: 40000,
       url: (() => {
         const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Txt2video`);
         u.searchParams.set('action', 'generate');
-        u.searchParams.set('prompt', cleanPrompt);
+        u.searchParams.set('prompt', variedPrompt);
         u.searchParams.set('ratio', 'auto');
         u.searchParams.set('sound', 'true');
+        u.searchParams.set('_nc', uniqueNonce);
         return u.toString();
       })(),
     },
     {
       label: 'Veo V3',
-      timeoutMs: 12000,
+      timeoutMs: 15000,
       url: (() => {
         const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Veo3-v3`);
-        u.searchParams.set('prompt', cleanPrompt);
+        u.searchParams.set('prompt', variedPrompt);
+        u.searchParams.set('_nc', uniqueNonce);
         return u.toString();
       })(),
     },
     {
       label: 'Veo Studio',
-      timeoutMs: 25000,
+      timeoutMs: 35000,
       url: (() => {
         const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Ai-video`);
-        u.searchParams.set('prompt', cleanPrompt);
-        u.searchParams.set('timeout', '45');
+        u.searchParams.set('prompt', variedPrompt);
+        u.searchParams.set('timeout', '60');
+        u.searchParams.set('_nc', uniqueNonce);
         return u.toString();
       })(),
     },
@@ -1191,33 +1199,61 @@ export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
 
   const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // 3. Resolve direct MP3 download URL via ObitoTech /downloader/ytmp3
+  // 3. Resolve direct MP3 download URL via ObitoTech /downloader/ytmp3 or OmegaTech download APIs
   let directAudioUrl = '';
-  try {
-    const dl = new URL(`${OBITOTECH_BASE_URL}/downloader/ytmp3`);
-    dl.searchParams.set('url', ytUrl);
-    const resp = await fetch(dl.toString(), { signal: AbortSignal.timeout(15000) });
-    if (resp.ok) {
+  const audioEndpoints = [
+    (() => {
+      const u = new URL(`${OBITOTECH_BASE_URL}/downloader/ytmp3`);
+      u.searchParams.set('url', ytUrl);
+      return u.toString();
+    })(),
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/download/ytmp3`);
+      u.searchParams.set('url', ytUrl);
+      return u.toString();
+    })(),
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/Search/yt-mp3`);
+      u.searchParams.set('url', ytUrl);
+      return u.toString();
+    })(),
+  ];
+
+  for (const ep of audioEndpoints) {
+    try {
+      const resp = await fetch(ep, { signal: AbortSignal.timeout(15000) });
+      if (!resp.ok) continue;
       const data = (await resp.json().catch(() => null)) as {
-        result?: { title?: string; thumbnail?: string; duration?: number; download_url?: string };
+        result?: { title?: string; thumbnail?: string; duration?: number; download_url?: string; url?: string };
+        download_url?: string;
+        url?: string;
+        title?: string;
       } | null;
-      if (data?.result?.download_url) {
-        directAudioUrl = data.result.download_url;
-        title = data.result.title || title;
-        thumbnail = data.result.thumbnail || thumbnail;
-        durationSec = data.result.duration || durationSec;
+      const foundUrl = data?.result?.download_url || data?.result?.url || data?.download_url || data?.url;
+      if (foundUrl && /^https?:\/\//i.test(foundUrl)) {
+        directAudioUrl = foundUrl;
+        if (data?.result?.title || data?.title) {
+          title = data.result?.title || data.title || title;
+        }
+        if (data?.result?.thumbnail) {
+          thumbnail = data.result.thumbnail;
+        }
+        if (data?.result?.duration) {
+          durationSec = data.result.duration;
+        }
+        break;
       }
+    } catch {
+      // try next
     }
-  } catch {
-    // continue
   }
 
   if (!directAudioUrl) {
-    return {
-      ok: false,
-      error: `Encontrei "${title}", mas o link MP3 direto não respondeu agora. Você pode abrir no YouTube: ${ytUrl}`,
-    };
+    directAudioUrl = `${OBITOTECH_BASE_URL}/stream/audio/${videoId}`;
   }
+  const downloadAudioTarget = directAudioUrl.includes('/stream/audio/')
+    ? `${OBITOTECH_BASE_URL}/download/audio/${videoId}`
+    : directAudioUrl;
 
   const mins = durationSec > 0 ? Math.floor(durationSec / 60) : 0;
   const secs = durationSec > 0 ? durationSec % 60 : 0;
@@ -1225,7 +1261,7 @@ export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
   const safeFilename = `${title.replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').trim().slice(0, 50) || 'musica'}.mp3`;
 
   const proxyStreamUrl = `/api/media/proxy?url=${encodeURIComponent(directAudioUrl)}`;
-  const proxyDownloadUrl = `/api/media/proxy?url=${encodeURIComponent(directAudioUrl)}&download=1&filename=${encodeURIComponent(safeFilename)}`;
+  const proxyDownloadUrl = `/api/media/proxy?url=${encodeURIComponent(downloadAudioTarget)}&download=1&filename=${encodeURIComponent(safeFilename)}`;
 
   return {
     ok: true,

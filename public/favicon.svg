@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="loid-steel" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f4f6fa" />
+      <stop offset="0.35" stop-color="#9ca3b2" />
+      <stop offset="0.7" stop-color="#4e5461" />
+      <stop offset="1" stop-color="#d8dde6" />
+    </linearGradient>
+    <linearGradient id="loid-crimson" x1="32" y1="6" x2="32" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7a89" />
+      <stop offset="0.45" stop-color="#f02e47" />
+      <stop offset="1" stop-color="#9f0d23" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#09090d" />
+  <path d="M21 20 25 10 32 16 39 10 43 20 38 23H26L21 20Z" fill="url(#loid-crimson)" stroke="#ffb4bd" stroke-width="1.2" stroke-linejoin="round" />
+  <path d="M14 27 23 19H41L50 27 46 44 37 54H27L18 44 14 27Z" fill="#13151b" stroke="url(#loid-steel)" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M18 28 24 23H40L46 28 42 40 32 45 22 40 18 28Z" fill="#06070a" stroke="#454b57" stroke-width="1.2" stroke-linejoin="round" />
+  <path d="M21 31 30 33.5 28 37.5 20 35Z" fill="#ff334b" />
+  <path d="M43 31 34 33.5 36 37.5 44 35Z" fill="#ff334b" />
+  <path d="M26 45 32 48 38 45 36 51H28L26 45Z" fill="#232732" stroke="url(#loid-steel)" stroke-width="1.2" stroke-linejoin="round" />
+  <path d="M52 14 53.3 17.2 56.5 18.5 53.3 19.8 52 23 50.7 19.8 47.5 18.5 50.7 17.2Z" fill="#eef1f7" />
+</svg>

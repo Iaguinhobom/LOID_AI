@@ -1,0 +1,6 @@
+{
+  "name": "LOID AI",
+  "description": "Espaço de trabalho com inteligência artificial multimodal para conversar, analisar imagens, programar e organizar ideias.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

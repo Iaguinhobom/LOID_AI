@@ -250,10 +250,10 @@ export function Sidebar({
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-xs font-semibold text-[#f1eff5]">
-                  Editor de Arquivos
+                  Terminal &amp; Editor
                 </span>
                 <span className="block truncate text-[11px] tabular-nums text-[#837f8d]">
-                  {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Criar & editar'}
+                  {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Sandbox & arquivos'}
                 </span>
               </span>
             </span>

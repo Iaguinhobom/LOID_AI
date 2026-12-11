@@ -65,7 +65,7 @@ export interface SystemPreset {
 }
 
 export const LOID_CORE_IDENTITY =
-  'Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada às APIs OmegaTech e ObitoTech (modelos GPT-5.4 Mini, GPT-4o Mini Vision, GPT-6 Luna, Claude Haiku, Qwen3 80B, Qwen 3.8, GPT-OSS 120B, Mistral, Gemma 4, geração de imagens e vídeos com IA, música direta do YouTube, criação/edição de arquivos, Whisper STT e voz masculina natural). Seja educado, inteligente, direto, comunicativo e natural. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, entregue o arquivo completo dentro de um bloco de código nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```ts:app.ts) para que o usuário possa visualizar, editar no Workspace e baixar diretamente. Nunca diga "tech failed" e nunca invente ações que não executou.';
+  'Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada às APIs OmegaTech e ObitoTech (modelos GPT-4o Mini Vision, DeepSeek V3.2, Claude Haiku, Qwen3 80B, Qwen 3.8 27B, GPT-OSS 120B, Nano Banana para imagens, Veo para vídeos, busca de filmes em MP4 por nome, música direta do YouTube em MP3, clima em tempo real, criação/edição de arquivos, Whisper STT e voz masculina natural). Seja educado, inteligente, direto, comunicativo e natural. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, entregue o arquivo completo dentro de um bloco de código nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```ts:app.ts) para que o usuário possa visualizar, editar no Workspace e baixar diretamente. Nunca diga "tech failed" e nunca invente ações que não executou.';
 
 export const SYSTEM_PRESETS: SystemPreset[] = [
   {
@@ -332,11 +332,20 @@ export function parseCustomProviders(rawJson: string | undefined): CustomProvide
 }
 
 export function resolveBuiltinAiModel(modelId?: string): BuiltinAiModelSpec {
-  if (modelId === 'loid-balanced') return BUILTIN_AI_MODELS[0];
-  if (modelId === 'loid-deep') return BUILTIN_AI_MODELS.find((m) => m.id === 'gpt-6-luna') ?? BUILTIN_AI_MODELS[0];
-  if (modelId === 'loid-fast') return BUILTIN_AI_MODELS.find((m) => m.id === 'qwen3.8-27b') ?? BUILTIN_AI_MODELS[0];
+  if (modelId === 'loid-balanced' || modelId === 'pollinations-gpt') {
+    return BUILTIN_AI_MODELS[0];
+  }
+  if (modelId === 'loid-deep') {
+    return BUILTIN_AI_MODELS.find((m) => m.id === 'omega-deepseek') ?? BUILTIN_AI_MODELS[0];
+  }
+  if (modelId === 'loid-fast') {
+    return BUILTIN_AI_MODELS.find((m) => m.id === 'qwen3.8-27b') ?? BUILTIN_AI_MODELS[0];
+  }
   if (modelId === 'obitotech-claude') {
-    return BUILTIN_AI_MODELS.find((m) => m.id === 'claude-haiku-5-5') ?? BUILTIN_AI_MODELS[0];
+    return BUILTIN_AI_MODELS.find((m) => m.id === 'omega-claude') ?? BUILTIN_AI_MODELS[0];
+  }
+  if (modelId === 'imagine') {
+    return BUILTIN_AI_MODELS.find((m) => m.id === 'nano-banana') ?? BUILTIN_AI_MODELS[0];
   }
   return BUILTIN_AI_MODELS.find((m) => m.id === modelId) ?? BUILTIN_AI_MODELS[0];
 }
@@ -371,7 +380,7 @@ export function getAllAvailableModels(providersJson?: string) {
 
 /**
  * Detects silent provider failure strings (e.g. "tech failed", HTML 502 error pages,
- * paid-only stub JSONs, empty output) so failover switches invisibly without showing errors.
+ * paid-only stub JSONs, 429 rate limits, empty output) so failover switches invisibly without showing errors.
  */
 export function isBrokenAiResponse(rawText: string | null | undefined): boolean {
   if (typeof rawText !== 'string') return true;
@@ -386,12 +395,15 @@ export function isBrokenAiResponse(rawText: string | null | undefined): boolean 
     /\btech\s*failed\b/i,
     /^error:\s/i,
     /^request failed with status/i,
-    /unexpected server response:\s*(40|50)\d/i,
+    /unexpected server response:\s*(40|429|50)\d/i,
     /only paid accounts can use/i,
     /authentication error,\s*invalid api key/i,
     /the requested model ['"][^'"]+['"] does not exist/i,
     /failed to generate response/i,
     /service temporarily unavailable/i,
+    /anonymous session not initialized/i,
+    /balance is insufficient/i,
+    /login credential expired/i,
     /^502 bad gateway$/i,
     /^504 gateway timeout$/i,
   ];
@@ -407,6 +419,7 @@ export function extractObitoTechReply(data: unknown): string {
   const obj = data as Record<string, unknown>;
 
   if (obj.success === false || obj.status === false) return '';
+  if (typeof obj.error === 'string' && obj.error.trim()) return '';
 
   const choices = obj.choices as
     | Array<{ message?: { content?: string }; text?: string }>
@@ -624,64 +637,87 @@ export async function generateImagineMarkdown(prompt: string): Promise<
     return { ok: false, error: 'Descreva a imagem que você deseja gerar.' };
   }
 
-  // Primary: ObitoTech /ai/imagine
-  try {
-    const u = new URL(`${OBITOTECH_BASE_URL}/ai/imagine`);
-    u.searchParams.set('q', cleanPrompt);
-    const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(25000) });
-    if (resp.ok) {
-      const data = (await resp.json().catch(() => null)) as {
-        result?: { url?: string };
+  const safeAlt = cleanPrompt.replace(/[\[\]\n\r]/g, ' ').slice(0, 90);
+  const formatImageResponse = (rawUrl: string, engineLabel = 'Nano Banana') => {
+    const proxyDownload = `/api/media/proxy?url=${encodeURIComponent(rawUrl)}&download=1&filename=${encodeURIComponent('loid-nano-banana.png')}`;
+    return {
+      ok: true as const,
+      imageUrl: rawUrl,
+      markdown: `Imagem gerada via **${engineLabel}** para **"${safeAlt}"**:\n\n![${safeAlt}](${rawUrl})\n\n[Baixar imagem em alta resolução](${proxyDownload})`,
+    };
+  };
+
+  // Primary: Nano Banana Pro & Nano Banana models on OmegaTech (zero Pollinations)
+  for (const nbModel of ['nano_banana_pro', 'nano_banana_2', 'nano_banana']) {
+    try {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/nano-banana-pro`);
+      u.searchParams.set('action', 'generate');
+      u.searchParams.set('model', nbModel);
+      u.searchParams.set('prompt', cleanPrompt);
+      u.searchParams.set('ratio', '1:1');
+
+      const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(22000) });
+      if (!resp.ok) continue;
+      let json = (await resp.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { status?: string; taskId?: string; image?: string; result?: { url?: string } };
       } | null;
-      const imgUrl = data?.result?.url;
-      if (imgUrl && /^https?:\/\//i.test(imgUrl)) {
-        const safeAlt = cleanPrompt.replace(/[\[\]\n\r]/g, ' ').slice(0, 90);
-        return {
-          ok: true,
-          imageUrl: imgUrl,
-          markdown: `Imagem gerada para **"${safeAlt}"**:\n\n![${safeAlt}](${imgUrl})\n\n[Abrir imagem em alta resolução](${imgUrl})`,
-        };
+
+      let imgUrl = json?.data?.image || json?.data?.result?.url || '';
+      const taskId = json?.data?.taskId;
+      if (!imgUrl && taskId && json?.data?.status !== 'done') {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await new Promise((r) => setTimeout(r, 2500));
+          const st = new URL(`${OMEGATECH_BASE_URL}/api/ai/nano-banana-pro`);
+          st.searchParams.set('action', 'status');
+          st.searchParams.set('taskId', taskId);
+          const sr = await fetch(st.toString(), { signal: AbortSignal.timeout(10000) });
+          if (sr.ok) {
+            json = (await sr.json().catch(() => null)) as typeof json;
+            imgUrl = json?.data?.image || json?.data?.result?.url || '';
+            if (imgUrl) break;
+          }
+        }
       }
+
+      if (imgUrl && /^https?:\/\//i.test(imgUrl) && !/pollinations\.ai/i.test(imgUrl)) {
+        return formatImageResponse(imgUrl, 'Nano Banana Pro');
+      }
+    } catch {
+      // silent fallback to next Nano Banana route
     }
-  } catch {
-    // fallback to OmegaTech
   }
 
-  // Silent fallback: OmegaTech Polination / Raphael
-  for (const ep of ['/api/ai/polination', '/api/ai/Raphael-text-to-image']) {
+  // Secondary non-Pollinations Nano Banana / OmegaTech image generators
+  for (const ep of [
+    `${OMEGATECH_BASE_URL}/api/ai/notgept-Nano-banana?action=generate`,
+    `${OMEGATECH_BASE_URL}/api/ai/quillbot-image?action=generate`,
+    `${OMEGATECH_BASE_URL}/api/ai/sdxl?action=generate`,
+    `${OMEGATECH_BASE_URL}/api/ai/Raphael-text-to-image`,
+  ]) {
     try {
-      const u = new URL(`${OMEGATECH_BASE_URL}${ep}`);
+      const u = new URL(ep);
       u.searchParams.set('prompt', cleanPrompt);
-      const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(25000) });
-      if (resp.ok) {
-        const ct = resp.headers.get('content-type') || '';
-        if (ct.startsWith('image/')) {
-          const proxyUrl = `/api/media/proxy?url=${encodeURIComponent(u.toString())}`;
-          const safeAlt = cleanPrompt.replace(/[\[\]\n\r]/g, ' ').slice(0, 90);
-          return {
-            ok: true,
-            imageUrl: proxyUrl,
-            markdown: `Imagem gerada para **"${safeAlt}"**:\n\n![${safeAlt}](${proxyUrl})`,
-          };
-        }
-        const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
-        const foundUrl = extractFirstHttpUrlByRegex(data, /\.(png|jpe?g|webp|gif)/i) ||
-          extractFirstHttpUrlByRegex(data);
-        if (foundUrl) {
-          const safeAlt = cleanPrompt.replace(/[\[\]\n\r]/g, ' ').slice(0, 90);
-          return {
-            ok: true,
-            imageUrl: foundUrl,
-            markdown: `Imagem gerada para **"${safeAlt}"**:\n\n![${safeAlt}](${foundUrl})`,
-          };
-        }
+      const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(18000) });
+      if (!resp.ok) continue;
+      const ct = resp.headers.get('content-type') || '';
+      if (ct.startsWith('image/')) {
+        const proxyUrl = `/api/media/proxy?url=${encodeURIComponent(u.toString())}`;
+        return formatImageResponse(proxyUrl, 'Nano Banana');
+      }
+      const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+      const foundUrl =
+        extractFirstHttpUrlByRegex(data, /\.(png|jpe?g|webp|gif)/i) ||
+        extractFirstHttpUrlByRegex(data);
+      if (foundUrl && !/pollinations\.ai/i.test(foundUrl)) {
+        return formatImageResponse(foundUrl, 'Nano Banana');
       }
     } catch {
       // continue
     }
   }
 
-  return { ok: false, error: 'Não foi possível gerar a imagem no momento.' };
+  return { ok: false, error: 'Não foi possível gerar a imagem com Nano Banana neste momento.' };
 }
 
 function extractFirstHttpUrlByRegex(obj: unknown, pattern?: RegExp, depth = 0): string | null {
@@ -716,61 +752,364 @@ export async function generateVideoMarkdown(prompt: string): Promise<
     return { ok: false, error: 'Descreva o vídeo que você deseja gerar.' };
   }
 
-  const attempts = [
-    () => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/veo3`);
-      u.searchParams.set('prompt', cleanPrompt);
-      return u.toString();
+  const attempts: Array<{ url: string; timeoutMs: number; label: string }> = [
+    {
+      label: 'Veo 3',
+      timeoutMs: 9000,
+      url: (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/veo3`);
+        u.searchParams.set('prompt', cleanPrompt);
+        return u.toString();
+      })(),
     },
-    () => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/wan`);
-      u.searchParams.set('action', 'generate');
-      u.searchParams.set('prompt', cleanPrompt);
-      u.searchParams.set('duration', '5.1');
-      return u.toString();
+    {
+      label: 'Veo Cinema AI',
+      timeoutMs: 32000,
+      url: (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Txt2video`);
+        u.searchParams.set('action', 'generate');
+        u.searchParams.set('prompt', cleanPrompt);
+        u.searchParams.set('ratio', 'auto');
+        u.searchParams.set('sound', 'true');
+        return u.toString();
+      })(),
     },
-    () => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Qwen-text-to-video`);
-      u.searchParams.set('prompt', cleanPrompt);
-      return u.toString();
+    {
+      label: 'Veo V3',
+      timeoutMs: 12000,
+      url: (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Veo3-v3`);
+        u.searchParams.set('prompt', cleanPrompt);
+        return u.toString();
+      })(),
+    },
+    {
+      label: 'Veo Studio',
+      timeoutMs: 25000,
+      url: (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/ai/Ai-video`);
+        u.searchParams.set('prompt', cleanPrompt);
+        u.searchParams.set('timeout', '45');
+        return u.toString();
+      })(),
     },
   ];
 
-  for (const buildUrl of attempts) {
+  for (const attempt of attempts) {
     try {
-      const resp = await fetch(buildUrl(), { signal: AbortSignal.timeout(35000) });
+      const resp = await fetch(attempt.url, { signal: AbortSignal.timeout(attempt.timeoutMs) });
       if (!resp.ok) continue;
-      const data = await resp.json().catch(() => null);
-      const vidUrl = extractFirstHttpUrlByRegex(data, /\.(mp4|webm|mov)|video/i) ||
+      const data = (await resp.json().catch(() => null)) as {
+        success?: boolean;
+        task_id?: string;
+        data?: { videoUrl?: string; url?: string; task_id?: string };
+      } | null;
+      if (data?.success === false) continue;
+
+      let vidUrl =
+        extractFirstHttpUrlByRegex(data, /\.(mp4|webm|mov)(\?|$)|video/i) ||
         extractFirstHttpUrlByRegex(data);
+
+      // Optional Veo3-v3 task polling
+      const taskId = data?.task_id || data?.data?.task_id;
+      if (!vidUrl && taskId) {
+        for (let i = 0; i < 3; i++) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const st = new URL(`${OMEGATECH_BASE_URL}/api/ai/Veo3-v3-status`);
+          st.searchParams.set('task_id', taskId);
+          const sr = await fetch(st.toString(), { signal: AbortSignal.timeout(9000) });
+          if (sr.ok) {
+            const sJson = await sr.json().catch(() => null);
+            vidUrl = extractFirstHttpUrlByRegex(sJson, /\.(mp4|webm|mov)(\?|$)/i);
+            if (vidUrl) break;
+          }
+        }
+      }
+
       if (vidUrl) {
         const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(vidUrl)}`;
-        const proxyDl = `/api/media/proxy?url=${encodeURIComponent(vidUrl)}&download=1&filename=${encodeURIComponent('loid-video.mp4')}`;
+        const proxyDl = `/api/media/proxy?url=${encodeURIComponent(vidUrl)}&download=1&filename=${encodeURIComponent('loid-veo-video.mp4')}`;
         const safePrompt = cleanPrompt.replace(/[\r\n]/g, ' ').slice(0, 140);
         return {
           ok: true,
           videoUrl: vidUrl,
           markdown: [
-            `Vídeo gerado com IA para **"${safePrompt}"**:`,
+            `Vídeo gerado com **Veo IA** para **"${safePrompt}"**:`,
             '',
             ':::video',
             `title: ${safePrompt}`,
             `url: ${proxyPlay}`,
             `downloadUrl: ${proxyDl}`,
-            'source: OmegaTech Cinema IA',
+            `source: ${attempt.label}`,
             ':::',
           ].join('\n'),
         };
       }
     } catch {
-      // silent fallback
+      // silent failover to next healthy video route
     }
   }
 
   return {
     ok: false,
-    error: 'Os servidores de vídeo estão em fila alta no momento. Tente novamente em instantes.',
+    error: 'Não foi possível gerar o vídeo agora. Tente descrever a cena novamente.',
   };
+}
+
+export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
+  | { ok: true; markdown: string }
+  | { ok: false; error: string }
+> {
+  const cleanQuery = rawQuery
+    .replace(
+      /^(?:loid[,\s]+)?(?:por\s+favor\s+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|me\s+(?:d[aá]|manda|envia|entrega))\s+(?:por\s+|o\s+|a\s+|um\s+)?(?:filme|s[eé]rie|longa)?\s*/i,
+      ''
+    )
+    .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+baixar|em\s+mp4|em\s+hd|dublado|legendado|por\s+favor)\b/gi, '')
+    .trim();
+
+  if (!cleanQuery) {
+    return {
+      ok: false,
+      error: 'Informe o nome do filme que você deseja pesquisar (ex.: "pesquisa o filme Avatar e me entrega em mp4").',
+    };
+  }
+
+  // If user pasted a direct URL, try MoviesFull/movie proxy directly
+  if (/^https?:\/\//i.test(cleanQuery)) {
+    const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(cleanQuery)}`;
+    const proxyDl = `/api/media/proxy?url=${encodeURIComponent(cleanQuery)}&download=1&filename=${encodeURIComponent('loid-filme.mp4')}`;
+    return {
+      ok: true,
+      markdown: [
+        'Link de filme preparado para reprodução e download:',
+        '',
+        ':::video',
+        'title: Filme MP4',
+        `url: ${proxyPlay}`,
+        `downloadUrl: ${proxyDl}`,
+        'source: Link Direto',
+        ':::',
+      ].join('\n'),
+    };
+  }
+
+  interface MovieMatch {
+    subjectId: string;
+    detailPath: string;
+    title: string;
+    description?: string;
+    genre?: string;
+    releaseDate?: string;
+    imdb?: string;
+    cover?: string;
+  }
+
+  let bestMovie: MovieMatch | null = null;
+
+  // 1. Search by NAME on MovieBox-pro-4 (fast ~2.9s) and MovieBox-pro2
+  const searchEndpoints = [
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
+      u.searchParams.set('action', 'search');
+      u.searchParams.set('q', cleanQuery);
+      return u.toString();
+    })(),
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
+      u.searchParams.set('action', 'search');
+      u.searchParams.set('keyword', cleanQuery);
+      return u.toString();
+    })(),
+  ];
+
+  for (const sUrl of searchEndpoints) {
+    try {
+      const r = await fetch(sUrl, { signal: AbortSignal.timeout(12000) });
+      if (!r.ok) continue;
+      const json = (await r.json().catch(() => null)) as {
+        data?: {
+          items?: Array<{
+            subjectId?: string;
+            title?: string;
+            description?: string;
+            detailPath?: string;
+            genre?: string;
+            releaseDate?: string;
+            imdbRatingValue?: string;
+            cover?: { url?: string };
+            thumbnail?: string;
+          }>;
+          data?: {
+            items?: Array<{
+              subjectId?: string;
+              title?: string;
+              description?: string;
+              detailPath?: string;
+              genre?: string;
+              releaseDate?: string;
+              imdbRatingValue?: string;
+              cover?: { url?: string };
+              thumbnail?: string;
+            }>;
+          };
+        };
+      } | null;
+      const items = json?.data?.items || json?.data?.data?.items || [];
+      const hit = items.find((i) => i.subjectId && i.detailPath) || items[0];
+      if (hit?.subjectId && hit?.detailPath) {
+        bestMovie = {
+          subjectId: hit.subjectId,
+          detailPath: hit.detailPath,
+          title: hit.title || cleanQuery,
+          description: hit.description,
+          genre: hit.genre,
+          releaseDate: hit.releaseDate,
+          imdb: hit.imdbRatingValue,
+          cover: hit.cover?.url || hit.thumbnail,
+        };
+        break;
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  if (!bestMovie) {
+    return {
+      ok: false,
+      error: `Não encontrei o filme "${cleanQuery}" no catálogo agora. Tente outro título.`,
+    };
+  }
+
+  // 2. Fetch real MP4 stream/download qualities from MovieBox sources
+  interface MovieQuality {
+    quality: string;
+    streamUrl: string;
+    downloadUrl: string;
+    size?: string;
+  }
+  const qualities: MovieQuality[] = [];
+
+  const sourceEndpoints = [
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
+      u.searchParams.set('action', 'sources');
+      u.searchParams.set('subjectId', bestMovie!.subjectId);
+      u.searchParams.set('detailPath', bestMovie!.detailPath);
+      return u.toString();
+    })(),
+    (() => {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
+      u.searchParams.set('action', 'sources');
+      u.searchParams.set('subjectId', bestMovie!.subjectId);
+      u.searchParams.set('detailPath', bestMovie!.detailPath);
+      return u.toString();
+    })(),
+  ];
+
+  for (const srcUrl of sourceEndpoints) {
+    try {
+      const r = await fetch(srcUrl, { signal: AbortSignal.timeout(18000) });
+      if (!r.ok) continue;
+      const json = (await r.json().catch(() => null)) as {
+        qualities?: Array<{
+          quality?: string;
+          resolution?: string;
+          streamUrl?: string;
+          directUrl?: string;
+          downloadUrl?: string;
+          size?: string;
+        }>;
+        data?: {
+          qualities?: Array<{
+            quality?: string;
+            resolution?: string;
+            streamUrl?: string;
+            directUrl?: string;
+            downloadUrl?: string;
+            size?: string;
+          }>;
+        };
+      } | null;
+
+      const list = json?.qualities || json?.data?.qualities || [];
+      for (const q of list) {
+        const sUrl = q.directUrl || q.streamUrl || q.downloadUrl;
+        const dUrl = q.downloadUrl || q.directUrl || q.streamUrl;
+        if (sUrl && /^https?:\/\//i.test(sUrl)) {
+          qualities.push({
+            quality: q.quality || q.resolution || 'MP4',
+            streamUrl: sUrl,
+            downloadUrl: dUrl && /^https?:\/\//i.test(dUrl) ? dUrl : sUrl,
+            size: q.size,
+          });
+        }
+      }
+      if (qualities.length > 0) break;
+    } catch {
+      // try next source route
+    }
+  }
+
+  const safeTitleSlug =
+    bestMovie.title
+      .replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '')
+      .trim()
+      .replace(/\s+/g, '_')
+      .slice(0, 48) || 'filme';
+
+  const metaBits = [
+    bestMovie.releaseDate ? bestMovie.releaseDate.slice(0, 4) : '',
+    bestMovie.genre || '',
+    bestMovie.imdb ? `IMDb ${bestMovie.imdb}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  if (qualities.length === 0) {
+    const lines = [
+      `Encontrei **${bestMovie.title}**${metaBits ? ` (${metaBits})` : ''}, mas as fontes MP4 não responderam agora.`,
+      bestMovie.description ? `\n> ${bestMovie.description}` : '',
+    ].filter(Boolean);
+    return { ok: true, markdown: lines.join('\n') };
+  }
+
+  // Prefer 720p or 480p for fast browser preview, keeping 1080p in download links
+  const preferredStream =
+    qualities.find((q) => /720p/i.test(q.quality)) ||
+    qualities.find((q) => /480p/i.test(q.quality)) ||
+    qualities[0];
+
+  const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(preferredStream.streamUrl)}`;
+  const proxyPrimaryDl = `/api/media/proxy?url=${encodeURIComponent(preferredStream.downloadUrl)}&download=1&filename=${encodeURIComponent(`${safeTitleSlug}_${preferredStream.quality}.mp4`)}`;
+
+  const downloadLinks = qualities
+    .slice(0, 4)
+    .map((q) => {
+      const dl = `/api/media/proxy?url=${encodeURIComponent(q.downloadUrl)}&download=1&filename=${encodeURIComponent(`${safeTitleSlug}_${q.quality}.mp4`)}`;
+      const sizeMb = q.size ? ` (${Math.round(Number(q.size) / (1024 * 1024))} MB)` : '';
+      return `- [Baixar MP4 ${q.quality}${sizeMb}](${dl})`;
+    })
+    .join('\n');
+
+  const lines = [
+    `### ${bestMovie.title}${metaBits ? ` · ${metaBits}` : ''}`,
+    '',
+    ...(bestMovie.cover ? [`![${bestMovie.title}](${bestMovie.cover})`, ''] : []),
+    ...(bestMovie.description ? [`${bestMovie.description}`, ''] : []),
+    ':::video',
+    `title: ${bestMovie.title} (${preferredStream.quality})`,
+    `url: ${proxyPlay}`,
+    `downloadUrl: ${proxyPrimaryDl}`,
+    'source: MovieBox MP4',
+    ':::',
+    '',
+    '**Opções de download direto MP4:**',
+    downloadLinks,
+  ];
+
+  return { ok: true, markdown: lines.join('\n') };
 }
 
 export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
@@ -778,7 +1117,7 @@ export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
   | { ok: false; error: string }
 > {
   const cleanQuery = rawQuery
-    .replace(/^(?:me\s+d[aá]|baixe|baixa|manda|quero\s+baixar|quero\s+ouvir|toca|procura|encontra|envia)\s+(?:a\s+)?(?:m[uú]sica|som|faixa|audio|áudio)?\s*/i, '')
+    .replace(/^(?:loid[,\s]+)?(?:me\s+d[aá]|baixe|baixa|manda|quero\s+baixar|quero\s+ouvir|toca|procura|encontra|envia)\s+(?:a\s+)?(?:m[uú]sica|som|faixa|audio|áudio)?\s*/i, '')
     .replace(/\b(?:no\s+youtube|do\s+youtube|em\s+mp3)\b/gi, '')
     .trim();
 
@@ -906,6 +1245,143 @@ export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
   };
 }
 
+export type NaturalToolIntent =
+  | { type: 'image'; query: string }
+  | { type: 'video'; query: string }
+  | { type: 'movie'; query: string }
+  | { type: 'music'; query: string }
+  | { type: 'weather'; query: string }
+  | { type: 'youtube'; query: string }
+  | { type: 'wikipedia'; query: string }
+  | { type: 'github'; query: string }
+  | { type: 'dictionary'; query: string }
+  | { type: 'qrcode'; query: string }
+  | { type: 'help' }
+  | null;
+
+export function detectNaturalToolIntent(rawText: string, selectedModelId = ''): NaturalToolIntent {
+  const raw = rawText.trim();
+  if (!raw) return null;
+
+  // Explicit media-only models
+  const imagineSlash = /^\/(?:imagem|img|imagine)\s+(.+)$/i.exec(raw);
+  if (selectedModelId === 'nano-banana' || selectedModelId === 'imagine' || imagineSlash) {
+    return { type: 'image', query: (imagineSlash?.[1] || raw).trim() };
+  }
+
+  const videoSlash = /^\/(?:video|vídeo)\s+(.+)$/i.exec(raw);
+  if (selectedModelId === 'veo3-video' || videoSlash) {
+    return { type: 'video', query: (videoSlash?.[1] || raw).trim() };
+  }
+
+  if (/^\/(?:ajuda|help|apis|comandos)\b/i.test(raw)) {
+    return { type: 'help' };
+  }
+
+  // Slash or natural Movie search/download in MP4
+  const movieSlash = /^\/(?:filme|filmes|movie|cinema)\s+(.+)$/i.exec(raw);
+  const movieNatural =
+    /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|me\s+(?:d[aá]|manda|envia|entrega))(?:\s+por)?\s+(?:o\s+|a\s+|um\s+)?(?:filme|longa)\s+(.+)$/i.exec(
+      raw
+    ) ||
+    /(?:pesquisa|busca|procura|baixa|entrega)\s+(?:o\s+)?filme\s+(.+)/i.exec(raw);
+  if (movieSlash || movieNatural) {
+    const q = (movieSlash?.[1] || movieNatural?.[1] || '')
+      .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+baixar|em\s+mp4|em\s+hd|por\s+favor)\b/gi, '')
+      .trim();
+    if (q) return { type: 'movie', query: q };
+  }
+
+  // Slash or natural Music MP3 download
+  const musicSlash = /^\/(?:musica|m[uú]sica|music|baixarmusica)\s+(.+)$/i.exec(raw);
+  const musicNatural =
+    /^(?:loid[,\s]+)?(?:(?:por\s+favor\s+)?(?:me\s+d[aá]|baixe|baixa|manda|envia|entrega|quero\s+baixar|quero\s+ouvir|toca|procura|pesquisa)\s+(?:a\s+|por\s+)?(?:m[uú]sica|faixa|som)\s+|baixa\s+no\s+youtube\s+a?\s*m[uú]sica\s+)(.{2,120})$/i.exec(
+      raw
+    );
+  if (musicSlash || musicNatural) {
+    const q = (musicSlash?.[1] || musicNatural?.[1] || '').trim();
+    if (q) return { type: 'music', query: q };
+  }
+
+  // Natural video generation
+  const videoNatural =
+    /^(?:loid[,\s]+)?(?:gere|gera|crie|cria|fa[çc]a|faz)\s+(?:um\s+)?v[ií]deo\s+(?:de|da|do|com|sobre)?\s*(.{3,300})$/i.exec(
+      raw
+    );
+  if (videoNatural) {
+    return { type: 'video', query: videoNatural[1].trim() };
+  }
+
+  // Natural image generation (Nano Banana)
+  const imagineNatural =
+    /^(?:loid[,\s]+)?(?:gere|gera|crie|cria|desenhe|desenha|fa[çc]a|faz)\s+(?:uma\s+)?(?:imagem|foto|arte|ilustra[çc][aã]o)\s+(?:de|da|do|com|sobre)?\s*(.{3,300})$/i.exec(
+      raw
+    );
+  if (imagineNatural) {
+    return { type: 'image', query: imagineNatural[1].trim() };
+  }
+
+  // Natural or slash Weather
+  const weatherMatch =
+    /^\/clima\s+(.+)$/i.exec(raw) ||
+    /(?:qual\s+(?:[eé]\s+)?(?:o\s+)?clima|como\s+est[aá]\s+o\s+(?:tempo|clima)|previs[aã]o\s+do\s+tempo|vai\s+chover|temperatura)\s+(?:em|de|no|na|para)\s+([a-zA-ZÀ-ÿ0-9\s-]{2,45})/i.exec(
+      raw
+    );
+  if (weatherMatch) {
+    return { type: 'weather', query: weatherMatch[1].trim().replace(/[?!.]+$/, '') };
+  }
+
+  // Natural or slash YouTube Search
+  const ytMatch =
+    /^\/(?:youtube|yt)\s+(.+)$/i.exec(raw) ||
+    /(?:busque|pesquise|procure|pesquisa)\s+(?:no\s+)?youtube\s+(?:sobre|por)?\s*(.{2,80})/i.exec(raw);
+  if (ytMatch) {
+    return { type: 'youtube', query: ytMatch[1].trim() };
+  }
+
+  // Natural or slash Wikipedia
+  const wikiMatch =
+    /^\/wiki(?:pedia)?\s+(.+)$/i.exec(raw) ||
+    /(?:pesquise|pesquisa|busque|o\s+que\s+diz)\s+(?:na\s+|a\s+)?wikip[eé]dia\s+(?:sobre\s+)?(.{2,80})/i.exec(
+      raw
+    );
+  if (wikiMatch) {
+    return { type: 'wikipedia', query: wikiMatch[1].trim().replace(/[?!.]+$/, '') };
+  }
+
+  // Natural or slash GitHub profile lookup
+  const ghMatch =
+    /^\/github\s+(\S+)$/i.exec(raw) ||
+    /(?:analise|veja|busque|pesquise|perfil)\s+(?:do\s+|no\s+)?github\s+(?:de\s+|@)?([a-zA-Z0-9-]{2,39})/i.exec(
+      raw
+    );
+  if (ghMatch) {
+    return { type: 'github', query: ghMatch[1].replace(/^@/, '').trim() };
+  }
+
+  // Natural or slash Dictionary
+  const dictMatch =
+    /^\/dicionario\s+(\S+)$/i.exec(raw) ||
+    /^(?:o\s+que\s+significa|significado\s+(?:da\s+palavra|de)|defini[çc][aã]o\s+de)\s+["']?([a-zA-ZÀ-ÿ-]{2,40})["']?[?!.]*$/i.exec(
+      raw
+    );
+  if (dictMatch) {
+    return { type: 'dictionary', query: dictMatch[1].trim() };
+  }
+
+  // Natural or slash QR Code
+  const qrMatch =
+    /^\/(?:qrcode|qr)\s+(.+)$/i.exec(raw) ||
+    /^(?:loid[,\s]+)?(?:gera|gere|cria|crie|faz|fa[çc]a)\s+(?:um\s+)?qr\s?code\s+(?:para|de|do)?\s*(.+)$/i.exec(
+      raw
+    );
+  if (qrMatch) {
+    return { type: 'qrcode', query: qrMatch[1].trim() };
+  }
+
+  return null;
+}
+
 export interface DirectToolResult {
   handledDirectly?: string;
   injectedContext?: string;
@@ -919,75 +1395,66 @@ export async function maybeExecuteChatSkills(
   const raw = lastMessage.rawContent.trim();
   if (!raw) return {};
 
-  // 1. Model explicitly set to 'imagine' OR slash command /imagem
-  const imagineSlash = /^\/(?:imagem|img|imagine)\s+(.+)$/i.exec(raw);
-  if (selectedModelId === 'imagine' || imagineSlash) {
-    const prompt = imagineSlash ? imagineSlash[1] : raw;
-    const imgRes = await generateImagineMarkdown(prompt);
+  const intent = detectNaturalToolIntent(raw, selectedModelId);
+
+  if (intent?.type === 'image') {
+    const imgRes = await generateImagineMarkdown(intent.query);
     return {
       handledDirectly: imgRes.ok ? imgRes.markdown : `Não consegui gerar a imagem: ${imgRes.error}`,
-      sourceLabel: 'LOID Studio · Imagem',
+      sourceLabel: 'Nano Banana · Imagem',
     };
   }
 
-  // 2. Model explicitly set to 'veo3-video' OR slash command /video OR natural video prompt
-  const videoSlash = /^\/(?:video|vídeo)\s+(.+)$/i.exec(raw);
-  const videoNatural =
-    /^(?:gere|gera|crie|cria|fa[çc]a)\s+(?:um\s+)?v[ií]deo\s+(?:de|da|do|com|sobre)?\s*(.{3,300})$/i.exec(raw);
-  if (selectedModelId === 'veo3-video' || videoSlash || videoNatural) {
-    const prompt = videoSlash?.[1] || videoNatural?.[1] || raw;
-    const vidRes = await generateVideoMarkdown(prompt);
+  if (intent?.type === 'video') {
+    const vidRes = await generateVideoMarkdown(intent.query);
     return {
       handledDirectly: vidRes.ok ? vidRes.markdown : vidRes.error,
-      sourceLabel: 'LOID Cinema · Vídeo',
+      sourceLabel: 'Veo · Vídeo IA',
     };
   }
 
-  // 3. Direct YouTube Music Fetch & Download (slash OR natural Portuguese request)
-  const musicSlash = /^\/(?:musica|m[uú]sica|music|baixarmusica)\s+(.+)$/i.exec(raw);
-  const musicNatural =
-    /^(?:(?:por\s+favor\s+)?(?:me\s+d[aá]|baixe|baixa|manda|envia|quero\s+baixar|quero\s+ouvir|toca|procura)\s+(?:a\s+)?(?:m[uú]sica|faixa|som)\s+|baixa\s+no\s+youtube\s+a?\s*m[uú]sica\s+)(.{2,120})$/i.exec(
-      raw
-    );
-  if (musicSlash || musicNatural) {
-    const query = (musicSlash?.[1] || musicNatural?.[1] || '').trim();
-    const musicRes = await resolveMusicDownloadMarkdown(query);
+  if (intent?.type === 'movie') {
+    const movieRes = await resolveMovieSearchMarkdown(intent.query);
+    return {
+      handledDirectly: movieRes.ok ? movieRes.markdown : movieRes.error,
+      sourceLabel: 'LOID Cinema · Filme MP4',
+    };
+  }
+
+  if (intent?.type === 'music') {
+    const musicRes = await resolveMusicDownloadMarkdown(intent.query);
     return {
       handledDirectly: musicRes.ok ? musicRes.markdown : musicRes.error,
       sourceLabel: 'LOID Música · YouTube MP3',
     };
   }
 
-  // 4. Help command
-  if (/^\/(?:ajuda|help|apis|comandos)\b/i.test(raw)) {
+  if (intent?.type === 'help') {
     return {
       handledDirectly: [
-        '### Comandos e habilidades do LOID AI',
+        '### Habilidades integradas do LOID AI',
         '',
-        '- `/musica <nome da música>` (ou diga *"me dá a música X"*) — Busca no YouTube e entrega player + download MP3 direto',
-        '- `/imagem <descrição>` — Gera arte em alta resolução com IA',
-        '- `/video <descrição>` — Gera vídeos com IA (Veo 3 / Wan 2.2 / Qwen Vídeo)',
-        '- **Criar & Editar Arquivos** — Peça *"crie um arquivo index.html..."* ou abra o **Editor de Arquivos** no topo',
-        '- **Visão Computacional Real** — Envie qualquer foto ou print para o LOID ler objetos, símbolos, letras e cores',
-        '- `/clima <cidade>` · `/youtube <busca>` · `/wiki <termo>` · `/qrcode <link>` · `/github <user>`',
-        '- `/tiktok <url>` · `/instagram <url>` · `/dicionario <palavra>` · `/anime` · `/meme`',
-        '',
-        'Abra a **Central de APIs (590+)** no topo para testar todas as APIs OmegaTech + ObitoTech!',
+        '- **Filmes em MP4 por nome** — Peça *"pesquisa o filme Avatar e me entrega em mp4"* para assistir e baixar',
+        '- **Músicas do YouTube em MP3** — Peça *"me dá a música Believer"* ou *"baixe a música..."*',
+        '- **Imagens com Nano Banana** — Peça *"cria uma imagem de um samurai futurista"*',
+        '- **Vídeos com Veo IA** — Peça *"gera um vídeo de uma galáxia vermelha girando"*',
+        '- **Clima, Wikipédia, GitHub, Dicionário e YouTube** — Pergunte naturalmente em português sem precisar usar barra (`/`)',
+        '- **Criar & Editar Arquivos** — Peça *"crie um arquivo index.html..."* ou abra o **Terminal / Artefatos** abaixo',
+        '- **Visão Computacional Real** — Envie qualquer foto para o LOID ler objetos, símbolos, logotipos e letras',
       ].join('\n'),
     };
   }
 
-  // 5. Slash commands for direct rich responses
-  const qrSlash = /^\/(?:qrcode|qr)\s+(.+)$/i.exec(raw);
-  if (qrSlash) {
+  if (intent?.type === 'qrcode') {
     const u = new URL(`${OBITOTECH_BASE_URL}/tools/qrcode`);
-    u.searchParams.set('q', qrSlash[1].trim());
-    const d = (await (await fetch(u.toString(), { signal: AbortSignal.timeout(10000) })).json().catch(() => null)) as {
-      result?: { url?: string };
-    } | null;
+    u.searchParams.set('q', intent.query);
+    const d = (await fetch(u.toString(), { signal: AbortSignal.timeout(10000) })
+      .then((r) => r.json())
+      .catch(() => null)) as { result?: { url?: string } } | null;
     if (d?.result?.url) {
       return {
-        handledDirectly: `QR Code gerado para \`${qrSlash[1].trim()}\`:\n\n![QR Code](${d.result.url})`,
+        handledDirectly: `QR Code gerado para \`${intent.query}\`:\n\n![QR Code](${d.result.url})`,
+        sourceLabel: 'LOID Ferramentas · QR Code',
       };
     }
   }
@@ -997,9 +1464,9 @@ export async function maybeExecuteChatSkills(
     const u = new URL(`${OBITOTECH_BASE_URL}/tools/ttp`);
     u.searchParams.set('text', ttpSlash[1].trim());
     u.searchParams.set('color', 'F04455');
-    const d = (await (await fetch(u.toString(), { signal: AbortSignal.timeout(10000) })).json().catch(() => null)) as {
-      result?: { image?: string };
-    } | null;
+    const d = (await fetch(u.toString(), { signal: AbortSignal.timeout(10000) })
+      .then((r) => r.json())
+      .catch(() => null)) as { result?: { image?: string } } | null;
     if (d?.result?.image) {
       return {
         handledDirectly: `Texto estilizado **${ttpSlash[1].trim()}**:\n\n![TTP](${d.result.image})`,
@@ -1007,116 +1474,93 @@ export async function maybeExecuteChatSkills(
     }
   }
 
-  const ephotoSlash = /^\/ephoto\s+(\S+)(?:\s+(.+))?$/i.exec(raw);
-  if (ephotoSlash) {
-    const effect = ephotoSlash[1].trim();
-    const text = (ephotoSlash[2] || 'LOID AI').trim();
-    const u = new URL(`${OBITOTECH_BASE_URL}/tools/ephoto`);
-    u.searchParams.set('effect', effect);
-    u.searchParams.set('text', text);
-    const d = (await (await fetch(u.toString(), { signal: AbortSignal.timeout(12000) })).json().catch(() => null)) as {
-      result?: { image_url?: string; effects?: string[] };
-    } | null;
-    if (d?.result?.image_url) {
-      return {
-        handledDirectly: `Efeito **${effect}** aplicado:\n\n![Ephoto ${effect}](${d.result.image_url})`,
-      };
-    }
-    if (Array.isArray(d?.result?.effects)) {
-      return {
-        handledDirectly: `Efeitos Ephoto disponíveis: ${d.result.effects.map((e) => `\`${e}\``).join(', ')}`,
-      };
-    }
-  }
-
   const animeSlash = /^\/anime(?:\s+(waifu|neko|random|hug|kiss|pat))?$/i.exec(raw);
   if (animeSlash) {
     const kind = (animeSlash[1] || 'waifu').toLowerCase();
-    const ep = kind === 'neko' ? '/anime/neko' : kind === 'random' ? '/anime/random' : `/anime/${kind === 'waifu' ? 'waifu' : `waifu/${kind}`}`;
-    const d = (await (await fetch(`${OBITOTECH_BASE_URL}${ep}`, { signal: AbortSignal.timeout(10000) })).json().catch(() => null)) as {
-      result?: { url?: string };
-    } | null;
+    const ep =
+      kind === 'neko'
+        ? '/anime/neko'
+        : kind === 'random'
+          ? '/anime/random'
+          : `/anime/${kind === 'waifu' ? 'waifu' : `waifu/${kind}`}`;
+    const d = (await fetch(`${OBITOTECH_BASE_URL}${ep}`, { signal: AbortSignal.timeout(10000) })
+      .then((r) => r.json())
+      .catch(() => null)) as { result?: { url?: string } } | null;
     if (d?.result?.url) {
       return { handledDirectly: `![Anime ${kind}](${d.result.url})` };
     }
   }
 
   if (/^\/meme\b/i.test(raw)) {
-    const d = (await (await fetch(`${OBITOTECH_BASE_URL}/random/meme`, { signal: AbortSignal.timeout(10000) })).json().catch(() => null)) as {
-      result?: { title?: string; url?: string };
-    } | null;
+    const d = (await fetch(`${OBITOTECH_BASE_URL}/random/meme`, { signal: AbortSignal.timeout(10000) })
+      .then((r) => r.json())
+      .catch(() => null)) as { result?: { title?: string; url?: string } } | null;
     if (d?.result?.url) {
       return { handledDirectly: `**${d.result.title || 'Meme'}**\n\n![Meme](${d.result.url})` };
     }
   }
 
-  // 6. Context-augmenting slash commands & natural intents
-  const weatherMatch =
-    /^\/clima\s+(.+)$/i.exec(raw) ||
-    /(?:qual\s+(?:[eé]\s+)?(?:o\s+)?clima|como\s+est[aá]\s+o\s+tempo|previs[aã]o\s+do\s+tempo)\s+(?:em|de|no|na|para)\s+([a-zA-ZÀ-ÿ0-9\s-]{2,40})/i.exec(raw);
-  if (weatherMatch) {
-    const city = weatherMatch[1].trim().replace(/[?!.]+$/, '');
+  if (intent?.type === 'weather') {
     const u = new URL(`${OBITOTECH_BASE_URL}/tools/weather`);
-    u.searchParams.set('city', city);
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+    u.searchParams.set('city', intent.query);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d?.status && d?.result) {
       return {
-        injectedContext: `[Dados em tempo real do clima para "${city}": ${JSON.stringify(d.result)}]`,
+        injectedContext: `[Dados em tempo real do clima para "${intent.query}": ${JSON.stringify(d.result)}]`,
       };
     }
   }
 
-  const ytMatch =
-    /^\/(?:youtube|yt)\s+(.+)$/i.exec(raw) ||
-    /(?:busque|pesquise|procure)\s+(?:no\s+)?youtube\s+(?:sobre|por)?\s*(.{2,60})/i.exec(raw);
-  if (ytMatch) {
-    const q = ytMatch[1].trim();
+  if (intent?.type === 'youtube') {
     const u = new URL(`${OBITOTECH_BASE_URL}/api/search`);
-    u.searchParams.set('q', q);
+    u.searchParams.set('q', intent.query);
     u.searchParams.set('limit', '5');
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d?.status && d?.result?.results) {
       return {
-        injectedContext: `[Resultados ao vivo do YouTube para "${q}": ${JSON.stringify(d.result.results.slice(0, 5))}]`,
+        injectedContext: `[Resultados ao vivo do YouTube para "${intent.query}": ${JSON.stringify(d.result.results.slice(0, 5))}]`,
       };
     }
   }
 
-  const wikiSlash = /^\/wiki(?:pedia)?\s+(.+)$/i.exec(raw);
-  if (wikiSlash) {
-    const q = wikiSlash[1].trim();
+  if (intent?.type === 'wikipedia') {
     const u = new URL(`${OBITOTECH_BASE_URL}/search/wikipedia`);
-    u.searchParams.set('q', q);
+    u.searchParams.set('q', intent.query);
     u.searchParams.set('lang', 'pt');
     u.searchParams.set('limit', '3');
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d?.status && d?.result) {
       return {
-        injectedContext: `[Resultados da Wikipédia para "${q}": ${JSON.stringify(d.result).slice(0, 2600)}]`,
+        injectedContext: `[Resultados da Wikipédia para "${intent.query}": ${JSON.stringify(d.result).slice(0, 2600)}]`,
       };
     }
   }
 
-  const ghMatch =
-    /^\/github\s+(\S+)$/i.exec(raw) ||
-    /(?:analise|veja|busque|perfil)\s+(?:do\s+)?github\s+(?:de\s+|@)?([a-zA-Z0-9-]{2,39})/i.exec(raw);
-  if (ghMatch) {
-    const username = ghMatch[1].replace(/^@/, '').trim();
+  if (intent?.type === 'github') {
     const u = new URL(`${OBITOTECH_BASE_URL}/stalker/github`);
-    u.searchParams.set('username', username);
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+    u.searchParams.set('username', intent.query);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d?.status && d?.result) {
       return {
-        injectedContext: `[Dados do GitHub para "${username}": ${JSON.stringify(d.result).slice(0, 2400)}]`,
+        injectedContext: `[Dados do GitHub para "${intent.query}": ${JSON.stringify(d.result).slice(0, 2400)}]`,
       };
     }
   }
 
-  const dictSlash = /^\/dicionario\s+(\S+)$/i.exec(raw);
-  if (dictSlash) {
+  if (intent?.type === 'dictionary') {
     const u = new URL(`${OBITOTECH_BASE_URL}/tools/dictionary`);
-    u.searchParams.set('word', dictSlash[1].trim());
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null);
+    u.searchParams.set('word', intent.query);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d?.status && d?.result) {
       return {
         injectedContext: `[Dicionário: ${JSON.stringify(d.result).slice(0, 2400)}]`,
@@ -1131,22 +1575,13 @@ export async function maybeExecuteChatSkills(
     const u = new URL(`${OBITOTECH_BASE_URL}/downloader/${kind}`);
     u.searchParams.set('url', target);
     if (kind === 'mediafire') u.searchParams.set('download', 'false');
-    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(12000) }).then((r) => r.json()).catch(() => null);
+    const d = await fetch(u.toString(), { signal: AbortSignal.timeout(12000) })
+      .then((r) => r.json())
+      .catch(() => null);
     if (d) {
       return {
         injectedContext: `[Resultado do downloader (${kind}): ${JSON.stringify(d).slice(0, 3000)}]`,
       };
-    }
-  }
-
-  const imagineNatural =
-    /^(?:gere|gera|crie|cria|desenhe|fa[çc]a)\s+(?:uma\s+)?imagem\s+(?:de|da|do|com|sobre)?\s*(.{3,300})$/i.exec(
-      raw
-    );
-  if (imagineNatural) {
-    const imgRes = await generateImagineMarkdown(imagineNatural[1]);
-    if (imgRes.ok) {
-      return { handledDirectly: imgRes.markdown, sourceLabel: 'LOID Studio · Imagem' };
     }
   }
 
@@ -1169,7 +1604,7 @@ async function callSingleAiModel(
       if (primaryImageUrl) {
         u.searchParams.set('imageUrl', primaryImageUrl);
       }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(22000) });
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(16000) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -1185,9 +1620,14 @@ async function callSingleAiModel(
     try {
       const u = new URL(spec.endpoint);
       const compactPrompt = buildCompactTranscriptPrompt(messages);
-      const fullPrompt = `[Instruções: ${systemInstruction.slice(0, 450)}]\n\n${compactPrompt}`.slice(0, 3600);
-      u.searchParams.set(spec.queryParam || 'prompt', fullPrompt);
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(22000) });
+      if (spec.systemParam) {
+        u.searchParams.set(spec.queryParam || 'message', compactPrompt.slice(0, 3400));
+        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 700));
+      } else {
+        const fullPrompt = `[Instruções: ${systemInstruction.slice(0, 450)}]\n\n${compactPrompt}`.slice(0, 3600);
+        u.searchParams.set(spec.queryParam || 'message', fullPrompt);
+      }
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(16000) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -1214,7 +1654,7 @@ async function callSingleAiModel(
             })),
           ],
         }),
-        signal: signal || AbortSignal.timeout(22000),
+        signal: signal || AbortSignal.timeout(8500),
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => null);
@@ -1233,7 +1673,7 @@ async function callSingleAiModel(
           buildCompactTranscriptPrompt(messages)
         );
         u.searchParams.set('system', systemInstruction.slice(0, 900));
-        const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(20000) });
+        const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(8500) });
         if (r.ok) {
           const d = await r.json().catch(() => null);
           const t = extractObitoTechReply(d);
@@ -1260,7 +1700,7 @@ async function callSingleAiModel(
           `[Instruções: ${systemInstruction.slice(0, 500)}]\n\n${promptText}`.slice(0, 3600)
         );
       }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(22000) });
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(12000) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -1286,7 +1726,7 @@ export async function runObitoTechChat(params: {
   const primary = resolveBuiltinAiModel(params.modelId);
   const lastMsg = params.messages[params.messages.length - 1];
 
-  // Check direct slash / media skills first
+  // Check direct / natural-language tool & media skills first
   const skillResult = await maybeExecuteChatSkills(lastMsg, primary.id);
   if (skillResult.handledDirectly) {
     return {
@@ -1312,22 +1752,26 @@ export async function runObitoTechChat(params: {
       ]
     : baseMessages;
 
-  // Build resilient silent failover chain:
-  // Requested model first (or vision model prioritized if images present and user chose default),
-  // then broad healthy multi-gateway fallback pool without exposing errors.
+  // Build resilient silent failover chain prioritizing verified fast healthy endpoints
   const fallbackIds = [
-    'gpt-5.4-mini',
     'omega-gpt-4o-mini',
-    'claude-haiku-5-5',
-    'omega-qwen3-80b',
+    'omega-deepseek',
     'qwen3.8-27b',
     'gpt-oss-120b',
+    'omega-claude',
+    'omega-qwen3-80b',
+    'gpt-oss-20b',
+    'compound',
+    'gpt-5.4-mini',
+    'claude-haiku-5-5',
     'gpt-6-luna',
     'mistral-small-2603',
-    'pollinations-gpt',
   ];
 
-  const candidates: BuiltinAiModelSpec[] = [primary];
+  const candidates: BuiltinAiModelSpec[] = [];
+  if (primary.kind !== 'imagine' && primary.kind !== 'video') {
+    candidates.push(primary);
+  }
   for (const id of fallbackIds) {
     const spec = BUILTIN_AI_MODELS.find((m) => m.id === id);
     if (spec && !candidates.some((c) => c.id === spec.id)) {

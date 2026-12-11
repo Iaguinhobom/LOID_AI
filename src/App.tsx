@@ -1,17 +1,30 @@
-import { Compass, FileCode2, Menu, Mic, SlidersHorizontal } from 'lucide-react';
+import {
+  Compass,
+  FolderKanban,
+  Layers,
+  Menu,
+  MessageSquare,
+  Mic,
+  SlidersHorizontal,
+  TerminalSquare,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiHubModal } from './components/ApiHubModal';
+import { ArtifactsView } from './components/ArtifactsView';
 import { Composer } from './components/Composer';
 import { FileWorkspaceModal } from './components/FileWorkspaceModal';
 import { ImageLightbox } from './components/ImageLightbox';
 import { LoidSelect } from './components/LoidSelect';
 import { MessageList } from './components/MessageList';
+import { ProjectsView } from './components/ProjectsView';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { TerminalStudioView } from './components/TerminalStudioView';
 import { VoiceModeModal } from './components/VoiceModeModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import type {
   AppSettings,
+  AppViewTab,
   ChatFileAttachment,
   ChatImageAttachment,
   ChatMessage,
@@ -23,6 +36,7 @@ import type {
   ModeOption,
   ModelId,
   PresetOption,
+  ProjectItem,
   VoiceOption,
   WorkspaceFile,
 } from './types/chat';
@@ -30,13 +44,16 @@ import {
   buildConversationTitle,
   createConversation,
   exportConversationToMarkdown,
+  extractArtifactsFromState,
   HISTORY_STORAGE_KEY,
   inferLanguageFromFilename,
   makeId,
   migrateLegacyModelId,
   parseStoredConversations,
+  parseStoredProjects,
   parseStoredSettings,
   parseStoredWorkspaceFiles,
+  PROJECTS_STORAGE_KEY,
   serializeConversationsWithQuotaFallback,
   SETTINGS_STORAGE_KEY,
   WORKSPACE_FILES_STORAGE_KEY,
@@ -46,45 +63,34 @@ import { optimizeImageFile, runImageOcr } from './utils/imageResize';
 
 const FALLBACK_MODELS: LoidModelOption[] = [
   {
-    id: 'gpt-5.4-mini',
-    name: 'GPT-5.4 Mini',
-    model: 'gpt-5.4-mini',
-    providerLabel: 'ObitoTech · Duck.ai',
-    badge: 'Padrão',
-    description: 'Versátil para conversas, código, criação de arquivos e visão real.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
     id: 'omega-gpt-4o-mini',
     name: 'GPT-4o Mini Vision',
     model: 'gpt-4o-mini',
     providerLabel: 'OmegaTech · Vision',
-    badge: 'Visão Real',
-    description: 'Leitura visual nativa de objetos, símbolos, logos e letras.',
+    badge: 'Padrão',
+    description: 'Leitura visual real de imagens, objetos, símbolos e letras, além de respostas rápidas.',
     supportsVision: true,
     supportsFileReading: true,
     source: 'builtin',
   },
   {
-    id: 'gpt-6-luna',
-    name: 'GPT-6 Luna (o3)',
-    model: 'gpt-6-luna',
-    providerLabel: 'ObitoTech · Duck.ai',
-    badge: 'Raciocínio',
-    description: 'Raciocínio lógico, arquitetura e matemática complexa.',
+    id: 'omega-deepseek',
+    name: 'DeepSeek V3.2',
+    model: 'deepseek-v3.2',
+    providerLabel: 'OmegaTech · DeepSeek',
+    badge: 'Código & Lógica',
+    description: 'Excelente para programação, criação/edição de arquivos e raciocínio analítico.',
     supportsVision: true,
     supportsFileReading: true,
     source: 'builtin',
   },
   {
-    id: 'claude-haiku-5-5',
-    name: 'Claude Haiku 4.5',
-    model: 'claude-haiku-5-5',
-    providerLabel: 'ObitoTech · Duck.ai',
+    id: 'omega-claude',
+    name: 'Claude Haiku (OmegaTech)',
+    model: 'claude',
+    providerLabel: 'OmegaTech · AI',
     badge: 'Claude',
-    description: 'Escrita natural, código elegante e leitura de contexto.',
+    description: 'Escrita natural, refatoração elegante e excelente compreensão de contexto.',
     supportsVision: true,
     supportsFileReading: true,
     source: 'builtin',
@@ -92,12 +98,34 @@ const FALLBACK_MODELS: LoidModelOption[] = [
   {
     id: 'omega-qwen3-80b',
     name: 'Qwen3 80B',
-    model: 'qwen3-80b',
+    model: 'qwen',
     providerLabel: 'OmegaTech · AI',
     badge: '80B',
-    description: 'Modelo Qwen3 de 80B via OmegaTech.',
+    description: 'Modelo Qwen3 de alta capacidade via OmegaTech.',
     supportsVision: true,
     supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'nano-banana',
+    name: 'Nano Banana (Imagem)',
+    model: 'nano-banana-pro',
+    providerLabel: 'OmegaTech · Nano Banana',
+    badge: 'Imagens',
+    description: 'Geração de imagens em alta definição com Nano Banana Pro.',
+    supportsVision: false,
+    supportsFileReading: false,
+    source: 'builtin',
+  },
+  {
+    id: 'veo3-video',
+    name: 'Veo (Vídeo IA)',
+    model: 'veo-ai',
+    providerLabel: 'OmegaTech · Veo',
+    badge: 'Vídeos',
+    description: 'Geração de vídeos MP4 com som direto de comandos de texto.',
+    supportsVision: false,
+    supportsFileReading: false,
     source: 'builtin',
   },
 ];
@@ -170,6 +198,11 @@ export default function App() {
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>(() =>
     parseStoredWorkspaceFiles(localStorage.getItem(WORKSPACE_FILES_STORAGE_KEY))
   );
+  const [projects, setProjects] = useState<ProjectItem[]>(() =>
+    parseStoredProjects(localStorage.getItem(PROJECTS_STORAGE_KEY))
+  );
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AppViewTab>('chat');
   const [activeWorkspaceFileId, setActiveWorkspaceFileId] = useState<string | null>(null);
 
   const [models, setModels] = useState<LoidModelOption[]>(FALLBACK_MODELS);
@@ -202,6 +235,16 @@ export default function App() {
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId]
+  );
+
+  const activeProject = useMemo(() => {
+    const pid = activeConversation?.projectId ?? activeProjectId;
+    return pid ? projects.find((p) => p.id === pid) ?? null : null;
+  }, [activeConversation?.projectId, activeProjectId, projects]);
+
+  const artifacts = useMemo(
+    () => extractArtifactsFromState(conversations, workspaceFiles),
+    [conversations, workspaceFiles]
   );
 
   const isReadingMedia =
@@ -273,6 +316,14 @@ export default function App() {
   }, [workspaceFiles]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects.slice(0, 30)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [projects]);
+
+  useEffect(() => {
     if (activeConversation) {
       setSelectedModel(migrateLegacyModelId(activeConversation.model));
       if (activeConversation.mode) {
@@ -288,6 +339,7 @@ export default function App() {
       setIsStreaming(false);
     }
     setActiveId(null);
+    setActiveTab('chat');
     setInputValue('');
     setAttachments([]);
     setFileAttachments([]);
@@ -469,6 +521,15 @@ export default function App() {
           })),
         }));
 
+        const combinedInstruction = [
+          settings.customInstruction?.trim(),
+          activeProject?.instruction?.trim()
+            ? `[Contexto do Projeto "${activeProject.name}"]: ${activeProject.instruction.trim()}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -477,7 +538,7 @@ export default function App() {
             model: modelToUse,
             mode: modeToUse,
             preset: settings.preset,
-            customInstruction: settings.customInstruction,
+            customInstruction: combinedInstruction,
             userName: settings.userName,
             messages: payloadMessages,
             stream: true,
@@ -575,7 +636,7 @@ export default function App() {
         setIsStreaming(false);
       }
     },
-    [models, settings.customInstruction, settings.preset, settings.userName, showToast]
+    [activeProject, models, settings.customInstruction, settings.preset, settings.userName, showToast]
   );
 
   const handleSend = useCallback(
@@ -604,7 +665,8 @@ export default function App() {
           selectedModel,
           currentImages.length,
           selectedMode,
-          currentFiles.length
+          currentFiles.length,
+          activeProjectId || undefined
         );
         fresh.messages = [userMessage];
         targetConvId = fresh.id;
@@ -639,11 +701,13 @@ export default function App() {
         setFileAttachments([]);
       }
 
+      setActiveTab('chat');
       await runAssistantStream(targetConvId, nextHistory, selectedModel, selectedMode);
     },
     [
       activeConversation,
       activeId,
+      activeProjectId,
       attachments,
       fileAttachments,
       inputValue,
@@ -871,12 +935,15 @@ export default function App() {
         workspaceFilesCount={workspaceFiles.length}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNewChat={handleNewChat}
-        onSelectConversation={(id) => setActiveId(id)}
+        onSelectConversation={(id) => {
+          setActiveId(id);
+          setActiveTab('chat');
+        }}
         onTogglePinConversation={handleTogglePinConversation}
         onDeleteConversation={handleDeleteConversation}
         onClearHistory={handleClearHistory}
         onOpenApiHub={() => setApiHubOpen(true)}
-        onOpenFileWorkspace={() => setFileWorkspaceOpen(true)}
+        onOpenFileWorkspace={() => setActiveTab('terminal')}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -896,13 +963,21 @@ export default function App() {
               <span className="hidden text-[#84808e] xl:inline whitespace-nowrap">LOID AI</span>
               <span className="hidden text-[#575361] xl:inline" aria-hidden="true">/</span>
               <h1 className="truncate font-semibold text-white">
-                {activeConversation ? activeConversation.title : 'Nova conversa'}
+                {activeTab === 'projects'
+                  ? 'Projetos'
+                  : activeTab === 'terminal'
+                    ? 'Terminal & Studio'
+                    : activeTab === 'artifacts'
+                      ? 'Artefatos'
+                      : activeConversation
+                        ? activeConversation.title
+                        : 'Nova conversa'}
               </h1>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Custom LOID Model Selector (Zero native Chrome <select>) */}
+            {/* Custom LOID Model Selector */}
             <LoidSelect
               id="header-model-select"
               ariaLabel="Selecionar modelo de IA"
@@ -910,7 +985,7 @@ export default function App() {
               onChange={handleChangeModel}
               searchable
               align="right"
-              className="w-[138px] sm:w-[196px]"
+              className="w-[144px] sm:w-[196px]"
               menuWidthClassName="w-[290px]"
               options={models.map((m) => ({
                 value: m.id,
@@ -948,33 +1023,23 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setFileWorkspaceOpen(true)}
-              aria-label="Abrir Editor de Arquivos"
-              title="Criar & Editar Arquivos (⌘E)"
-              className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-[#13131b] text-[#e3dfec] transition-colors hover:border-[#f04455]/40 hover:bg-white/[0.08] md:grid"
-            >
-              <FileCode2 className="h-4 w-4 text-[#ff7381]" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => setApiHubOpen(true)}
               aria-label="Abrir Central de APIs"
               title="Central de APIs (590+)"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#13131b] px-2.5 text-xs font-medium text-[#eceaf0] transition-colors hover:border-[#f04455]/40 hover:bg-white/[0.08] whitespace-nowrap sm:px-3"
+              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#13131b] px-3 text-xs font-medium text-[#eceaf0] transition-colors hover:border-[#f04455]/40 hover:bg-white/[0.08] md:inline-flex"
             >
               <Compass className="h-3.5 w-3.5 text-[#ff6f7d]" />
-              <span className="hidden md:inline">APIs</span>
+              <span>APIs</span>
             </button>
 
             <button
               type="button"
               onClick={() => setVoiceModeOpen(true)}
               aria-label="Abrir Modo de Voz"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#f04455]/35 bg-[#f04455]/12 px-2.5 text-xs font-semibold text-[#ffd8dc] transition-colors hover:bg-[#f04455]/22 focus-visible:outline-2 focus-visible:outline-[#f04455] whitespace-nowrap sm:px-3"
+              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#f04455]/35 bg-[#f04455]/12 px-3 text-xs font-semibold text-[#ffd8dc] transition-colors hover:bg-[#f04455]/22 md:inline-flex"
             >
               <Mic className="h-3.5 w-3.5 text-[#ff6f7d]" />
-              <span className="hidden md:inline">Voz</span>
+              <span>Voz</span>
             </button>
 
             <button
@@ -989,57 +1054,140 @@ export default function App() {
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {!activeConversation || activeConversation.messages.length === 0 ? (
-            <WelcomeScreen
-              userName={settings.userName}
-              totalCatalogEndpoints={health?.totalCatalogEndpoints}
-              onSelectPrompt={(prompt) => setInputValue(prompt)}
-              onTriggerFileOrImage={() => genericFileInputRef.current?.click()}
-              onOpenVoiceMode={() => setVoiceModeOpen(true)}
-              onOpenApiHub={() => setApiHubOpen(true)}
-              onOpenFileWorkspace={() => setFileWorkspaceOpen(true)}
+          {activeTab === 'projects' && (
+            <ProjectsView
+              projects={projects}
+              conversations={conversations}
+              activeProjectId={activeProjectId}
+              onSaveProjects={setProjects}
+              onSelectProject={setActiveProjectId}
+              onStartChatInProject={(projectId) => {
+                setActiveProjectId(projectId);
+                setActiveId(null);
+                setActiveTab('chat');
+              }}
+              onOpenConversation={(convId) => {
+                setActiveId(convId);
+                setActiveTab('chat');
+              }}
             />
-          ) : (
-            <MessageList
-              messages={activeConversation.messages}
-              isStreaming={isStreaming}
-              voiceName={settings.voiceName}
-              onRetryLast={handleRetryLast}
-              onOpenLightbox={setLightboxImage}
-              onOpenFileInWorkspace={handleOpenFileInWorkspace}
+          )}
+
+          {activeTab === 'terminal' && (
+            <TerminalStudioView
+              files={workspaceFiles}
+              activeFileId={activeWorkspaceFileId}
+              onSelectFile={setActiveWorkspaceFileId}
+              onSaveFiles={setWorkspaceFiles}
+              onAskLoidToEdit={(file, instr) => {
+                setActiveTab('chat');
+                handleAskLoidToEdit(file, instr);
+              }}
             />
+          )}
+
+          {activeTab === 'artifacts' && (
+            <ArtifactsView
+              artifacts={artifacts}
+              onOpenFile={(filename, language, code) => {
+                handleOpenFileInWorkspace(filename, language, code);
+                setActiveTab('terminal');
+              }}
+              onOpenImage={setLightboxImage}
+              onOpenConversation={(convId) => {
+                setActiveId(convId);
+                setActiveTab('chat');
+              }}
+            />
+          )}
+
+          {activeTab === 'chat' && (
+            !activeConversation || activeConversation.messages.length === 0 ? (
+              <WelcomeScreen
+                userName={settings.userName}
+                activeProjectName={activeProject?.name}
+                totalCatalogEndpoints={health?.totalCatalogEndpoints}
+                onSelectPrompt={(prompt) => setInputValue(prompt)}
+                onSendDirectPrompt={(prompt) => handleSend(prompt)}
+                onOpenApiHub={() => setApiHubOpen(true)}
+              />
+            ) : (
+              <MessageList
+                messages={activeConversation.messages}
+                isStreaming={isStreaming}
+                voiceName={settings.voiceName}
+                onRetryLast={handleRetryLast}
+                onOpenLightbox={setLightboxImage}
+                onOpenFileInWorkspace={(filename, language, code) => {
+                  handleOpenFileInWorkspace(filename, language, code);
+                }}
+              />
+            )
           )}
         </div>
 
-        <Composer
-          value={inputValue}
-          onChange={setInputValue}
-          attachments={attachments}
-          fileAttachments={fileAttachments}
-          onAddFiles={handleAddFiles}
-          onRemoveAttachment={(id) =>
-            setAttachments((prev) => prev.filter((a) => a.id !== id))
-          }
-          onRemoveFileAttachment={(id) =>
-            setFileAttachments((prev) => prev.filter((f) => f.id !== id))
-          }
-          onSend={() => handleSend()}
-          onStop={handleStopStreaming}
-          onOpenVoiceMode={() => setVoiceModeOpen(true)}
-          onOpenFileWorkspace={() => setFileWorkspaceOpen(true)}
-          onQuickImagine={() =>
-            setInputValue((prev) => (prev.trim().startsWith('/imagem') ? prev : `/imagem ${prev}`))
-          }
-          onQuickVideo={() =>
-            setInputValue((prev) => (prev.trim().startsWith('/video') ? prev : `/video ${prev}`))
-          }
-          selectedMode={selectedMode}
-          onChangeMode={handleChangeMode}
-          isStreaming={isStreaming}
-          isReadingMedia={isReadingMedia}
-          fileInputRef={fileInputRef}
-          genericFileInputRef={genericFileInputRef}
-        />
+        {activeTab === 'chat' && (
+          <Composer
+            value={inputValue}
+            onChange={setInputValue}
+            attachments={attachments}
+            fileAttachments={fileAttachments}
+            onAddFiles={handleAddFiles}
+            onRemoveAttachment={(id) =>
+              setAttachments((prev) => prev.filter((a) => a.id !== id))
+            }
+            onRemoveFileAttachment={(id) =>
+              setFileAttachments((prev) => prev.filter((f) => f.id !== id))
+            }
+            onSend={() => handleSend()}
+            onStop={handleStopStreaming}
+            onOpenVoiceMode={() => setVoiceModeOpen(true)}
+            onOpenTerminal={() => setActiveTab('terminal')}
+            onOpenApiHub={() => setApiHubOpen(true)}
+            onPrefillPrompt={(prefix) => setInputValue(prefix)}
+            selectedMode={selectedMode}
+            onChangeMode={handleChangeMode}
+            isStreaming={isStreaming}
+            isReadingMedia={isReadingMedia}
+            fileInputRef={fileInputRef}
+            genericFileInputRef={genericFileInputRef}
+          />
+        )}
+
+        {/* Compact Claude-inspired 4-tab bottom dock */}
+        <nav
+          aria-label="Navegação principal"
+          className="flex h-13 shrink-0 items-center justify-around border-t border-white/[0.08] bg-[#09090e]/95 px-2 backdrop-blur-md"
+        >
+          {(
+            [
+              { id: 'chat', label: 'Chat', icon: MessageSquare },
+              { id: 'projects', label: 'Projetos', icon: FolderKanban },
+              { id: 'terminal', label: 'Terminal', icon: TerminalSquare },
+              { id: 'artifacts', label: 'Artefatos', icon: Layers },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                aria-label={tab.label}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex min-h-[44px] min-w-[68px] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 transition-colors ${
+                  active
+                    ? 'bg-white/[0.09] text-white'
+                    : 'text-[#898594] hover:bg-white/[0.04] hover:text-[#ddd9e6]'
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${active ? 'text-[#f04455]' : ''}`} />
+                <span className="text-[11px] font-medium leading-none">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </main>
 
       <SettingsModal
@@ -1061,6 +1209,7 @@ export default function App() {
         hasActiveConversation={Boolean(activeConversation?.messages.length)}
         onExportActive={handleExportActive}
         onClearAllHistory={handleClearHistory}
+        onOpenApiHub={() => setApiHubOpen(true)}
       />
 
       <ApiHubModal

@@ -52,6 +52,58 @@
   filter: hue-rotate(88deg) saturate(1.48) contrast(1.06) brightness(1.02);
 }
 
+@keyframes loidGalaxyDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(0, -5px, 0) scale(1.022) rotate(0.9deg);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) scale(1.036) rotate(0deg);
+  }
+  75% {
+    transform: translate3d(0, 4px, 0) scale(1.018) rotate(-0.9deg);
+  }
+}
+
+@keyframes loidNebulaPulse {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes loidOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loid-galaxy-animated {
+  animation: loidGalaxyDrift 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.loid-nebula-glow {
+  animation: loidNebulaPulse 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.loid-orbit-ring {
+  animation: loidOrbitSpin 22s linear infinite;
+  will-change: transform;
+}
+
 @keyframes loidFadeUp {
   from {
     opacity: 0;

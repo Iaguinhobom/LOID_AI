@@ -51,7 +51,7 @@ function collectMediaUrls(obj: unknown, depth = 0): {
           audios.add(s);
         } else if (
           /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(s) ||
-          /qrserver\.com|image\.pollinations\.ai|yotools\.net|nekos\.best|avatars\.githubusercontent/i.test(s)
+          /qrserver\.com|yotools\.net|nekos\.best|avatars\.githubusercontent/i.test(s)
         ) {
           images.add(s);
         }

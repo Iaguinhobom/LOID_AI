@@ -1,9 +1,11 @@
 import type {
   AppSettings,
+  ArtifactItem,
   ChatImageAttachment,
   Conversation,
   LoidModeId,
   ModelId,
+  ProjectItem,
   VoiceId,
   WorkspaceFile,
 } from '../types/chat';
@@ -11,6 +13,7 @@ import type {
 export const HISTORY_STORAGE_KEY = 'loid_ai_conversations_v2';
 export const SETTINGS_STORAGE_KEY = 'loid_ai_settings_v2';
 export const WORKSPACE_FILES_STORAGE_KEY = 'loid_ai_workspace_files_v1';
+export const PROJECTS_STORAGE_KEY = 'loid_ai_projects_v1';
 export const MAX_STORED_CONVERSATIONS = 40;
 export const MAX_IMAGES_PER_MESSAGE = 4;
 export const MAX_FILES_PER_MESSAGE = 4;
@@ -64,7 +67,8 @@ export function createConversation(
   model: ModelId,
   imageCount = 0,
   mode: LoidModeId = 'balanced',
-  fileCount = 0
+  fileCount = 0,
+  projectId?: string
 ): Conversation {
   const now = Date.now();
   return {
@@ -72,11 +76,18 @@ export function createConversation(
     title: buildConversationTitle(firstText, imageCount, fileCount),
     model,
     mode,
+    ...(projectId ? { projectId } : {}),
     pinned: false,
     messages: [],
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function getGreetingForHour(hour = new Date().getHours()): string {
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
 }
 
 export function filterConversations(conversations: Conversation[], query: string): Conversation[] {
@@ -247,6 +258,149 @@ export function parseStoredWorkspaceFiles(raw: string | null): WorkspaceFile[] {
   }
 }
 
+export function parseStoredProjects(raw: string | null): ProjectItem[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is ProjectItem =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.instruction === 'string'
+      )
+      .slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+export function extractArtifactsFromState(
+  conversations: Conversation[],
+  workspaceFiles: WorkspaceFile[]
+): ArtifactItem[] {
+  const artifacts: ArtifactItem[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const wf of workspaceFiles) {
+    const key = `file:${wf.name}`;
+    seenKeys.add(key);
+    artifacts.push({
+      id: `art_${wf.id}`,
+      kind: 'file',
+      title: wf.name,
+      subtitle: wf.language.toUpperCase(),
+      language: wf.language,
+      content: wf.content,
+      createdAt: wf.updatedAt,
+    });
+  }
+
+  for (const conv of conversations) {
+    for (const msg of conv.messages) {
+      if (msg.role !== 'assistant' || !msg.content) continue;
+
+      // Named code blocks (```lang:filename)
+      const codeRegex = /```([a-zA-Z0-9_-]*):([^\n`]+)\n([\s\S]*?)```/g;
+      let cm: RegExpExecArray | null;
+      while ((cm = codeRegex.exec(msg.content)) !== null) {
+        const lang = cm[1] || 'text';
+        const fname = cm[2].trim();
+        const code = cm[3] || '';
+        const key = `file:${fname}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          artifacts.push({
+            id: `art_code_${msg.id}_${fname}`,
+            kind: 'file',
+            title: fname,
+            subtitle: lang.toUpperCase(),
+            language: lang,
+            content: code,
+            createdAt: msg.createdAt,
+            conversationId: conv.id,
+          });
+        }
+      }
+
+      // Video cards (:::video ... :::)
+      const videoRegex = /:::video\s*\n([\s\S]*?):::/g;
+      let vm: RegExpExecArray | null;
+      while ((vm = videoRegex.exec(msg.content)) !== null) {
+        const body = vm[1];
+        const title = /title:\s*(.+)/i.exec(body)?.[1]?.trim() || 'Vídeo MP4';
+        const url = /url:\s*(.+)/i.exec(body)?.[1]?.trim() || '';
+        const downloadUrl = /downloadUrl:\s*(.+)/i.exec(body)?.[1]?.trim() || url;
+        const source = /source:\s*(.+)/i.exec(body)?.[1]?.trim() || 'Vídeo IA';
+        if (url && !seenKeys.has(`vid:${url}`)) {
+          seenKeys.add(`vid:${url}`);
+          artifacts.push({
+            id: `art_vid_${msg.id}_${artifacts.length}`,
+            kind: 'video',
+            title,
+            subtitle: source,
+            url,
+            downloadUrl,
+            createdAt: msg.createdAt,
+            conversationId: conv.id,
+          });
+        }
+      }
+
+      // Audio cards (:::audio ... :::)
+      const audioRegex = /:::audio\s*\n([\s\S]*?):::/g;
+      let am: RegExpExecArray | null;
+      while ((am = audioRegex.exec(msg.content)) !== null) {
+        const body = am[1];
+        const title = /title:\s*(.+)/i.exec(body)?.[1]?.trim() || 'Música MP3';
+        const artist = /artist:\s*(.+)/i.exec(body)?.[1]?.trim() || 'YouTube MP3';
+        const url = /url:\s*(.+)/i.exec(body)?.[1]?.trim() || '';
+        const downloadUrl = /downloadUrl:\s*(.+)/i.exec(body)?.[1]?.trim() || url;
+        if (url && !seenKeys.has(`aud:${url}`)) {
+          seenKeys.add(`aud:${url}`);
+          artifacts.push({
+            id: `art_aud_${msg.id}_${artifacts.length}`,
+            kind: 'audio',
+            title,
+            subtitle: artist,
+            url,
+            downloadUrl,
+            createdAt: msg.createdAt,
+            conversationId: conv.id,
+          });
+        }
+      }
+
+      // Markdown images ![alt](url)
+      const imgRegex = /!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/api\/media\/proxy[^\s)]+)\)/g;
+      let im: RegExpExecArray | null;
+      while ((im = imgRegex.exec(msg.content)) !== null) {
+        const alt = im[1]?.trim() || 'Imagem';
+        const url = im[2].trim();
+        if (url && !seenKeys.has(`img:${url}`)) {
+          seenKeys.add(`img:${url}`);
+          artifacts.push({
+            id: `art_img_${msg.id}_${artifacts.length}`,
+            kind: 'image',
+            title: alt,
+            subtitle: 'Nano Banana / Mídia',
+            url,
+            downloadUrl: url.startsWith('/api/media/proxy')
+              ? url
+              : `/api/media/proxy?url=${encodeURIComponent(url)}&download=1&filename=loid-art.png`,
+            createdAt: msg.createdAt,
+            conversationId: conv.id,
+          });
+        }
+      }
+    }
+  }
+
+  return artifacts.sort((a, b) => b.createdAt - a.createdAt);
+}
+
 export function serializeConversationsWithQuotaFallback(
   conversations: Conversation[],
   writer: (key: string, value: string) => void
@@ -295,19 +449,20 @@ export function serializeConversationsWithQuotaFallback(
 export const DEFAULT_SETTINGS: AppSettings = {
   preset: 'default',
   customInstruction: '',
-  defaultModel: 'gpt-5.4-mini',
+  defaultModel: 'omega-gpt-4o-mini',
   defaultMode: 'balanced',
   userName: '',
   voiceName: 'confident-male',
 };
 
 export function migrateLegacyModelId(rawModel?: string): ModelId {
-  if (!rawModel || !rawModel.trim()) return 'gpt-5.4-mini';
+  if (!rawModel || !rawModel.trim()) return 'omega-gpt-4o-mini';
   const m = rawModel.trim();
-  if (m === 'loid-balanced') return 'gpt-5.4-mini';
-  if (m === 'loid-deep') return 'gpt-6-luna';
+  if (m === 'loid-balanced' || m === 'pollinations-gpt') return 'omega-gpt-4o-mini';
+  if (m === 'loid-deep') return 'omega-deepseek';
   if (m === 'loid-fast') return 'qwen3.8-27b';
-  if (m === 'obitotech-claude') return 'claude-haiku-5-5';
+  if (m === 'obitotech-claude') return 'omega-claude';
+  if (m === 'imagine') return 'nano-banana';
   return m;
 }
 

@@ -45,11 +45,36 @@ export interface ChatMessage {
   mode?: LoidModeId;
 }
 
+export type AppViewTab = 'chat' | 'projects' | 'terminal' | 'artifacts';
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  description: string;
+  instruction: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ArtifactItem {
+  id: string;
+  kind: 'file' | 'image' | 'video' | 'audio';
+  title: string;
+  subtitle?: string;
+  url?: string;
+  downloadUrl?: string;
+  language?: string;
+  content?: string;
+  createdAt: number;
+  conversationId?: string;
+}
+
 export interface Conversation {
   id: string;
   title: string;
   model: ModelId;
   mode?: LoidModeId;
+  projectId?: string;
   pinned?: boolean;
   messages: ChatMessage[];
   createdAt: number;

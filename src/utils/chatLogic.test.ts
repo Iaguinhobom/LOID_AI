@@ -5,10 +5,13 @@ import {
   createConversation,
   dataUrlToAttachment,
   exportConversationToMarkdown,
+  extractArtifactsFromState,
   filterConversations,
+  getGreetingForHour,
   inferLanguageFromFilename,
   migrateLegacyModelId,
   migrateLegacyVoiceId,
+  parseStoredProjects,
   parseStoredSettings,
   serializeConversationsWithQuotaFallback,
   validateImageFileMeta,
@@ -18,6 +21,7 @@ import {
   buildAnthropicMessages,
   buildCompactTranscriptPrompt,
   buildOpenAIMessages,
+  detectNaturalToolIntent,
   extractObitoTechReply,
   getAllAvailableModels,
   isBrokenAiResponse,
@@ -42,7 +46,7 @@ import {
   pcm16Base64ToFloat32,
 } from './voiceAudio';
 
-test('Unified OmegaTech + ObitoTech catalog, AI models, modes, and male voices are configured without NSFW', () => {
+test('Unified OmegaTech + ObitoTech catalog, Nano Banana, Veo, and male voices are configured without Pollinations or NSFW', () => {
   assert.ok(OBITOTECH_CATALOG_ITEMS.length >= 120);
   assert.ok(OMEGATECH_CATALOG_ITEMS.length >= 450);
   assert.ok(UNIFIED_CATALOG_ITEMS.length >= 580);
@@ -51,10 +55,12 @@ test('Unified OmegaTech + ObitoTech catalog, AI models, modes, and male voices a
     false
   );
   assert.ok(BUILTIN_AI_MODELS.length >= 14);
-  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'gpt-5.4-mini'), true);
+  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'pollinations-gpt'), false);
   assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'omega-gpt-4o-mini'), true);
+  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'omega-deepseek'), true);
+  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'omega-claude'), true);
+  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'nano-banana'), true);
   assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'veo3-video'), true);
-  assert.equal(BUILTIN_AI_MODELS.some((m) => m.id === 'imagine'), true);
   assert.deepEqual(
     LOID_MODES.map((m) => m.id),
     ['fast', 'balanced', 'deep']
@@ -63,6 +69,34 @@ test('Unified OmegaTech + ObitoTech catalog, AI models, modes, and male voices a
   assert.equal(BUILTIN_VOICE_CONFIG.defaultVoice, 'confident-male');
   assert.equal(LOID_VOICES[0].gender, 'male');
   assert.equal(LOID_VOICES.some((v) => v.id === 'daniel'), true);
+});
+
+test('detectNaturalToolIntent triggers movie, music, image, video, and weather without slashes', () => {
+  assert.deepEqual(detectNaturalToolIntent('loid pesquisa por Avatar e me entrega em mp4', ''), null);
+  assert.deepEqual(detectNaturalToolIntent('pesquisa o filme Avatar e me entrega em mp4', ''), {
+    type: 'movie',
+    query: 'Avatar',
+  });
+  assert.deepEqual(detectNaturalToolIntent('me dá a música Believer Imagine Dragons', ''), {
+    type: 'music',
+    query: 'Believer Imagine Dragons',
+  });
+  assert.deepEqual(detectNaturalToolIntent('cria uma imagem de uma galáxia vermelha', ''), {
+    type: 'image',
+    query: 'uma galáxia vermelha',
+  });
+  assert.deepEqual(detectNaturalToolIntent('gera um vídeo de um astronauta andando', ''), {
+    type: 'video',
+    query: 'um astronauta andando',
+  });
+  assert.deepEqual(detectNaturalToolIntent('como está o clima em São Paulo?', ''), {
+    type: 'weather',
+    query: 'São Paulo',
+  });
+  assert.deepEqual(detectNaturalToolIntent('um gato cibernético', 'nano-banana'), {
+    type: 'image',
+    query: 'um gato cibernético',
+  });
 });
 
 test('isBrokenAiResponse catches silent error payloads and tech failed strings', () => {
@@ -76,13 +110,16 @@ test('isBrokenAiResponse catches silent error payloads and tech failed strings',
 });
 
 test('legacy model IDs and voices migrate cleanly to new defaults', () => {
-  assert.equal(migrateLegacyModelId('loid-balanced'), 'gpt-5.4-mini');
-  assert.equal(migrateLegacyModelId('loid-deep'), 'gpt-6-luna');
+  assert.equal(migrateLegacyModelId('loid-balanced'), 'omega-gpt-4o-mini');
+  assert.equal(migrateLegacyModelId('pollinations-gpt'), 'omega-gpt-4o-mini');
+  assert.equal(migrateLegacyModelId('loid-deep'), 'omega-deepseek');
   assert.equal(migrateLegacyModelId('loid-fast'), 'qwen3.8-27b');
-  assert.equal(migrateLegacyModelId('obitotech-claude'), 'claude-haiku-5-5');
+  assert.equal(migrateLegacyModelId('obitotech-claude'), 'omega-claude');
+  assert.equal(migrateLegacyModelId('imagine'), 'nano-banana');
   assert.equal(migrateLegacyVoiceId('autumn'), 'confident-male');
   assert.equal(migrateLegacyVoiceId('daniel'), 'daniel');
-  assert.equal(resolveBuiltinAiModel('loid-deep').id, 'gpt-6-luna');
+  assert.equal(resolveBuiltinAiModel('loid-deep').id, 'omega-deepseek');
+  assert.equal(resolveBuiltinAiModel('imagine').id, 'nano-banana');
   assert.equal(resolveModeSpec('deep').id, 'deep');
 });
 
@@ -317,7 +354,7 @@ test('exportConversationToMarkdown formats messages, images, and files cleanly',
 test('parseStoredSettings handles invalid JSON and migrates legacy settings safely', () => {
   const fallback = parseStoredSettings('{invalid');
   assert.equal(fallback.preset, 'default');
-  assert.equal(fallback.defaultModel, 'gpt-5.4-mini');
+  assert.equal(fallback.defaultModel, 'omega-gpt-4o-mini');
   assert.equal(fallback.defaultMode, 'balanced');
   assert.equal(fallback.voiceName, 'confident-male');
 
@@ -326,9 +363,37 @@ test('parseStoredSettings handles invalid JSON and migrates legacy settings safe
   );
   assert.equal(migrated.preset, 'developer');
   assert.equal(migrated.userName, 'Iago');
-  assert.equal(migrated.defaultModel, 'gpt-6-luna');
+  assert.equal(migrated.defaultModel, 'omega-deepseek');
   assert.equal(migrated.defaultMode, 'deep');
   assert.equal(migrated.voiceName, 'daniel');
+});
+
+test('projects, time greetings, and artifacts extraction work reliably', () => {
+  assert.equal(getGreetingForHour(9), 'Bom dia');
+  assert.equal(getGreetingForHour(15), 'Boa tarde');
+  assert.equal(getGreetingForHour(22), 'Boa noite');
+
+  const parsedProjects = parseStoredProjects(
+    JSON.stringify([{ id: 'p1', name: 'Cinema', description: 'Filmes', instruction: 'Use MP4', createdAt: 1, updatedAt: 1 }])
+  );
+  assert.equal(parsedProjects.length, 1);
+  assert.equal(parsedProjects[0].name, 'Cinema');
+
+  const conv = createConversation('Mídia', 'omega-gpt-4o-mini');
+  conv.messages.push({
+    id: 'm_art',
+    role: 'assistant',
+    createdAt: 100,
+    content: [
+      '```html:demo.html',
+      '<h1>Oi</h1>',
+      '```',
+      '![Arte](https://example.com/art.png)',
+    ].join('\n'),
+  });
+  const arts = extractArtifactsFromState([conv], []);
+  assert.equal(arts.some((a) => a.kind === 'file' && a.title === 'demo.html'), true);
+  assert.equal(arts.some((a) => a.kind === 'image' && a.title === 'Arte'), true);
 });
 
 test('markdown parser handles audio cards, video cards, named file artifacts, tables, and safe links', () => {

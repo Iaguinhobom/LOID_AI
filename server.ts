@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import http from 'node:http';
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -195,10 +197,23 @@ async function startServer() {
         res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
       }
 
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      res.send(buf);
+      if (upstream.body) {
+        const nodeStream = Readable.fromWeb(upstream.body as unknown as NodeWebReadableStream<Uint8Array>);
+        req.on('close', () => {
+          if (!res.writableEnded) nodeStream.destroy();
+        });
+        nodeStream.on('error', () => {
+          if (!res.writableEnded) res.end();
+        });
+        nodeStream.pipe(res);
+      } else {
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        res.send(buf);
+      }
     } catch (err) {
-      res.status(502).json({ error: `Falha ao transferir mídia: ${String(err).slice(0, 140)}` });
+      if (!res.headersSent) {
+        res.status(502).json({ error: `Falha ao transferir mídia: ${String(err).slice(0, 140)}` });
+      }
     }
   });
 
@@ -274,7 +289,7 @@ async function startServer() {
       '\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, falada, clara e concisa, sem blocos de código longos ou marcações Markdown pesadas.';
 
     const chatRes = await runObitoTechChat({
-      modelId: body?.model || 'gpt-5.4-mini',
+      modelId: body?.model || 'omega-gpt-4o-mini',
       messages: [
         {
           role: 'user',
@@ -373,7 +388,7 @@ async function startServer() {
           }
           // Silent failover to built-in healthy pool
           const fallback = await runObitoTechChat({
-            modelId: 'gpt-5.4-mini',
+            modelId: 'omega-gpt-4o-mini',
             messages: validated.messages,
             systemInstruction,
             signal: abortController.signal,
@@ -419,7 +434,7 @@ async function startServer() {
 
         if (!upstream.ok) {
           const fallback = await runObitoTechChat({
-            modelId: 'gpt-5.4-mini',
+            modelId: 'omega-gpt-4o-mini',
             messages: validated.messages,
             systemInstruction,
             signal: abortController.signal,
@@ -447,7 +462,7 @@ async function startServer() {
             writeEvent({ type: 'done', model: customProvider.id, modelName: customProvider.name });
           } else {
             const fallback = await runObitoTechChat({
-              modelId: 'gpt-5.4-mini',
+              modelId: 'omega-gpt-4o-mini',
               messages: validated.messages,
               systemInstruction,
               signal: abortController.signal,
@@ -499,7 +514,7 @@ async function startServer() {
         }
         if (!total.trim()) {
           const fallback = await runObitoTechChat({
-            modelId: 'gpt-5.4-mini',
+            modelId: 'omega-gpt-4o-mini',
             messages: validated.messages,
             systemInstruction,
             signal: abortController.signal,
@@ -516,7 +531,7 @@ async function startServer() {
       } catch {
         if (!abortController.signal.aborted) {
           const fallback = await runObitoTechChat({
-            modelId: 'gpt-5.4-mini',
+            modelId: 'omega-gpt-4o-mini',
             messages: validated.messages,
             systemInstruction,
             signal: abortController.signal,

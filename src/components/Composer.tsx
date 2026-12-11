@@ -1,15 +1,18 @@
 import {
   ArrowUp,
+  Compass,
   FileAudio,
-  FileCode2,
   FileText,
   Film,
   ImagePlus,
   Loader2,
   Mic,
+  Music,
   Paperclip,
+  Plus,
   Sparkles,
   Square,
+  TerminalSquare,
   X,
 } from 'lucide-react';
 import {
@@ -43,9 +46,9 @@ interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   onOpenVoiceMode: () => void;
-  onOpenFileWorkspace: () => void;
-  onQuickImagine: () => void;
-  onQuickVideo: () => void;
+  onOpenTerminal: () => void;
+  onOpenApiHub: () => void;
+  onPrefillPrompt: (prefix: string) => void;
   selectedMode: LoidModeId;
   onChangeMode: (mode: LoidModeId) => void;
   isStreaming: boolean;
@@ -71,9 +74,9 @@ export function Composer({
   onSend,
   onStop,
   onOpenVoiceMode,
-  onOpenFileWorkspace,
-  onQuickImagine,
-  onQuickVideo,
+  onOpenTerminal,
+  onOpenApiHub,
+  onPrefillPrompt,
   selectedMode,
   onChangeMode,
   isStreaming,
@@ -82,14 +85,34 @@ export function Composer({
   genericFileInputRef,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const plusMenuRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 152)}px`;
   }, [value]);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (plusMenuRef.current && !plusMenuRef.current.contains(e.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [toolsOpen]);
 
   const canSend =
     !isStreaming &&
@@ -128,8 +151,86 @@ export function Composer({
     }
   };
 
+  const toolMenuItems = [
+    {
+      id: 'file',
+      label: 'Anexar arquivo ou áudio',
+      sub: 'PDF, código, TXT ou MP3/WAV',
+      icon: Paperclip,
+      onClick: () => {
+        setToolsOpen(false);
+        genericFileInputRef.current?.click();
+      },
+      disabled: fileAttachments.length >= MAX_FILES_PER_MESSAGE || isStreaming,
+    },
+    {
+      id: 'movie',
+      label: 'Pesquisar filme (MP4)',
+      sub: 'Busca pelo nome e entrega MP4 direto',
+      icon: Film,
+      onClick: () => {
+        setToolsOpen(false);
+        onPrefillPrompt('pesquisa o filme ');
+        textareaRef.current?.focus();
+      },
+    },
+    {
+      id: 'music',
+      label: 'Baixar música (YouTube MP3)',
+      sub: 'Toca na hora com download MP3',
+      icon: Music,
+      onClick: () => {
+        setToolsOpen(false);
+        onPrefillPrompt('me dá a música ');
+        textareaRef.current?.focus();
+      },
+    },
+    {
+      id: 'imagine',
+      label: 'Criar imagem (Nano Banana)',
+      sub: 'Gera arte em alta definição',
+      icon: Sparkles,
+      onClick: () => {
+        setToolsOpen(false);
+        onPrefillPrompt('cria uma imagem de ');
+        textareaRef.current?.focus();
+      },
+    },
+    {
+      id: 'video',
+      label: 'Gerar vídeo (Veo IA)',
+      sub: 'Cria vídeo MP4 direto de um prompt',
+      icon: Film,
+      onClick: () => {
+        setToolsOpen(false);
+        onPrefillPrompt('gera um vídeo de ');
+        textareaRef.current?.focus();
+      },
+    },
+    {
+      id: 'terminal',
+      label: 'Abrir Terminal & Editor',
+      sub: 'Criar arquivos, editar HTML e testar',
+      icon: TerminalSquare,
+      onClick: () => {
+        setToolsOpen(false);
+        onOpenTerminal();
+      },
+    },
+    {
+      id: 'apis',
+      label: 'Central de APIs (590+)',
+      sub: 'Explorar rotas OmegaTech e ObitoTech',
+      icon: Compass,
+      onClick: () => {
+        setToolsOpen(false);
+        onOpenApiHub();
+      },
+    },
+  ];
+
   return (
-    <div className="bg-gradient-to-t from-[#07070a] via-[#07070a]/95 to-transparent px-3 pt-2 pb-2.5 sm:px-5 sm:pb-4">
+    <div className="bg-gradient-to-t from-[#07070a] via-[#07070a]/95 to-transparent px-3 pt-1.5 pb-2 sm:px-5 sm:pb-3">
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -137,24 +238,24 @@ export function Composer({
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`relative mx-auto w-full max-w-3xl rounded-[22px] border shadow-[0_18px_50px_rgba(0,0,0,0.58)] backdrop-blur-md transition-all ${
+        className={`relative mx-auto w-full max-w-3xl rounded-[26px] border shadow-[0_18px_50px_rgba(0,0,0,0.58)] backdrop-blur-md transition-all ${
           isDragging
             ? 'border-[#f04455] bg-[#1a1217]'
-            : 'border-white/[0.11] bg-[#111118]/95 focus-within:border-[#f04455]/60 focus-within:shadow-[0_16px_45px_rgba(240,68,85,0.12)]'
+            : 'border-white/[0.11] bg-[#13131b]/95 focus-within:border-[#f04455]/60 focus-within:shadow-[0_16px_45px_rgba(240,68,85,0.12)]'
         }`}
       >
         {isDragging && (
-          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[22px] bg-[#13131a]/92 text-sm font-semibold text-[#ff939d]">
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[26px] bg-[#13131a]/92 text-sm font-semibold text-[#ff939d]">
             Solte imagens, documentos, códigos ou áudios aqui
           </div>
         )}
 
         {(attachments.length > 0 || fileAttachments.length > 0) && (
-          <div className="flex flex-wrap gap-2 border-b border-white/[0.07] px-3.5 pt-3 pb-2.5">
+          <div className="flex flex-wrap gap-2 border-b border-white/[0.07] px-4 pt-3 pb-2.5">
             {attachments.map((att) => (
               <div
                 key={att.id}
-                className="group relative flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#191922] p-1.5 pr-7"
+                className="group relative flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#1a1a24] p-1.5 pr-7"
               >
                 <img
                   src={att.previewUrl}
@@ -167,7 +268,7 @@ export function Composer({
                     {att.ocrStatus === 'reading' ? (
                       <>
                         <Loader2 className="h-3 w-3 animate-spin text-[#ff6f7d]" />
-                        <span>Processando…</span>
+                        <span>Lendo…</span>
                       </>
                     ) : att.ocrText ? (
                       <span className="text-emerald-400">Visão + OCR</span>
@@ -192,7 +293,7 @@ export function Composer({
             {fileAttachments.map((file) => (
               <div
                 key={file.id}
-                className="group relative flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#191922] px-2.5 py-2 pr-7"
+                className="group relative flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#1a1a24] px-2.5 py-2 pr-7"
               >
                 {file.kind === 'audio' ? (
                   <FileAudio className="h-4 w-4 shrink-0 text-[#ff7885]" />
@@ -219,7 +320,7 @@ export function Composer({
         )}
 
         <div className="px-3.5 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3">
-          {/* Compact Mode Switcher on mobile (above textarea/actions so Send button never clips) */}
+          {/* Compact Mode Selector on Mobile */}
           <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/[0.06] pb-2 sm:hidden">
             <span className="text-[11px] font-medium text-[#8e8a98]">Modo</span>
             <div
@@ -256,95 +357,103 @@ export function Composer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder="Pergunte, peça músicas (/musica), crie arquivos, envie fotos ou gere vídeos…"
-            className="max-h-[168px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#f4f3f6] placeholder:text-[#74707e] focus:outline-none"
+            placeholder="Pergunte ao LOID — filmes, músicas, imagens, código ou arquivos…"
+            className="max-h-[152px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#f4f3f6] placeholder:text-[#7a7684] focus:outline-none"
           />
 
-          <div className="mt-2.5 flex items-center justify-between gap-2">
-            {/* Icon-only action toolbar — no text labels */}
-            <div className="flex items-center gap-1.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                multiple
-                aria-label="Selecionar imagens"
-                onChange={(e) => {
-                  if (e.target.files?.length) {
-                    onAddFiles(e.target.files);
-                    e.target.value = '';
-                  }
-                }}
-                className="sr-only"
-              />
-              <input
-                ref={genericFileInputRef}
-                type="file"
-                accept=".txt,.md,.json,.csv,.tsv,.js,.mjs,.jsx,.ts,.tsx,.py,.html,.css,.sql,.xml,.yaml,.yml,.log,.sh,.env,.svg,.pdf,.mp3,.wav,.ogg,.m4a,.webm"
-                multiple
-                aria-label="Selecionar arquivos ou áudios"
-                onChange={(e) => {
-                  if (e.target.files?.length) {
-                    onAddFiles(e.target.files);
-                    e.target.value = '';
-                  }
-                }}
-                className="sr-only"
-              />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            {/* Hidden file inputs */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              aria-label="Selecionar imagens"
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  onAddFiles(e.target.files);
+                  e.target.value = '';
+                }
+              }}
+              className="sr-only"
+            />
+            <input
+              ref={genericFileInputRef}
+              type="file"
+              accept=".txt,.md,.json,.csv,.tsv,.js,.mjs,.jsx,.ts,.tsx,.py,.html,.css,.sql,.xml,.yaml,.yml,.log,.sh,.env,.svg,.pdf,.mp3,.wav,.ogg,.m4a,.webm"
+              multiple
+              aria-label="Selecionar arquivos ou áudios"
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  onAddFiles(e.target.files);
+                  e.target.value = '';
+                }
+              }}
+              className="sr-only"
+            />
+
+            {/* Strictly 3 icon buttons on the left (+ menu, Attach Image, Voice Mode) */}
+            <div ref={plusMenuRef} className="relative flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isStreaming}
+                onClick={() => setToolsOpen((v) => !v)}
+                aria-expanded={toolsOpen}
+                aria-haspopup="menu"
+                aria-label="Mais ferramentas"
+                title="Mais ferramentas"
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border transition-colors disabled:opacity-45 ${
+                  toolsOpen
+                    ? 'border-[#f04455] bg-[#f04455]/20 text-white'
+                    : 'border-white/[0.1] bg-white/[0.04] text-[#ece9f2] hover:border-[#f04455]/45 hover:bg-white/[0.09]'
+                }`}
+              >
+                <Plus className={`h-4.5 w-4.5 transition-transform duration-150 ${toolsOpen ? 'rotate-45' : ''}`} />
+              </button>
+
+              {toolsOpen && (
+                <div
+                  role="menu"
+                  aria-label="Ferramentas do LOID"
+                  className="loid-animate-in absolute bottom-12 left-0 z-50 w-72 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#13131c] p-1.5 shadow-[0_22px_55px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+                >
+                  {toolMenuItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitem"
+                        disabled={item.disabled}
+                        onClick={item.onClick}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/[0.06] disabled:opacity-40"
+                      >
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f04455]/14 text-[#ff7683]">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-semibold text-white">
+                            {item.label}
+                          </span>
+                          <span className="block truncate text-[11px] text-[#8d8997]">
+                            {item.sub}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <button
                 type="button"
                 disabled={attachments.length >= MAX_IMAGES_PER_MESSAGE || isStreaming}
                 onClick={() => fileInputRef.current?.click()}
-                title="Anexar imagem (Visão Real + OCR)"
+                title="Anexar imagem"
                 aria-label="Anexar imagem"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-white/[0.09] hover:text-white disabled:opacity-45"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-white/[0.09] hover:text-white disabled:opacity-45"
               >
                 <ImagePlus className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={fileAttachments.length >= MAX_FILES_PER_MESSAGE || isStreaming}
-                onClick={() => genericFileInputRef.current?.click()}
-                title="Anexar documento, código ou áudio"
-                aria-label="Anexar arquivo ou áudio"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-white/[0.09] hover:text-white disabled:opacity-45"
-              >
-                <Paperclip className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={onOpenFileWorkspace}
-                title="Criar ou editar arquivos (⌘E)"
-                aria-label="Abrir Editor de Arquivos"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#e0dce9] transition-colors hover:border-[#f04455]/45 hover:bg-[#f04455]/12 hover:text-white disabled:opacity-45"
-              >
-                <FileCode2 className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={onQuickImagine}
-                title="Gerar imagem com IA (/imagem)"
-                aria-label="Gerar imagem com IA"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-[#f04455]/12 hover:text-white disabled:opacity-45"
-              >
-                <Sparkles className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={onQuickVideo}
-                title="Gerar vídeo com IA (/video)"
-                aria-label="Gerar vídeo com IA"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-[#f04455]/12 hover:text-white disabled:opacity-45"
-              >
-                <Film className="h-4 w-4" />
               </button>
 
               <button
@@ -352,8 +461,8 @@ export function Composer({
                 disabled={isStreaming}
                 onClick={onOpenVoiceMode}
                 title="Conversar por voz"
-                aria-label="Iniciar conversa por voz"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.035] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-[#f04455]/12 hover:text-white disabled:opacity-45"
+                aria-label="Conversar por voz"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[#ff7381] transition-colors hover:border-[#f04455]/45 hover:bg-white/[0.09] hover:text-white disabled:opacity-45"
               >
                 <Mic className="h-4 w-4" />
               </button>
@@ -364,7 +473,7 @@ export function Composer({
                 <span
                   title="Lendo mídia"
                   aria-label="Lendo mídia"
-                  className="grid h-9 w-9 place-items-center text-[#ff939d]"
+                  className="grid h-10 w-10 place-items-center text-[#ff939d]"
                 >
                   <Loader2 className="h-4 w-4 animate-spin" />
                 </span>
@@ -376,7 +485,7 @@ export function Composer({
                   onClick={onStop}
                   title="Parar geração"
                   aria-label="Interromper resposta"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#f04455]/50 bg-[#f04455]/20 text-white transition-colors hover:bg-[#f04455]/35"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#f04455]/50 bg-[#f04455]/20 text-white transition-colors hover:bg-[#f04455]/35"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
@@ -387,19 +496,15 @@ export function Composer({
                   onClick={onSend}
                   title="Enviar mensagem"
                   aria-label="Enviar mensagem"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f04455] text-white shadow-[0_6px_18px_rgba(240,68,85,0.3)] transition-all hover:bg-[#ff5565] disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-[#6e6a77] disabled:shadow-none"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f04455] text-white shadow-[0_6px_18px_rgba(240,68,85,0.32)] transition-all hover:bg-[#ff5565] disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-[#6e6a77] disabled:shadow-none"
                 >
-                  <ArrowUp className="h-4 w-4" />
+                  <ArrowUp className="h-4.5 w-4.5" />
                 </button>
               )}
             </div>
           </div>
         </div>
       </div>
-
-      <p className="mx-auto mt-1.5 hidden max-w-3xl text-center text-[11px] text-[#6d6977] sm:block">
-        LOID AI por Iago Oliveira · OmegaTech &amp; ObitoTech APIs · Digite /ajuda para comandos
-      </p>
     </div>
   );
 }

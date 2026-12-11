@@ -274,7 +274,7 @@ export default {
         '\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, falada, clara e concisa, sem blocos de código longos ou marcações Markdown pesadas.';
 
       const chatRes = await runObitoTechChat({
-        modelId: body?.model || 'gpt-5.4-mini',
+        modelId: body?.model || 'omega-gpt-4o-mini',
         messages: [
           {
             role: 'user',

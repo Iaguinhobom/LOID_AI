@@ -9,18 +9,31 @@ import {
 } from './apisConfig';
 import {
   SYSTEM_PRESETS,
+  assembleHlsAudioStream,
   buildAnthropicMessages,
   buildOpenAIMessages,
   executeObitoTechCatalogEndpoint,
   extractObitoTechReply,
+  fetchMediaWithSafeRedirects,
   getAllAvailableModels,
+  isAllowedMediaProxyTarget,
   parseCustomProviders,
   resolveSystemInstruction,
   runObitoTechChat,
+  searchLoidImagesAndTextures,
   synthesizeWithObitoTechTts,
   transcribeWithWhisper,
   validateAndNormalizeMessages,
 } from './aiService';
+import {
+  deleteMemorySite,
+  extractSiteTitleFromHtml,
+  getMemorySite,
+  listMemorySites,
+  prepareHostedSiteHtml,
+  sanitizeSiteSlug,
+  saveMemorySite,
+} from './siteHosting';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -42,28 +55,13 @@ function jsonResponse(payload: unknown, status = 200, extraHeaders?: Record<stri
   });
 }
 
-function isAllowedProxyTarget(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      host.endsWith('.internal') ||
-      host.endsWith('.local')
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
+function sanitizeDownloadFilename(raw: string, fallback = 'loid-media'): string {
+  const cleaned = String(raw || '')
+    .replace(/[\r\n"\\\/]+/g, '_')
+    .replace(/[^a-zA-Z0-9À-ÿ._ -]+/g, '_')
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
 }
 
 async function readJsonBody<T>(request: Request): Promise<T | null> {
@@ -157,33 +155,70 @@ export default {
 
     if (pathname === '/api/media/proxy' && request.method === 'GET') {
       const target = (url.searchParams.get('url') || '').trim();
-      if (!target || !isAllowedProxyTarget(target)) {
+      if (!target || !isAllowedMediaProxyTarget(target)) {
         return jsonResponse({ error: 'URL de mídia inválida.' }, 400);
       }
 
       const wantDownload =
         url.searchParams.get('download') === '1' || url.searchParams.get('download') === 'true';
-      const rawFilename = (url.searchParams.get('filename') || 'loid-media').trim();
-      const safeFilename =
-        rawFilename.replace(/[^a-zA-Z0-9À-ÿ._ -]+/g, '_').slice(0, 80) || 'loid-media';
+      const safeFilename = sanitizeDownloadFilename(
+        url.searchParams.get('filename') || 'loid-media'
+      );
 
       try {
         const forwardHeaders: Record<string, string> = {};
         const range = request.headers.get('range');
         if (range) forwardHeaders.Range = range;
 
-        const upstream = await fetch(target, {
-          headers: forwardHeaders,
-          signal: AbortSignal.timeout(45000),
-        });
+        const connectController = new AbortController();
+        const connectTimer = setTimeout(() => connectController.abort(), 22000);
+        let fetchResult;
+        try {
+          fetchResult = await fetchMediaWithSafeRedirects(target, {
+            headers: forwardHeaders,
+            signal: connectController.signal,
+          });
+        } finally {
+          clearTimeout(connectTimer);
+        }
 
-        if (!upstream.ok && upstream.status !== 206) {
-          return jsonResponse({ error: `Falha ao obter mídia (${upstream.status}).` }, upstream.status);
+        if (!fetchResult.ok) {
+          return jsonResponse({ error: fetchResult.error }, fetchResult.status);
+        }
+
+        const { response: upstream, finalUrl } = fetchResult;
+        const rawCt = (upstream.headers.get('content-type') || '').toLowerCase();
+
+        if (
+          (!upstream.ok && upstream.status !== 206) ||
+          rawCt.startsWith('text/html') ||
+          rawCt.startsWith('application/json') ||
+          rawCt.startsWith('text/plain') ||
+          rawCt.startsWith('application/xml')
+        ) {
+          const status = upstream.ok ? 502 : upstream.status;
+          if (wantDownload && !rawCt.startsWith('text/html') && !rawCt.startsWith('application/json') && isAllowedMediaProxyTarget(finalUrl)) {
+            return Response.redirect(finalUrl, 302);
+          }
+          return jsonResponse({ error: `Fonte de mídia indisponível (${upstream.status}).` }, status);
+        }
+
+        let ct = upstream.headers.get('content-type') || 'application/octet-stream';
+        if (ct.includes('octet-stream') || wantDownload) {
+          if (/\.mp4(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.mp4')) {
+            ct = 'video/mp4';
+          } else if (/\.m4a(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.m4a')) {
+            ct = 'audio/mp4';
+          } else if (/\.mp3(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.mp3')) {
+            ct = 'audio/mpeg';
+          }
         }
 
         const headers = new Headers();
-        headers.set('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
+        headers.set('Content-Type', ct);
         headers.set('Cache-Control', 'public, max-age=1800');
+        headers.set('Access-Control-Allow-Origin', '*');
+        headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Type');
         const cl = upstream.headers.get('content-length');
         const cr = upstream.headers.get('content-range');
         const ar = upstream.headers.get('accept-ranges');
@@ -201,6 +236,114 @@ export default {
           502
         );
       }
+    }
+
+    if (pathname === '/api/media/hls-audio' && request.method === 'GET') {
+      const target = (url.searchParams.get('url') || '').trim();
+      if (!target || !isAllowedMediaProxyTarget(target)) {
+        return jsonResponse({ error: 'Playlist de áudio inválida.' }, 400);
+      }
+
+      const wantDownload =
+        url.searchParams.get('download') === '1' || url.searchParams.get('download') === 'true';
+      const rawFilename = sanitizeDownloadFilename(
+        url.searchParams.get('filename') || 'loid-musica.m4a',
+        'loid-musica.m4a'
+      );
+      const safeFilename = /\.(?:m4a|mp4|mp3)$/i.test(rawFilename) ? rawFilename : `${rawFilename}.m4a`;
+
+      const assembled = await assembleHlsAudioStream(target);
+      if (!assembled.ok) {
+        return jsonResponse({ error: assembled.error }, assembled.status);
+      }
+
+      const headers = new Headers();
+      headers.set('Content-Type', assembled.contentType);
+      headers.set('Content-Length', String(assembled.bytes.byteLength));
+      headers.set('Accept-Ranges', 'none');
+      headers.set('Cache-Control', 'public, max-age=1800');
+      headers.set('Access-Control-Allow-Origin', '*');
+      if (wantDownload) {
+        headers.set('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      }
+      return new Response(assembled.bytes.slice().buffer, { status: 200, headers });
+    }
+
+    if (pathname === '/api/studio/images' && request.method === 'GET') {
+      const q = (url.searchParams.get('q') || '').trim();
+      const kind = url.searchParams.get('kind') === 'game' ? 'game' : 'site';
+      if (!q) return jsonResponse({ error: 'Informe um termo para buscar imagens.' }, 400);
+      try {
+        const images = await searchLoidImagesAndTextures(q, kind);
+        return jsonResponse({ query: q, kind, images });
+      } catch (err) {
+        return jsonResponse({ error: `Erro ao buscar imagens: ${String(err).slice(0, 120)}` }, 502);
+      }
+    }
+
+    if (pathname === '/api/sites' && request.method === 'GET') {
+      const sites = listMemorySites().map(({ slug, title, createdAt, updatedAt }) => ({
+        slug,
+        title,
+        url: `/s/${slug}`,
+        createdAt,
+        updatedAt,
+      }));
+      return jsonResponse({ sites });
+    }
+
+    if (pathname === '/api/sites' && request.method === 'POST') {
+      const body = await readJsonBody<{ slug?: string; title?: string; html?: string }>(request);
+      const rawHtml = typeof body?.html === 'string' ? body.html.trim() : '';
+      if (!rawHtml || rawHtml.length > 2 * 1024 * 1024) {
+        return jsonResponse({ error: 'Código HTML inválido ou acima de 2 MB.' }, 400);
+      }
+      const inferredTitle =
+        (typeof body?.title === 'string' && body.title.trim()) ||
+        extractSiteTitleFromHtml(rawHtml, 'Site LOID AI');
+      const slug = sanitizeSiteSlug(
+        typeof body?.slug === 'string' && body.slug.trim() ? body.slug : inferredTitle,
+        `site-${Date.now().toString(36)}`
+      );
+      const now = Date.now();
+      const existing = getMemorySite(slug);
+      const saved = saveMemorySite({
+        slug,
+        title: inferredTitle,
+        html: prepareHostedSiteHtml(rawHtml, inferredTitle),
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      });
+      return jsonResponse({
+        ok: true,
+        site: {
+          slug: saved.slug,
+          title: saved.title,
+          url: `/s/${saved.slug}`,
+          createdAt: saved.createdAt,
+          updatedAt: saved.updatedAt,
+        },
+      });
+    }
+
+    if (pathname.startsWith('/api/sites/') && request.method === 'DELETE') {
+      const slug = pathname.slice('/api/sites/'.length);
+      return jsonResponse({ ok: deleteMemorySite(slug) });
+    }
+
+    if (pathname.startsWith('/s/') && request.method === 'GET') {
+      const slug = sanitizeSiteSlug(pathname.slice('/s/'.length));
+      const site = getMemorySite(slug);
+      if (!site) {
+        return new Response(
+          `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Site não encontrado</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#08080C;color:#F3F2F4;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px;color:#E05267">/s/${slug}</h1><p style="margin:0 0 16px;color:#9693A0">Site não encontrado neste domínio.</p><a href="/" style="color:#E05267">Voltar ao LOID AI</a></div></body></html>`,
+          { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+        );
+      }
+      return new Response(site.html, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
     }
 
     if (
@@ -345,8 +488,10 @@ export default {
               headers: customProvider.headers || {},
               signal: request.signal,
             });
-            const data = await upstream.json().catch(() => null);
-            replyText = extractObitoTechReply(data);
+            if (upstream.ok) {
+              const data = await upstream.json().catch(() => null);
+              replyText = extractObitoTechReply(data);
+            }
           } else if (customProvider.type === 'anthropic') {
             const upstream = await fetch(customProvider.endpoint, {
               method: 'POST',
@@ -364,11 +509,13 @@ export default {
               }),
               signal: request.signal,
             });
-            const data = (await upstream.json().catch(() => null)) as {
-              content?: Array<{ text?: string }>;
-            } | null;
-            replyText =
-              data?.content?.map((c) => c?.text || '').join('') || extractObitoTechReply(data);
+            if (upstream.ok) {
+              const data = (await upstream.json().catch(() => null)) as {
+                content?: Array<{ text?: string }>;
+              } | null;
+              replyText =
+                data?.content?.map((c) => c?.text || '').join('') || extractObitoTechReply(data);
+            }
           } else {
             const upstream = await fetch(customProvider.endpoint, {
               method: 'POST',
@@ -384,8 +531,10 @@ export default {
               }),
               signal: request.signal,
             });
-            const data = await upstream.json().catch(() => null);
-            replyText = extractObitoTechReply(data);
+            if (upstream.ok) {
+              const data = await upstream.json().catch(() => null);
+              replyText = extractObitoTechReply(data);
+            }
           }
         } catch {
           replyText = '';

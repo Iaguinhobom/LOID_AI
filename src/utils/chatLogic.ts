@@ -17,7 +17,7 @@ export const PROJECTS_STORAGE_KEY = 'loid_ai_projects_v1';
 export const MAX_STORED_CONVERSATIONS = 40;
 export const MAX_IMAGES_PER_MESSAGE = 4;
 export const MAX_FILES_PER_MESSAGE = 4;
-export const MAX_MESSAGE_CHARS = 16000;
+export const MAX_MESSAGE_CHARS = 1000000;
 export const MAX_RAW_IMAGE_FILE_BYTES = 12 * 1024 * 1024;
 export const MAX_RAW_GENERIC_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -332,16 +332,18 @@ export function extractArtifactsFromState(
         const body = vm[1];
         const title = /title:\s*(.+)/i.exec(body)?.[1]?.trim() || 'Vídeo MP4';
         const url = /url:\s*(.+)/i.exec(body)?.[1]?.trim() || '';
-        const downloadUrl = /downloadUrl:\s*(.+)/i.exec(body)?.[1]?.trim() || url;
+        const embedUrl = /embedUrl:\s*(.+)/i.exec(body)?.[1]?.trim() || '';
+        const downloadUrl = /downloadUrl:\s*(.+)/i.exec(body)?.[1]?.trim() || url || embedUrl;
         const source = /source:\s*(.+)/i.exec(body)?.[1]?.trim() || 'Vídeo IA';
-        if (url && !seenKeys.has(`vid:${url}`)) {
-          seenKeys.add(`vid:${url}`);
+        const primaryUrl = url || embedUrl;
+        if (primaryUrl && !seenKeys.has(`vid:${primaryUrl}`)) {
+          seenKeys.add(`vid:${primaryUrl}`);
           artifacts.push({
             id: `art_vid_${msg.id}_${artifacts.length}`,
             kind: 'video',
             title,
             subtitle: source,
-            url,
+            url: primaryUrl,
             downloadUrl,
             createdAt: msg.createdAt,
             conversationId: conv.id,

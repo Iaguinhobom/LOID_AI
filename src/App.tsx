@@ -5,12 +5,15 @@ import {
   Menu,
   MessageSquare,
   Mic,
+  Search,
   SlidersHorizontal,
+  Sparkles,
   TerminalSquare,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiHubModal } from './components/ApiHubModal';
 import { ArtifactsView } from './components/ArtifactsView';
+import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
 import { FileWorkspaceModal } from './components/FileWorkspaceModal';
 import { ImageLightbox } from './components/ImageLightbox';
@@ -102,6 +105,28 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     providerLabel: 'OmegaTech · AI',
     badge: '80B',
     description: 'Modelo Qwen3 de alta capacidade via OmegaTech.',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'omega-qwen3-coder',
+    name: 'Qwen3 Coder (Jogos & Código)',
+    model: 'qwen3-coder',
+    providerLabel: 'OmegaTech · Coder',
+    badge: 'Game Forge',
+    description: 'Motor especializado em jogos HTML5 2D/3D/Pixel Art, Canvas, Three.js e software complexo.',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'omega-gemini2',
+    name: 'Gemini 2.0 (OmegaTech)',
+    model: 'gemini2',
+    providerLabel: 'OmegaTech · AI',
+    badge: 'Gemini 2.0',
+    description: 'Versátil para arquitetura de sistemas, jogos interativos e respostas avançadas.',
     supportsVision: true,
     supportsFileReading: true,
     source: 'builtin',
@@ -224,6 +249,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [fileWorkspaceOpen, setFileWorkspaceOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -351,11 +377,12 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        handleNewChat();
+        setCommandPaletteOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        setFileWorkspaceOpen((prev) => !prev);
+        setActiveTab('terminal');
       } else if (e.key === 'Escape') {
+        setCommandPaletteOpen(false);
         setLightboxImage(null);
         setSettingsOpen(false);
         setApiHubOpen(false);
@@ -365,7 +392,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleNewChat]);
+  }, []);
 
   const handleAddFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -926,7 +953,7 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#07070a] text-[#f3f2f4]">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#08080C] text-[#F3F2F4]">
       <Sidebar
         conversations={conversations}
         activeId={activeId}
@@ -948,25 +975,25 @@ export default function App() {
       />
 
       <main className="loid-ambient-canvas flex min-w-0 flex-1 flex-col">
-        <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0a0a0f]/85 px-3 backdrop-blur-xl sm:gap-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="loid-glass relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-3 sm:h-14 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Abrir barra lateral"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-[#b4b0be] hover:bg-white/[0.06] hover:text-white lg:hidden"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] lg:hidden"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4.5 w-4.5" />
             </button>
 
             <div className="flex min-w-0 items-center gap-2 text-sm">
-              <span className="hidden text-[#84808e] xl:inline whitespace-nowrap">LOID AI</span>
-              <span className="hidden text-[#575361] xl:inline" aria-hidden="true">/</span>
-              <h1 className="truncate font-semibold text-white">
+              <span className="hidden text-[#9693A0] xl:inline whitespace-nowrap">LOID AI</span>
+              <span className="hidden text-white/25 xl:inline" aria-hidden="true">/</span>
+              <h1 className="truncate text-xs font-semibold text-[#F3F2F4] sm:text-sm">
                 {activeTab === 'projects'
                   ? 'Projetos'
                   : activeTab === 'terminal'
-                    ? 'Terminal & Studio'
+                    ? 'LOID Studios'
                     : activeTab === 'artifacts'
                       ? 'Artefatos'
                       : activeConversation
@@ -977,6 +1004,19 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Busca rápida e comandos"
+              title="Busca rápida (⌘K)"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-[#F3F2F4] sm:h-10 sm:w-auto sm:px-2.5 sm:flex sm:items-center sm:gap-1.5"
+            >
+              <Search className="h-3.5 w-3.5 text-[#E05267]" />
+              <kbd className="hidden rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-[10px] text-[#9693A0] sm:inline">
+                ⌘K
+              </kbd>
+            </button>
+
             {/* Custom LOID Model Selector */}
             <LoidSelect
               id="header-model-select"
@@ -985,13 +1025,16 @@ export default function App() {
               onChange={handleChangeModel}
               searchable
               align="right"
-              className="w-[144px] sm:w-[196px]"
-              menuWidthClassName="w-[290px]"
+              className="w-[126px] sm:w-[210px]"
+              menuWidthClassName="w-[min(calc(100vw-24px),320px)]"
               options={models.map((m) => ({
                 value: m.id,
                 label: m.name,
                 badge: m.badge,
                 subtitle: m.providerLabel,
+                description: m.description,
+                supportsVision: m.supportsVision,
+                supportsFileReading: m.supportsFileReading,
               }))}
             />
 
@@ -999,7 +1042,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Modo de resposta"
-              className="hidden items-center rounded-xl border border-white/[0.09] bg-[#111118] p-0.5 sm:flex"
+              className="hidden items-center rounded-xl border border-white/[0.08] bg-black/30 p-0.5 sm:flex"
             >
               {modes.map((m) => {
                 const active = selectedMode === m.id;
@@ -1011,8 +1054,8 @@ export default function App() {
                     onClick={() => handleChangeMode(m.id)}
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#f04455] text-white shadow-xs'
-                        : 'text-[#9d99a7] hover:text-white'
+                        ? 'bg-[#C83249] text-white'
+                        : 'text-[#9693A0] hover:text-[#F3F2F4]'
                     }`}
                   >
                     {m.label}
@@ -1026,9 +1069,9 @@ export default function App() {
               onClick={() => setApiHubOpen(true)}
               aria-label="Abrir Central de APIs"
               title="Central de APIs (590+)"
-              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#13131b] px-3 text-xs font-medium text-[#eceaf0] transition-colors hover:border-[#f04455]/40 hover:bg-white/[0.08] md:inline-flex"
+              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:border-[#C83249]/45 hover:bg-white/[0.08] hover:text-[#F3F2F4] md:inline-flex"
             >
-              <Compass className="h-3.5 w-3.5 text-[#ff6f7d]" />
+              <Compass className="h-3.5 w-3.5 text-[#E05267]" />
               <span>APIs</span>
             </button>
 
@@ -1036,9 +1079,9 @@ export default function App() {
               type="button"
               onClick={() => setVoiceModeOpen(true)}
               aria-label="Abrir Modo de Voz"
-              className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#f04455]/35 bg-[#f04455]/12 px-3 text-xs font-semibold text-[#ffd8dc] transition-colors hover:bg-[#f04455]/22 md:inline-flex"
+              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#C83249]/40 bg-[#C83249]/14 px-3 text-xs font-semibold text-[#F3F2F4] transition-colors hover:bg-[#C83249]/24 md:inline-flex"
             >
-              <Mic className="h-3.5 w-3.5 text-[#ff6f7d]" />
+              <Mic className="h-3.5 w-3.5 text-[#E05267]" />
               <span>Voz</span>
             </button>
 
@@ -1046,7 +1089,7 @@ export default function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Abrir configurações"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-[#13131b] text-[#c5c1cc] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-[#f04455]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] focus-visible:outline-2 focus-visible:outline-[#C83249] sm:h-10 sm:w-10"
             >
               <SlidersHorizontal className="h-4 w-4" />
             </button>
@@ -1107,9 +1150,14 @@ export default function App() {
                 userName={settings.userName}
                 activeProjectName={activeProject?.name}
                 totalCatalogEndpoints={health?.totalCatalogEndpoints}
+                models={models}
+                selectedModelId={selectedModel}
+                onSelectModel={handleChangeModel}
                 onSelectPrompt={(prompt) => setInputValue(prompt)}
                 onSendDirectPrompt={(prompt) => handleSend(prompt)}
                 onOpenApiHub={() => setApiHubOpen(true)}
+                onOpenVoiceMode={() => setVoiceModeOpen(true)}
+                onOpenTerminal={() => setActiveTab('terminal')}
               />
             ) : (
               <MessageList
@@ -1127,43 +1175,57 @@ export default function App() {
         </div>
 
         {activeTab === 'chat' && (
-          <Composer
-            value={inputValue}
-            onChange={setInputValue}
-            attachments={attachments}
-            fileAttachments={fileAttachments}
-            onAddFiles={handleAddFiles}
-            onRemoveAttachment={(id) =>
-              setAttachments((prev) => prev.filter((a) => a.id !== id))
-            }
-            onRemoveFileAttachment={(id) =>
-              setFileAttachments((prev) => prev.filter((f) => f.id !== id))
-            }
-            onSend={() => handleSend()}
-            onStop={handleStopStreaming}
-            onOpenVoiceMode={() => setVoiceModeOpen(true)}
-            onOpenTerminal={() => setActiveTab('terminal')}
-            onOpenApiHub={() => setApiHubOpen(true)}
-            onPrefillPrompt={(prefix) => setInputValue(prefix)}
-            selectedMode={selectedMode}
-            onChangeMode={handleChangeMode}
-            isStreaming={isStreaming}
-            isReadingMedia={isReadingMedia}
-            fileInputRef={fileInputRef}
-            genericFileInputRef={genericFileInputRef}
-          />
+          <>
+            {isStreaming && (
+              <div className="mx-auto w-full max-w-3xl px-3 pb-1 sm:px-5">
+                <div className="loid-glass loid-task-shimmer flex items-center justify-between gap-2 rounded-2xl border-[#C83249]/30 px-3 py-1.5 text-[11px] text-[#F3F2F4]">
+                  <span className="flex items-center gap-2 truncate">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#E05267]" />
+                    <span className="truncate font-medium">
+                      LOID está gerando e buscando recursos nas APIs...
+                    </span>
+                  </span>
+                </div>
+              </div>
+            )}
+            <Composer
+              value={inputValue}
+              onChange={setInputValue}
+              attachments={attachments}
+              fileAttachments={fileAttachments}
+              onAddFiles={handleAddFiles}
+              onRemoveAttachment={(id) =>
+                setAttachments((prev) => prev.filter((a) => a.id !== id))
+              }
+              onRemoveFileAttachment={(id) =>
+                setFileAttachments((prev) => prev.filter((f) => f.id !== id))
+              }
+              onSend={() => handleSend()}
+              onStop={handleStopStreaming}
+              onOpenVoiceMode={() => setVoiceModeOpen(true)}
+              onOpenTerminal={() => setActiveTab('terminal')}
+              onOpenApiHub={() => setApiHubOpen(true)}
+              onPrefillPrompt={(prefix) => setInputValue(prefix)}
+              selectedMode={selectedMode}
+              onChangeMode={handleChangeMode}
+              isStreaming={isStreaming}
+              isReadingMedia={isReadingMedia}
+              fileInputRef={fileInputRef}
+              genericFileInputRef={genericFileInputRef}
+            />
+          </>
         )}
 
-        {/* Compact Claude-inspired 4-tab bottom dock */}
+        {/* Compact 4-tab bottom dock — auto-hides when Android soft keyboard shrinks viewport */}
         <nav
           aria-label="Navegação principal"
-          className="flex h-13 shrink-0 items-center justify-around border-t border-white/[0.08] bg-[#09090e]/95 px-2 backdrop-blur-md"
+          className="loid-glass loid-mobile-bottom-dock loid-safe-bottom flex min-h-[50px] shrink-0 items-center justify-around border-t border-white/[0.08] px-2 py-1"
         >
           {(
             [
               { id: 'chat', label: 'Chat', icon: MessageSquare },
               { id: 'projects', label: 'Projetos', icon: FolderKanban },
-              { id: 'terminal', label: 'Terminal', icon: TerminalSquare },
+              { id: 'terminal', label: 'Studios', icon: TerminalSquare },
               { id: 'artifacts', label: 'Artefatos', icon: Layers },
             ] as const
           ).map((tab) => {
@@ -1176,13 +1238,13 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 aria-label={tab.label}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex min-h-[44px] min-w-[68px] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 transition-colors ${
+                className={`flex min-h-[42px] min-w-[64px] flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors ${
                   active
-                    ? 'bg-white/[0.09] text-white'
-                    : 'text-[#898594] hover:bg-white/[0.04] hover:text-[#ddd9e6]'
+                    ? 'bg-white/[0.09] text-[#F3F2F4]'
+                    : 'text-[#9693A0] hover:bg-white/[0.04] hover:text-[#D8D8E0]'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? 'text-[#f04455]' : ''}`} />
+                <Icon className={`h-4 w-4 ${active ? 'text-[#E05267]' : ''}`} />
                 <span className="text-[11px] font-medium leading-none">{tab.label}</span>
               </button>
             );
@@ -1239,18 +1301,31 @@ export default function App() {
 
       <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
 
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        models={models}
+        selectedModelId={selectedModel}
+        onSelectModel={handleChangeModel}
+        onNewChat={handleNewChat}
+        onOpenStudios={() => setActiveTab('terminal')}
+        onOpenApiHub={() => setApiHubOpen(true)}
+        onOpenVoiceMode={() => setVoiceModeOpen(true)}
+        onRunPrompt={(prompt) => handleSend(prompt)}
+      />
+
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="pointer-events-none fixed top-16 right-4 z-50 flex max-w-sm flex-col gap-2"
+          className="pointer-events-none fixed top-16 right-4 z-50 flex max-w-[min(calc(100vw-32px),24rem)] flex-col gap-2"
         >
           {toasts.map((t) => (
             <div
               key={t.id}
               className={`rounded-xl border px-3.5 py-2.5 text-xs shadow-xl ${
                 t.tone === 'error'
-                  ? 'border-[#f04455]/45 bg-[#201317] text-[#ffb6bd]'
-                  : 'border-white/[0.12] bg-[#1a1a22] text-[#eceaf0]'
+                  ? 'border-[#C83249]/45 bg-[#191116] text-[#F3F2F4]'
+                  : 'border-white/[0.12] bg-[#101017] text-[#F3F2F4]'
               }`}
             >
               {t.message}

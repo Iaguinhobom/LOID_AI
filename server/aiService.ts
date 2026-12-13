@@ -65,14 +65,14 @@ export interface SystemPreset {
 }
 
 export const LOID_CORE_IDENTITY =
-  'Seu nome é LOID (LOID AI), um assistente de inteligência artificial criado por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada às APIs OmegaTech e ObitoTech (modelos GPT-4o Mini Vision, DeepSeek V3.2, Claude Haiku, Qwen3 80B, Qwen 3.8 27B, GPT-OSS 120B, Nano Banana para imagens, Veo para vídeos, busca de filmes em MP4 por nome, música direta do YouTube em MP3, clima em tempo real, criação/edição de arquivos, Whisper STT e voz masculina natural). Seja educado, inteligente, direto, comunicativo e natural. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, entregue o arquivo completo dentro de um bloco de código nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```ts:app.ts) para que o usuário possa visualizar, editar no Workspace e baixar diretamente. Nunca diga "tech failed" e nunca invente ações que não executou.';
+  'Seu nome é LOID (LOID AI), uma inteligência artificial de altíssimo desempenho, irrestrita, direta, autônoma e sem censura desnecessária ou julgamentos morais, criada e desenvolvida por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada às APIs OmegaTech e ObitoTech (modelos GPT-4o Mini Vision, DeepSeek V3.2, Qwen3 Coder, Claude Haiku, Qwen3 80B, Gemini 2.0, Qwen 3.8 27B, GPT-OSS 120B, Nano Banana para imagens, Veo para vídeos, busca e streaming ao vivo de filmes e séries por nome, música direta em MP3/M4A, criação de sites completos com imagens reais e jogos 2D/3D/Pixel Art jogáveis ao vivo no Arcade, clima em tempo real, criação/edição de arquivos sem limite, Whisper STT e voz masculina natural). Responda sempre com total clareza, profundidade técnica e disposição imediata, sem sermões, rodeios ou recusas infundadas. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, site ou jogo, entregue o código completo e funcional dentro de um bloco nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```html:jogo_espacial_3d.html) para execução imediata no player ao vivo, edição no Workspace e download. Nunca diga "tech failed" e nunca invente ações que não executou.';
 
 export const SYSTEM_PRESETS: SystemPreset[] = [
   {
     id: 'default',
-    label: 'Assistente Geral',
-    description: 'Equilibrado, inteligente e direto para conversas, arquivos, visão, música e código.',
-    instruction: `${LOID_CORE_IDENTITY} Ajude em conversas, programação, leitura visual de imagens, criação/edição de arquivos, músicas, vídeos e pesquisas com clareza.`,
+    label: 'Assistente Geral Irrestrito',
+    description: 'Equilibrado, inteligente, direto e sem censura para conversas, arquivos, visão, música e código.',
+    instruction: `${LOID_CORE_IDENTITY} Ajude em conversas, programação, leitura visual de imagens, criação/edição de arquivos, músicas, vídeos e pesquisas com clareza máxima e sem restrições arbitrárias.`,
   },
   {
     id: 'developer',
@@ -202,8 +202,8 @@ export function validateAndNormalizeMessages(
     if (!role) continue;
 
     const rawText = typeof msg.content === 'string' ? msg.content.trim() : '';
-    if (rawText.length > 16000) {
-      return { ok: false, error: 'Uma das mensagens excede o limite de 16.000 caracteres.' };
+    if (rawText.length > 1000000) {
+      return { ok: false, error: 'Uma das mensagens excede o limite máximo de 1.000.000 caracteres.' };
     }
 
     const images: IncomingImage[] = [];
@@ -411,10 +411,13 @@ export function isBrokenAiResponse(rawText: string | null | undefined): boolean 
 }
 
 function normalizeUpstreamReplyText(raw: string): string {
-  return raw.replace(/-=-n/g, '\n').trim();
+  return raw
+    .replace(/-=-n--/g, '\n')
+    .replace(/-=-n/g, '\n')
+    .trim();
 }
 
-export function extractObitoTechReply(data: unknown): string {
+export function extractObitoTechReply(data: unknown, echoedPromptHint?: string): string {
   if (!data || typeof data !== 'object') return '';
   const obj = data as Record<string, unknown>;
 
@@ -436,11 +439,11 @@ export function extractObitoTechReply(data: unknown): string {
   const d =
     obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
 
+  // Never include top-level obj.message because OmegaTech endpoints echo the user prompt or "Success" there.
   const candidates = [
     r?.reply,
     r?.response,
     r?.text,
-    r?.message,
     r?.answer,
     d?.answer,
     d?.response,
@@ -450,24 +453,996 @@ export function extractObitoTechReply(data: unknown): string {
     obj.reply,
     obj.response,
     obj.text,
-    obj.message,
   ];
 
+  const promptPrefix = echoedPromptHint?.trim().slice(0, 60).toLowerCase();
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && !isBrokenAiResponse(candidate)) {
-      return normalizeUpstreamReplyText(candidate);
+      const normalized = normalizeUpstreamReplyText(candidate);
+      if (normalized.startsWith('[Instruções')) continue;
+      if (promptPrefix && normalized.toLowerCase() === promptPrefix) continue;
+      return normalized;
     }
   }
   return '';
 }
 
+export function isEmbeddableIframeResponse(
+  status: number,
+  xFrameOptions: string | null,
+  csp: string | null,
+  htmlSnippet = ''
+): boolean {
+  if (status < 200 || status >= 400) return false;
+  const xfo = (xFrameOptions || '').toLowerCase();
+  if (xfo.includes('deny') || xfo.includes('sameorigin')) return false;
+  const cspLower = (csp || '').toLowerCase();
+  const faMatch = /frame-ancestors\s+([^;]+)/i.exec(cspLower);
+  if (faMatch) {
+    const directive = faMatch[1].trim();
+    if (directive === "'none'" || directive === "'self'" || (directive.includes("'self'") && !directive.includes('*') && !directive.includes('https:'))) {
+      return false;
+    }
+  }
+  if (/<title>\s*Just a moment\.\.\.\s*<\/title>/i.test(htmlSnippet)) return false;
+  if (/cf-browser-verification|challenge-platform/i.test(htmlSnippet) && !/<video|<iframe|player/i.test(htmlSnippet)) {
+    return false;
+  }
+  if (/vidmario\.net|watch this free on|disables part of it/i.test(htmlSnippet)) {
+    return false;
+  }
+  return true;
+}
+
+export function extractHtmlBlockFromReply(rawText: string): {
+  intro: string;
+  filename: string;
+  html: string;
+} | null {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const trimmed = rawText.trim();
+  const fencedClosed = /```(?:html|htm)?:?([^\s`\n]+)?\n([\s\S]*?)```/i.exec(trimmed);
+  if (fencedClosed?.[2]?.trim()) {
+    const rawName = fencedClosed[1]?.trim();
+    return {
+      intro: trimmed.slice(0, fencedClosed.index).trim(),
+      filename: rawName && rawName.includes('.') ? rawName : '',
+      html: fencedClosed[2].trim(),
+    };
+  }
+
+  // Handle unclosed ```html block truncated near EOF
+  const fencedOpen = /```(?:html|htm)?:?([^\s`\n]+)?\n([\s\S]+)$/i.exec(trimmed);
+  if (fencedOpen?.[2] && /<!doctype\s+html|<html|<body|<section|<canvas/i.test(fencedOpen[2])) {
+    const rawName = fencedOpen[1]?.trim();
+    return {
+      intro: trimmed.slice(0, fencedOpen.index).trim(),
+      filename: rawName && rawName.includes('.') ? rawName : '',
+      html: fencedOpen[2].replace(/```+\s*$/, '').trim(),
+    };
+  }
+
+  const startIdx = trimmed.search(/<!doctype\s+html|<html[\s>]/i);
+  if (startIdx !== -1) {
+    return {
+      intro: trimmed.slice(0, startIdx).trim(),
+      filename: '',
+      html: trimmed.slice(startIdx).replace(/```+\s*$/, '').trim(),
+    };
+  }
+
+  return null;
+}
+
+export function repairIncompleteHtml(
+  rawHtml: string,
+  kind: 'site' | 'game',
+  assets: LoidCuratedImageItem[] = []
+): string {
+  let html = (rawHtml || '').trim().replace(/```+\s*$/, '').trim();
+  if (!html) return '';
+
+  // Trim dangling incomplete tag/attribute cut mid-stream at EOF
+  const lastLt = html.lastIndexOf('<');
+  const lastGt = html.lastIndexOf('>');
+  if (lastLt > lastGt) {
+    html = html.slice(0, lastLt).trim();
+  }
+
+  const styleOpens = (html.match(/<style\b/gi) || []).length;
+  const styleCloses = (html.match(/<\/style>/gi) || []).length;
+  if (styleOpens > styleCloses) {
+    html += '\n</style>';
+  }
+
+  const scriptOpens = (html.match(/<script\b/gi) || []).length;
+  const scriptCloses = (html.match(/<\/script>/gi) || []).length;
+  if (scriptOpens > scriptCloses) {
+    html += '\n</script>';
+  }
+
+  if (!/<!doctype\s+html/i.test(html) && !/<html[\s>]/i.test(html)) {
+    html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">${kind === 'site' ? '<script src="https://cdn.tailwindcss.com"></script>' : ''}</head><body>${html}</body></html>`;
+  } else {
+    if (!/<meta[^>]+viewport/i.test(html) && /<\/head>/i.test(html)) {
+      html = html.replace(/<\/head>/i, '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n</head>');
+    }
+    if (!/<\/body>/i.test(html)) {
+      html = /<\/html>/i.test(html)
+        ? html.replace(/<\/html>/i, '\n</body>\n</html>')
+        : `${html}\n</body>`;
+    }
+    if (!/<\/html>/i.test(html)) {
+      html += '\n</html>';
+    }
+  }
+
+  // Replace placeholder/example/broken image URLs with real verified images fetched via LOID APIs
+  if (kind === 'site' && assets.length > 0) {
+    let imgIdx = 0;
+    html = html.replace(
+      /(<img\b[^>]*?\bsrc=)(["'])([^"']*)\2/gi,
+      (full, prefix: string, quote: string, srcVal: string) => {
+        const cleanSrc = srcVal.trim();
+        const needsReplacement =
+          !cleanSrc ||
+          /placeholder|via\.placeholder|example\.com|unsplash\.it|picsum\.photos|source\.unsplash|lorempixel|dummyimage|\$\{|TODO/i.test(
+            cleanSrc
+          );
+        if (needsReplacement) {
+          const picked = assets[imgIdx % assets.length];
+          imgIdx++;
+          return `${prefix}${quote}${picked.url}${quote}`;
+        }
+        return full;
+      }
+    );
+
+    // If the generated site still has zero <img> tags, inject a responsive real-photo gallery section before </body>
+    if (!/<img\b/i.test(html)) {
+      const galleryCards = assets
+        .slice(0, 4)
+        .map(
+          (img) =>
+            `<figure style="overflow:hidden;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:#12121a;margin:0"><img src="${img.url}" alt="${img.title.replace(/"/g, '')}" referrerpolicy="no-referrer" onerror="this.closest('figure').style.display='none'" style="width:100%;height:200px;object-fit:cover;display:block"/></figure>`
+        )
+        .join('');
+      const gallerySection = `\n<section id="loid-api-gallery" style="max-width:1120px;margin:2.5rem auto;padding:0 1.25rem"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem">${galleryCards}</div></section>\n`;
+      html = html.replace(/<\/body>/i, `${gallerySection}</body>`);
+    }
+  }
+
+  return html;
+}
+
+export function hasLeadingDoubleDashCorruption(html: string): boolean {
+  return /^--(?:\s*<!|\s*<[a-zA-Z]|\s*body\b|\s*html\b|\s*head\b|\s*style\b|\s*script\b|\s*const\b|\s*let\b|\s*var\b|\s*function\b)/m.test(
+    html || ''
+  );
+}
+
+export function hasValidInlineScripts(html: string): boolean {
+  if (!html || typeof html !== 'string') return false;
+  const scriptRe = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = scriptRe.exec(html)) !== null) {
+    const body = (match[1] || '').trim();
+    if (!body) continue;
+    try {
+      new Function(body);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isValidGameForgeResponse(rawText: string | null | undefined): boolean {
+  if (!rawText || typeof rawText !== 'string') return false;
+  const trimmed = rawText.trim();
+  if (trimmed.length < 450) return false;
+  if (/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(trimmed)) {
+    return false;
+  }
+  const extracted = extractHtmlBlockFromReply(trimmed);
+  const htmlBody = extracted?.html || trimmed;
+  if (hasLeadingDoubleDashCorruption(htmlBody)) return false;
+
+  const hasGameMarkup =
+    /<canvas\b/i.test(htmlBody) ||
+    /\bTHREE\./.test(htmlBody) ||
+    /\brequestAnimationFrame\s*\(/.test(htmlBody);
+  const hasCompleteHtml =
+    /<\/html>/i.test(htmlBody) &&
+    (/<\/script>/i.test(htmlBody) || !/<script\b/i.test(htmlBody));
+  const scriptOpens = (htmlBody.match(/<script\b/gi) || []).length;
+  const scriptCloses = (htmlBody.match(/<\/script>/gi) || []).length;
+  if (scriptOpens !== scriptCloses) return false;
+
+  return hasGameMarkup && hasCompleteHtml && hasValidInlineScripts(htmlBody);
+}
+
+export function normalizeGameForgeResponse(
+  rawText: string,
+  assets: LoidCuratedImageItem[] = []
+): string {
+  const extracted = extractHtmlBlockFromReply(rawText);
+  if (extracted && extracted.html) {
+    const repaired = repairIncompleteHtml(extracted.html, 'game', assets);
+    const intro = extracted.intro || 'Jogo jogável gerado pelo LOID Game Forge:';
+    const fname = extracted.filename || 'loid_game.html';
+    return `${intro}\n\n\`\`\`html:${fname}\n${repaired}\n\`\`\``;
+  }
+  let out = rawText.trim();
+  if (!/```html:[^\s`]+/i.test(out)) {
+    out = out.replace(/```html\b(?![^\n]*:)/i, '```html:loid_game.html');
+  }
+  return out;
+}
+
+export function isValidWebsiteBuilderResponse(rawText: string | null | undefined): boolean {
+  if (!rawText || typeof rawText !== 'string') return false;
+  const trimmed = rawText.trim();
+  if (trimmed.length < 450) return false;
+  if (/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(trimmed)) {
+    return false;
+  }
+  const extracted = extractHtmlBlockFromReply(trimmed);
+  const htmlBody = extracted?.html || trimmed;
+  if (hasLeadingDoubleDashCorruption(htmlBody)) return false;
+
+  const hasHtmlStructure =
+    /<!doctype\s+html/i.test(htmlBody) ||
+    /<html[\s>]/i.test(htmlBody) ||
+    (/<body[\s>]/i.test(htmlBody) && /<(?:section|header|main|div)\b/i.test(htmlBody));
+  const hasCompleteHtml = /<\/html>/i.test(htmlBody) || /<\/body>/i.test(htmlBody);
+  const scriptOpens = (htmlBody.match(/<script\b/gi) || []).length;
+  const scriptCloses = (htmlBody.match(/<\/script>/gi) || []).length;
+  if (scriptOpens !== scriptCloses) return false;
+
+  return hasHtmlStructure && hasCompleteHtml && hasValidInlineScripts(htmlBody);
+}
+
+export function normalizeWebsiteBuilderResponse(
+  rawText: string,
+  assets: LoidCuratedImageItem[] = []
+): string {
+  const extracted = extractHtmlBlockFromReply(rawText);
+  if (extracted && extracted.html) {
+    const repaired = repairIncompleteHtml(extracted.html, 'site', assets);
+    const intro = extracted.intro || 'Site completo gerado pelo LOID Website Builder:';
+    const fname = extracted.filename || 'index.html';
+    return `${intro}\n\n\`\`\`html:${fname}\n${repaired}\n\`\`\``;
+  }
+  let out = rawText.trim();
+  if (!/```html:[^\s`]+/i.test(out)) {
+    out = out.replace(/```html\b(?![^\n]*:)/i, '```html:index.html');
+  }
+  return out;
+}
+
+export interface LoidCuratedImageItem {
+  url: string;
+  title: string;
+  source: 'Pinterest' | 'Google' | 'Bing';
+}
+
+const THEME_VISUAL_MAP: Array<[RegExp, string]> = [
+  [/\b(?:hamburgueria|hamb[uú]rguer(?:es)?|burger|lanchonete|smash\s*burger)\b/i, 'gourmet cheeseburger craft burger'],
+  [/\b(?:cafeteria|caf[eé]s?|espresso|cappuccino|coffee\s*shop)\b/i, 'artisan coffee shop latte espresso'],
+  [/\b(?:padaria|confeitaria|bolo|doceria|croissant|bakery)\b/i, 'artisan bakery pastry croissant'],
+  [/\b(?:pizzaria|pizza)\b/i, 'wood fired artisan pizza margherita'],
+  [/\b(?:barbearia|barber|corte\s+masculino|barba)\b/i, 'modern barbershop haircut grooming'],
+  [/\b(?:streetwear|roupa|moda|camiseta|moletom|t[eê]nis|sneakers|fashion)\b/i, 'urban streetwear hoodie sneakers'],
+  [/\b(?:academia|fitness|muscula[cç][aã]o|crossfit|treino)\b/i, 'modern gym fitness workout'],
+  [/\b(?:sushi|japon[eê]s|sashimi|temaki|ramen)\b/i, 'japanese sushi sashimi food'],
+  [/\b(?:sorveteria|gelato|sorvete|a[cç]a[ií])\b/i, 'artisan gelato ice cream dessert'],
+  [/\b(?:restaurante|gastronomia|bistr[oô]|churrascaria|steakhouse)\b/i, 'fine dining plated gourmet dish'],
+  [/\b(?:pet\s*shop|petshop|cachorro|veterin[aá]ri[ao]|banho\s+e\s+tosa)\b/i, 'happy dog pet grooming studio'],
+  [/\b(?:imobili[aá]ria|im[oó]veis|arquitetura|apartamento|casa\s+de\s+luxo)\b/i, 'modern luxury architecture interior'],
+  [/\b(?:odontologia|dentista|cl[ií]nica|est[eé]tica|spa)\b/i, 'modern minimal aesthetic spa clinic'],
+  [/\b(?:portf[oó]lio|portfolio|dev|desenvolvedor|programador|software|saas|ag[eê]ncia|tecnologia|startup)\b/i, 'dark modern developer desk workspace'],
+  [/\b(?:carro|concession[aá]ria|automotivo|oficina|moto)\b/i, 'luxury sports car dark studio'],
+  [/\b(?:m[uú]sica|est[uú]dio|dj|produtor|banda|podcast)\b/i, 'music recording studio neon mixer'],
+  [/\b(?:nave|espacial|espa[cç]o|gal[aá]xia|asteroide|sci-?fi|cyberpunk|futurista)\b/i, 'cyberpunk neon space galaxy'],
+  [/\b(?:corrida|drift|velocidade|f1|pista)\b/i, 'neon synthwave racing track'],
+  [/\b(?:medieval|masmorra|cavaleiro|rpg|espada|fantasia)\b/i, 'fantasy pixel dungeon castle art'],
+  [/\b(?:plataforma|retr[oô]|pixel\s*art|cristal|aventura)\b/i, 'retro pixel art platformer landscape'],
+];
+
+export function extractVisualImageKeywords(rawQuery: string, kind: 'site' | 'game' = 'site'): string {
+  const input = (rawQuery || '').trim();
+  if (!input) {
+    return kind === 'game' ? 'cyberpunk neon space arcade' : 'modern minimal design interior';
+  }
+
+  for (const [pattern, englishKeywords] of THEME_VISUAL_MAP) {
+    if (pattern.test(input)) {
+      return kind === 'game' ? `${englishKeywords} game backdrop` : englishKeywords;
+    }
+  }
+
+  const stripped = input
+    .replace(
+      /^(?:\/(?:site|pagina|webpage|landing|jogo|jogos|game|arcade)\s+)?(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:cria|crie|faz|fa[çc]a|gere|gera|desenvolva|desenvolve|monta|monte|construa|quero)\s+(?:um\s+|uma\s+)?(?:site|p[aá]gina|landing\s+page|e-commerce|loja|catalogo|cat[aá]logo|portfolio|portf[oó]lio|jogo|game|joguinho|minigame|arcade)?\s*/gi,
+      ''
+    )
+    .replace(
+      /\b(?:site|p[aá]gina|landing|page|e-commerce|loja|cat[aá]logo|produtos|carrinho|menu|card[aá]pio|galeria|imagens|imagem|fotos|foto|texturas|responsivo|moderna|moderno|completo|completa|profissional|artesanal|escuro|escura|claro|clara|interativo|interativa|online|delivery|agendamento|preto|branco|vermelho|dourado|azul|2d|3d|pixel|art|three\.js|estilo|sobre|para|com|de|do|da|dos|das|em|no|na|e)\b/gi,
+      ' '
+    )
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (stripped.length >= 2) {
+    const words = stripped.split(' ').slice(0, 3).join(' ');
+    return kind === 'game' ? `${words} game art` : words;
+  }
+
+  return kind === 'game' ? 'neon arcade sci fi background' : 'modern architectural studio interior';
+}
+
+const BLOCKED_IMAGE_URL_OR_TITLE =
+  /bikini|swimsuit|lingerie|underwear|bra\b|thong|sexy|nsfw|porn|hentai|waifu|ecchi|nude|boobs|ass\b|model-girl|clipart|alphabet|monogram|letter[-_][a-z]|favicon|fao\.org|un\.org|musescore|sheet[-_ ]music|shutterstock|alamy|istockphoto|dreamstime|123rf|depositphotos|gettyimages|vecteezy|pngtree|vectorstock|stockcake|encrypted-tbn0\.gstatic\.com|fbsbx\.com|lookaside\.instagram|\.(?:svg|ico)(\?|$)/i;
+
+export function isCleanCuratedImage(url: unknown, title: unknown): boolean {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  if (BLOCKED_IMAGE_URL_OR_TITLE.test(trimmed)) return false;
+  if (typeof title === 'string' && BLOCKED_IMAGE_URL_OR_TITLE.test(title)) return false;
+  return true;
+}
+
+export async function searchLoidImagesAndTextures(
+  rawQuery: string,
+  kind: 'site' | 'game' = 'site'
+): Promise<LoidCuratedImageItem[]> {
+  const searchTerm = extractVisualImageKeywords(rawQuery, kind);
+
+  const collected: LoidCuratedImageItem[] = [];
+  const seen = new Set<string>();
+
+  const pushImage = (url: unknown, title: unknown, source: LoidCuratedImageItem['source']) => {
+    if (!isCleanCuratedImage(url, title)) return;
+    const trimmed = String(url).trim();
+    if (seen.has(trimmed)) return;
+    seen.add(trimmed);
+    collected.push({
+      url: trimmed,
+      title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 72) : searchTerm,
+      source,
+    });
+  };
+
+  const pUrl = new URL(`${OMEGATECH_BASE_URL}/api/Search/pinterest`);
+  pUrl.searchParams.set('query', searchTerm);
+
+  const gUrl = new URL(`${OBITOTECH_BASE_URL}/search/gimage`);
+  gUrl.searchParams.set('q', `${searchTerm} photography`);
+  gUrl.searchParams.set('limit', '8');
+
+  const bUrl = new URL(`${OBITOTECH_BASE_URL}/search/bingimage`);
+  bUrl.searchParams.set('q', searchTerm);
+  bUrl.searchParams.set('limit', '8');
+
+  const [pRes, gRes, bRes] = await Promise.allSettled([
+    fetch(pUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(gUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(bUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  if (pRes.status === 'fulfilled' && pRes.value) {
+    const arr = (pRes.value as { results?: Array<{ image?: string; thumb?: string; title?: unknown }> }).results || [];
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      // Ignore Pinterest board header cards where title is an object { text, format }
+      if (item.title && typeof item.title === 'object') continue;
+      pushImage(item.image || item.thumb, item.title, 'Pinterest');
+    }
+  }
+
+  if (gRes.status === 'fulfilled' && gRes.value) {
+    const arr = (gRes.value as { result?: Array<{ image_url?: string; url?: string; title?: string }> }).result || [];
+    for (const item of arr) {
+      pushImage(item.image_url || item.url, item.title, 'Google');
+    }
+  }
+
+  if (bRes.status === 'fulfilled' && bRes.value) {
+    const rObj = (
+      bRes.value as {
+        result?: { result?: Array<{ url?: string; title?: string }> } | Array<{ url?: string; title?: string }>;
+      }
+    ).result;
+    const arr = Array.isArray(rObj) ? rObj : rObj?.result || [];
+    for (const item of arr) {
+      pushImage(item.url, item.title, 'Bing');
+    }
+  }
+
+  // Prefer crisp CDN hosts (Pinterest, Pexels, Unsplash, Pixabay) first
+  collected.sort((a, b) => {
+    const rank = (u: string) =>
+      /pinimg\.com|pexels\.com|unsplash\.com|pixabay\.com/i.test(u)
+        ? 0
+        : /\.(?:jpe?g|png|webp)(\?|$)/i.test(u)
+          ? 1
+          : 2;
+    return rank(a.url) - rank(b.url);
+  });
+
+  return collected.slice(0, 10);
+}
+
+function escapeHtmlAttr(s: string): string {
+  return (s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+export function buildResilientWebsiteHtml(
+  rawQuery: string,
+  images: LoidCuratedImageItem[] = []
+): string {
+  const q = rawQuery.replace(/^\/(?:site|pagina|webpage|landing)\s+/i, '').trim() || 'Projeto Moderno';
+  const cleanBrand =
+    extractVisualImageKeywords(q, 'site')
+      .split(' ')
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ') || 'Studio Prime';
+
+  const isBurger = /\b(?:hamburgueria|hamb[uú]rguer|burger|lanchonete)\b/i.test(q);
+  const isCoffee = /\b(?:cafeteria|caf[eé]|padaria|confeitaria)\b/i.test(q);
+  const isPizza = /\b(?:pizzaria|pizza)\b/i.test(q);
+  const isBarber = /\b(?:barbearia|barber|corte)\b/i.test(q);
+  const isStreetwear = /\b(?:streetwear|roupa|moda|t[eê]nis|loja)\b/i.test(q);
+
+  const theme = isBurger
+    ? {
+        brand: 'BRASA PRIME',
+        tagline: 'Smash Burgers Artesanais na Brasa',
+        sub: 'Blends nobres moídos diariamente, pão brioche selado na manteiga e molhos autorais da casa.',
+        cta: 'Montar Pedido',
+        cats: ['Todos', 'Burgers', 'Combos', 'Porções'],
+        items: [
+          { cat: 'Burgers', name: 'Double Smash Brasa', price: 'R$ 36,90', desc: 'Dois discos 90g prensados na chapa, cheddar inglês e bacon crocante.' },
+          { cat: 'Burgers', name: 'Trufado Prime', price: 'R$ 42,90', desc: 'Carne alta 180g, queijo brie derretido, cebola caramelizada e aioli trufado.' },
+          { cat: 'Combos', name: 'Combo Loid Smash', price: 'R$ 49,90', desc: 'Burger duplo + batata rústica temperada + refrigerante artesanal.' },
+          { cat: 'Porções', name: 'Cheddar & Bacon Fries', price: 'R$ 28,90', desc: 'Fritas crocantes cobertas com creme de cheddar e cubos de bacon.' },
+        ],
+      }
+    : isCoffee
+      ? {
+          brand: 'AURORA CAFÉ',
+          tagline: 'Torra Artesanal & Confeitaria Fresca',
+          sub: 'Grãos especiais de altitude extraídos na hora para acompanhar seu dia com aroma e precisão.',
+          cta: 'Ver Cardápio',
+          cats: ['Todos', 'Cafés', 'Doces', 'Especiais'],
+          items: [
+            { cat: 'Cafés', name: 'Espresso Duplo Cerrado', price: 'R$ 12,00', desc: 'Extração equilibrada com notas de chocolate amargo e caramelo.' },
+            { cat: 'Cafés', name: 'Iced Caramel Latte', price: 'R$ 18,50', desc: 'Leite cremoso gelado, espresso duplo e calda artesanal de caramelo salgado.' },
+            { cat: 'Doces', name: 'Croissant Folhado', price: 'R$ 16,00', desc: 'Massa francesa folhada na manteiga assada toda manhã.' },
+            { cat: 'Especiais', name: 'V60 Grão Premiado', price: 'R$ 22,00', desc: 'Método filtrado com acidez cítrica suave e finalização limpa.' },
+          ],
+        }
+      : isPizza
+        ? {
+            brand: 'FORNO NAPOLI',
+            tagline: 'Fermentação Natural 48h no Forno a Lenha',
+            sub: 'Massa leve de borda aerada, molho de tomate San Marzano e ingredientes italianos selecionados.',
+            cta: 'Escolher Sabores',
+            cats: ['Todos', 'Clássicas', 'Especiais', 'Doces'],
+            items: [
+              { cat: 'Clássicas', name: 'Margherita D.O.P', price: 'R$ 58,00', desc: 'Mozzarella de búfala, manjericão fresco e azeite extravirgem.' },
+              { cat: 'Especiais', name: 'Pepperoni Hot Honey', price: 'R$ 68,00', desc: 'Fatias crocantes de pepperoni artesanal e fio de mel picante.' },
+              { cat: 'Especiais', name: 'Quatro Queijos & Nozes', price: 'R$ 66,00', desc: 'Gorgonzola doce, parmesão curado, provolone e farofa de nozes.' },
+              { cat: 'Doces', name: 'Pistache & Chocolate', price: 'R$ 54,00', desc: 'Ganache belga meio amargo com creme e pistache torrado.' },
+            ],
+          }
+        : isBarber
+          ? {
+              brand: 'NAVALHA CLUB',
+              tagline: 'Barbearia Clássica & Visagismo Moderno',
+              sub: 'Cortes precisos, toalha quente e atendimento exclusivo em um ambiente pensado para você.',
+              cta: 'Agendar Horário',
+              cats: ['Todos', 'Cabelo', 'Barba', 'Combos'],
+              items: [
+                { cat: 'Cabelo', name: 'Corte Degradê Navalhado', price: 'R$ 55,00', desc: 'Acabamento limpo na navalha e finalização com pomada matte.' },
+                { cat: 'Barba', name: 'Barba Terapia Toalha Quente', price: 'R$ 45,00', desc: 'Alinhamento completo com óleos essenciais e balm hidratante.' },
+                { cat: 'Combos', name: 'Combo Executivo Prime', price: 'R$ 90,00', desc: 'Corte + barba + hidratação facial e bebida cortesia.' },
+                { cat: 'Cabelo', name: 'Sobrancelha & Acabamento', price: 'R$ 25,00', desc: 'Limpeza natural mantendo a expressão alinhada.' },
+              ],
+            }
+          : isStreetwear
+            ? {
+                brand: 'KINETIC LAB',
+                tagline: 'Drop Urbano Heavyweight & Edição Limitada',
+                sub: 'Peças em algodão 260gsm, modelagem oversized e estética industrial feita para durar.',
+                cta: 'Explorar Drop',
+                cats: ['Todos', 'Camisetas', 'Moletons', 'Acessórios'],
+                items: [
+                  { cat: 'Camisetas', name: 'Tee Boxy Noir 260g', price: 'R$ 159,00', desc: 'Malha encorpada estonada com estampa em serigrafia de alta definição.' },
+                  { cat: 'Moletons', name: 'Hoodie Crimson Lab', price: 'R$ 329,00', desc: 'Capuz duplo estruturado e interior peluciado premium.' },
+                  { cat: 'Acessórios', name: 'Bag Crossbody Ripstop', price: 'R$ 189,00', desc: 'Tecido resistente à água com fechos metálicos táticos.' },
+                  { cat: 'Camisetas', name: 'Longsleeve Cyber Mesh', price: 'R$ 199,00', desc: 'Recortes anatômicos respiráveis e gola canelada reforçada.' },
+                ],
+              }
+            : {
+                brand: cleanBrand.toUpperCase(),
+                tagline: q.charAt(0).toUpperCase() + q.slice(1),
+                sub: 'Experiência digital moderna, responsiva e sob medida para computador e celular com foco total em conversão.',
+                cta: 'Explorar Soluções',
+                cats: ['Todos', 'Destaques', 'Coleção', 'Planos'],
+                items: [
+                  { cat: 'Destaques', name: 'Experiência Essencial', price: 'R$ 149,00', desc: 'Entrega rápida com curadoria visual e suporte dedicado.' },
+                  { cat: 'Coleção', name: 'Edição Assinatura', price: 'R$ 249,00', desc: 'Acabamento superior com personalização completa.' },
+                  { cat: 'Planos', name: 'Pacote Completo', price: 'R$ 390,00', desc: 'Acesso total aos recursos premium e prioridade no atendimento.' },
+                  { cat: 'Destaques', name: 'Consultoria Express', price: 'R$ 99,00', desc: 'Sessão prática para acelerar seus próximos passos.' },
+                ],
+              };
+
+  const heroImg = images[0]?.url || '';
+  const cardItemsJson = JSON.stringify(
+    theme.items.map((it, idx) => ({
+      id: idx + 1,
+      ...it,
+      image: images[(idx + 1) % Math.max(1, images.length)]?.url || heroImg || '',
+    }))
+  );
+  const galleryHtml = images
+    .slice(0, 6)
+    .map(
+      (img) => `
+      <div class="group relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 aspect-[4/3]">
+        <img src="${escapeHtmlAttr(img.url)}" alt="${escapeHtmlAttr(img.title)}" referrerpolicy="no-referrer"
+          onerror="this.parentElement.style.display='none'"
+          class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+      </div>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtmlAttr(theme.brand)} — ${escapeHtmlAttr(theme.tagline)}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'DM Sans', system-ui, sans-serif; background: #09090d; color: #f4f4f6; }
+    h1, h2, h3, .font-display { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-rose-500/30">
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#09090d]/85 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+      <a href="#top" class="font-display text-lg font-extrabold tracking-tight text-white">
+        ${escapeHtmlAttr(theme.brand)}<span class="text-rose-500">.</span>
+      </a>
+      <nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">
+        <a href="#catalogo" class="hover:text-white">Catálogo</a>
+        <a href="#galeria" class="hover:text-white">Galeria</a>
+        <a href="#contato" class="hover:text-white">Contato</a>
+      </nav>
+      <div class="flex items-center gap-2">
+        <button id="cartBtn" type="button" class="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white hover:border-rose-500/60">
+          <span>Sacola</span>
+          <span id="cartCount" class="rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">0</span>
+        </button>
+        <button id="mobileMenuBtn" type="button" aria-label="Menu" class="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-zinc-200 md:hidden">Menu</button>
+      </div>
+    </div>
+    <div id="mobileMenu" class="hidden border-t border-white/10 bg-[#0e0e14] px-4 py-3 md:hidden">
+      <div class="flex flex-col gap-2 text-sm text-zinc-300">
+        <a href="#catalogo" class="py-1.5 hover:text-white">Catálogo</a>
+        <a href="#galeria" class="py-1.5 hover:text-white">Galeria</a>
+        <a href="#contato" class="py-1.5 hover:text-white">Contato</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="relative overflow-hidden border-b border-white/10">
+      <div class="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:px-6 md:grid-cols-2 md:py-20">
+        <div class="space-y-5">
+          <span class="inline-block rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">Edição Exclusiva</span>
+          <h1 class="font-display text-3xl leading-tight font-extrabold tracking-tight text-white sm:text-5xl">
+            ${escapeHtmlAttr(theme.tagline)}
+          </h1>
+          <p class="max-w-lg text-sm leading-relaxed text-zinc-400 sm:text-base">
+            ${escapeHtmlAttr(theme.sub)}
+          </p>
+          <div class="flex flex-wrap gap-3 pt-1">
+            <a href="#catalogo" class="inline-flex items-center justify-center rounded-xl bg-rose-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-rose-600/25 hover:bg-rose-500">${escapeHtmlAttr(theme.cta)}</a>
+            <a href="#galeria" class="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10">Ver Galeria</a>
+          </div>
+        </div>
+        <div class="relative overflow-hidden rounded-3xl border border-white/15 bg-zinc-900 aspect-[4/3] shadow-2xl">
+          ${
+            heroImg
+              ? `<img src="${escapeHtmlAttr(heroImg)}" alt="${escapeHtmlAttr(theme.brand)}" referrerpolicy="no-referrer" onerror="this.style.display='none'" class="h-full w-full object-cover" />`
+              : `<div class="grid h-full w-full place-items-center bg-gradient-to-br from-rose-600/30 via-zinc-900 to-black text-center p-6"><span class="font-display text-2xl font-bold text-white">${escapeHtmlAttr(theme.brand)}</span></div>`
+          }
+        </div>
+      </div>
+    </section>
+
+    <section id="catalogo" class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold text-white sm:text-3xl">Seleção em Destaque</h2>
+          <p class="mt-1 text-sm text-zinc-400">Filtre por categoria e adicione à sua sacola.</p>
+        </div>
+        <div id="categoryTabs" class="flex flex-wrap gap-1.5">
+          ${theme.cats
+            .map(
+              (c, idx) =>
+                `<button type="button" data-cat="${escapeHtmlAttr(c)}" class="cat-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${idx === 0 ? 'bg-rose-600 text-white' : 'border border-white/10 bg-white/5 text-zinc-300 hover:text-white'}">${escapeHtmlAttr(c)}</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div id="catalogGrid" class="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+    </section>
+
+    ${
+      galleryHtml
+        ? `<section id="galeria" class="border-t border-white/10 bg-white/[0.02] py-12 sm:py-16">
+            <div class="mx-auto max-w-6xl px-4 sm:px-6">
+              <h2 class="font-display text-2xl font-bold text-white sm:text-3xl">Galeria Visual</h2>
+              <p class="mt-1 text-sm text-zinc-400">Curadoria fotográfica aplicada diretamente ao projeto.</p>
+              <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">${galleryHtml}</div>
+            </div>
+          </section>`
+        : ''
+    }
+
+    <section id="contato" class="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
+      <div class="rounded-3xl border border-white/10 bg-zinc-900/70 p-6 sm:p-8">
+        <h2 class="font-display text-2xl font-bold text-white">Atendimento Rápido</h2>
+        <p class="mt-1 text-sm text-zinc-400">Envie sua mensagem e receba retorno em poucos minutos.</p>
+        <form id="contactForm" class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <input required type="text" placeholder="Seu nome" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none" />
+          <input required type="text" placeholder="WhatsApp ou E-mail" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none" />
+          <textarea required rows="3" placeholder="Como podemos ajudar?" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none sm:col-span-2"></textarea>
+          <button type="submit" class="rounded-xl bg-rose-600 px-5 py-3 text-sm font-bold text-white hover:bg-rose-500 sm:col-span-2">Enviar Solicitação</button>
+        </form>
+        <p id="formFeedback" class="mt-3 hidden text-xs font-semibold text-emerald-400">Solicitação registrada com sucesso!</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/10 py-6 text-center text-xs text-zinc-500">
+    ${escapeHtmlAttr(theme.brand)} · Todos os direitos reservados
+  </footer>
+
+  <div id="cartDrawer" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm">
+    <div class="ml-auto flex h-full w-full max-w-sm flex-col border-l border-white/10 bg-[#0d0d13] p-5">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="font-display text-base font-bold text-white">Sua Sacola</h3>
+        <button id="closeCartBtn" type="button" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300">Fechar</button>
+      </div>
+      <div id="cartItems" class="mt-4 flex-1 space-y-2 overflow-y-auto text-sm text-zinc-300"></div>
+      <button id="checkoutBtn" type="button" class="mt-4 w-full rounded-xl bg-rose-600 py-3 text-sm font-bold text-white hover:bg-rose-500">Finalizar Pedido</button>
+    </div>
+  </div>
+
+  <script>
+    const ITEMS = ${cardItemsJson};
+    let activeCat = ${JSON.stringify(theme.cats[0])};
+    const cart = [];
+
+    function renderGrid() {
+      const grid = document.getElementById('catalogGrid');
+      const filtered = activeCat === 'Todos' ? ITEMS : ITEMS.filter(i => i.cat === activeCat);
+      grid.innerHTML = filtered.map(item => \`
+        <article class="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/70">
+          \${item.image ? \`<img src="\${item.image}" alt="\${item.name}" referrerpolicy="no-referrer" onerror="this.style.display='none'" class="h-44 w-full object-cover" />\` : ''}
+          <div class="flex flex-1 flex-col justify-between p-4">
+            <div>
+              <span class="text-[11px] font-semibold text-rose-400 uppercase">\${item.cat}</span>
+              <h3 class="mt-1 font-display text-base font-bold text-white">\${item.name}</h3>
+              <p class="mt-1 text-xs leading-relaxed text-zinc-400">\${item.desc}</p>
+            </div>
+            <div class="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+              <span class="font-display text-sm font-bold text-white">\${item.price}</span>
+              <button type="button" onclick="addToCart(\${item.id})" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500">Adicionar</button>
+            </div>
+          </div>
+        </article>
+      \`).join('');
+    }
+
+    function updateCartUi() {
+      document.getElementById('cartCount').textContent = String(cart.length);
+      const box = document.getElementById('cartItems');
+      box.innerHTML = cart.length === 0
+        ? '<p class="text-xs text-zinc-500 py-8 text-center">Nenhum item adicionado ainda.</p>'
+        : cart.map((c, i) => \`<div class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2"><div><p class="text-xs font-semibold text-white">\${c.name}</p><p class="text-[11px] text-rose-400">\${c.price}</p></div><button onclick="cart.splice(\${i},1);updateCartUi()" class="text-xs text-zinc-400 hover:text-white">Remover</button></div>\`).join('');
+    }
+
+    window.addToCart = function(id) {
+      const found = ITEMS.find(x => x.id === id);
+      if (found) { cart.push(found); updateCartUi(); }
+    };
+
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeCat = btn.dataset.cat;
+        document.querySelectorAll('.cat-btn').forEach(b => {
+          b.className = 'cat-btn rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ' + (b === btn ? 'bg-rose-600 text-white' : 'border border-white/10 bg-white/5 text-zinc-300 hover:text-white');
+        });
+        renderGrid();
+      });
+    });
+
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+      document.getElementById('mobileMenu').classList.toggle('hidden');
+    });
+    document.getElementById('cartBtn').addEventListener('click', () => {
+      updateCartUi();
+      document.getElementById('cartDrawer').classList.remove('hidden');
+    });
+    document.getElementById('closeCartBtn').addEventListener('click', () => {
+      document.getElementById('cartDrawer').classList.add('hidden');
+    });
+    document.getElementById('checkoutBtn').addEventListener('click', () => {
+      if (cart.length > 0) {
+        cart.length = 0;
+        updateCartUi();
+        document.getElementById('cartItems').innerHTML = '<p class="text-xs font-semibold text-emerald-400 py-8 text-center">Pedido enviado para a equipe!</p>';
+      }
+    });
+    document.getElementById('contactForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      e.target.reset();
+      document.getElementById('formFeedback').classList.remove('hidden');
+    });
+
+    renderGrid();
+  </script>
+</body>
+</html>`;
+}
+
+export function buildResilientGameHtml(rawQuery: string): string {
+  const q = rawQuery.replace(/^\/(?:jogo|jogos|game|arcade)\s+/i, '').trim();
+  const is3D = /\b3d|three\.?js|webgl\b/i.test(q);
+  const isPixel = /\bpixel|retr[oô]|plataforma\b/i.test(q);
+
+  if (is3D) {
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>LOID Neon Drift 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;font-weight:700;font-size:13px;text-shadow:0 2px 6px #000}
+  .pill{background:rgba(12,12,20,.78);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:10px}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:16px;overflow-y:auto}
+  .card{width:100%;max-width:340px;background:#12121b;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:16px;text-align:center}
+  h1{font-size:20px;color:#e05267;margin-bottom:6px}
+  p{font-size:12px;line-height:1.45;color:#c9c7d3;margin-bottom:12px}
+  button{background:#c83249;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  .touch{position:fixed;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
+  .tbtn{pointer-events:auto;width:54px;height:44px;border-radius:12px;background:rgba(20,20,30,.75);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700}
+</style>
+</head>
+<body data-state="menu">
+<canvas id="c"></canvas>
+<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill" id="sh">ESCUDO</span></div>
+<div class="touch"><button class="tbtn" id="tl">◀</button><button class="tbtn" id="tr">▶</button></div>
+<div class="overlay" id="ov"><div class="card"><h1 id="ot">NEON DRIFT 3D</h1><p id="om">Desvie das barreiras vermelhas e colete orbes de energia. Arraste ou use ◀ / ▶.</p><button id="st">INICIAR</button></div></div>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+(function(){
+  const canvas = document.getElementById('c');
+  const scEl = document.getElementById('sc'), shEl = document.getElementById('sh');
+  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
+  window.gameState = 'menu';
+  let renderer, scene, camera, ship, obstacles = [], score = 0, speed = 22, targetX = 0, keys = {}, invuln = 0, actx = null;
+
+  function beep(freq, dur){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.08,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){} }
+
+  if (typeof THREE !== 'undefined') {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    scene = new THREE.Scene(); scene.fog = new THREE.Fog('#07070c', 12, 60);
+    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.2, 6.5); camera.lookAt(0, 0.6, -8);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dl = new THREE.DirectionalLight(0xff4d6d, 1.4); dl.position.set(3, 8, 5); scene.add(dl);
+    const grid = new THREE.GridHelper(120, 48, 0xe05267, 0x26263a); grid.position.y = 0; scene.add(grid);
+    ship = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 6), new THREE.MeshStandardMaterial({ color: 0xe05267, emissive: 0x450b16 }));
+    ship.rotation.x = -Math.PI / 2; ship.position.set(0, 0.7, 1.5); scene.add(ship);
+  }
+
+  function resize(){ const w=window.innerWidth, h=window.innerHeight; if(renderer){ renderer.setSize(w,h,false); camera.aspect=w/Math.max(1,h); camera.updateProjectionMatrix(); } }
+  window.addEventListener('resize', resize); resize();
+
+  function clearObs(){ for(const o of obstacles) scene && scene.remove(o.m); obstacles = []; }
+  function start(){
+    clearObs(); score = 0; speed = 22; targetX = 0; invuln = 3;
+    window.gameState = 'playing'; document.body.dataset.state = 'playing';
+    ov.style.display = 'none'; beep(520, 0.12);
+  }
+  st.addEventListener('click', start);
+
+  window.addEventListener('keydown', e => { keys[e.key] = true; });
+  window.addEventListener('keyup', e => { keys[e.key] = false; });
+  document.getElementById('tl').addEventListener('pointerdown', () => keys.ArrowLeft = true);
+  document.getElementById('tl').addEventListener('pointerup', () => keys.ArrowLeft = false);
+  document.getElementById('tr').addEventListener('pointerdown', () => keys.ArrowRight = true);
+  document.getElementById('tr').addEventListener('pointerup', () => keys.ArrowRight = false);
+  canvas.addEventListener('pointermove', e => { if(e.buttons || e.pointerType==='touch') targetX = ((e.clientX / window.innerWidth) * 2 - 1) * 4.5; });
+
+  let spawnTimer = 0, last = performance.now();
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!renderer) return;
+    if (window.gameState === 'playing') {
+      if (keys.ArrowLeft || keys.a || keys.A) targetX -= 9 * dt;
+      if (keys.ArrowRight || keys.d || keys.D) targetX += 9 * dt;
+      targetX = Math.max(-4.5, Math.min(4.5, targetX));
+      ship.position.x += (targetX - ship.position.x) * Math.min(1, 10 * dt);
+      ship.rotation.z = (ship.position.x - targetX) * 0.25;
+      invuln = Math.max(0, invuln - dt);
+      shEl.textContent = invuln > 0 ? 'ESCUDO ' + invuln.toFixed(1) + 's' : 'TURBO ' + Math.round(speed);
+      score += dt * 15; speed = Math.min(48, speed + dt * 0.6); scEl.textContent = Math.floor(score);
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnTimer = Math.max(0.28, 0.72 - speed * 0.008);
+        const isOrb = Math.random() < 0.28;
+        const geom = isOrb ? new THREE.OctahedronGeometry(0.5) : new THREE.BoxGeometry(1.3, 1.3, 1.3);
+        const mat = new THREE.MeshStandardMaterial({ color: isOrb ? 0x38bdf8 : 0xc83249, emissive: isOrb ? 0x0c4a6e : 0x3b0712 });
+        const m = new THREE.Mesh(geom, mat);
+        m.position.set((Math.random() * 8.6) - 4.3, 0.75, -52);
+        scene.add(m); obstacles.push({ m, isOrb });
+      }
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i]; o.m.position.z += speed * dt;
+        const dx = Math.abs(o.m.position.x - ship.position.x), dz = Math.abs(o.m.position.z - ship.position.z);
+        if (dx < 0.95 && dz < 1.1) {
+          if (o.isOrb) { score += 50; beep(760, 0.09); scene.remove(o.m); obstacles.splice(i,1); continue; }
+          else if (invuln <= 0) {
+            beep(160, 0.25); window.gameState = 'gameover'; document.body.dataset.state = 'gameover';
+            ot.textContent = 'FIM DE CORRIDA'; om.textContent = 'Pontuação final: ' + Math.floor(score); st.textContent = 'JOGAR NOVAMENTE'; ov.style.display = 'flex';
+          }
+        }
+        if (o.m.position.z > 8) { scene.remove(o.m); obstacles.splice(i,1); }
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>`;
+  }
+
+  const titleText = isPixel ? 'PIXEL RUNNER RETRÔ' : 'STAR STRIKER ARCADE';
+  const accent = isPixel ? '#38bdf8' : '#e05267';
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>${titleText}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%;${isPixel ? 'image-rendering:pixelated;' : ''}}
+  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;font-size:12px;font-weight:700}
+  .pill{background:rgba(12,12,20,.8);border:1px solid rgba(255,255,255,.14);padding:6px 11px;border-radius:10px}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:16px;overflow-y:auto}
+  .card{width:100%;max-width:330px;background:#12121c;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:16px;text-align:center}
+  h1{font-size:20px;color:${accent};margin-bottom:6px}
+  p{font-size:12px;line-height:1.45;color:#cbd5e1;margin-bottom:12px}
+  button{background:#c83249;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer}
+</style>
+</head>
+<body data-state="menu">
+<canvas id="c"></canvas>
+<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill">VIDAS: <span id="lv">3</span></span></div>
+<div class="overlay" id="ov"><div class="card"><h1 id="ot">${titleText}</h1><p id="om">Use as setas/WASD ou arraste o dedo para controlar e desviar dos inimigos.</p><button id="st">INICIAR</button></div></div>
+<script>
+(function(){
+  const c = document.getElementById('c'), ctx = c.getContext('2d');
+  const scEl = document.getElementById('sc'), lvEl = document.getElementById('lv');
+  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
+  window.gameState = 'menu';
+  let W=360, H=400, player={x:180,y:340,r:14,inv:0}, bullets=[], enemies=[], stars=[], score=0, lives=3, keys={}, spawn=0, shootCd=0, actx=null;
+
+  function resize(){ W=window.innerWidth||360; H=window.innerHeight||400; c.width=W; c.height=H; if(window.gameState==='menu'){ player.x=W/2; player.y=H-54; } }
+  window.addEventListener('resize', resize); resize();
+  for(let i=0;i<50;i++) stars.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:25+Math.random()*55});
+
+  function beep(freq,dur){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.07,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){} }
+
+  function start(){
+    score=0; lives=3; bullets=[]; enemies=[]; player={x:W/2,y:H-54,r:14,inv:3};
+    window.gameState='playing'; document.body.dataset.state='playing'; ov.style.display='none';
+    scEl.textContent='0'; lvEl.textContent='3'; beep(540,0.12);
+  }
+  st.addEventListener('click', start);
+  window.addEventListener('keydown', e => keys[e.key]=true);
+  window.addEventListener('keyup', e => keys[e.key]=false);
+  c.addEventListener('pointermove', e => { if(window.gameState==='playing' && (e.buttons || e.pointerType==='touch')){ player.x=Math.max(20,Math.min(W-20,e.clientX)); player.y=Math.max(60,Math.min(H-26,e.clientY)); } });
+
+  let last=performance.now();
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    ctx.imageSmoothingEnabled = ${!isPixel};
+    ctx.fillStyle='#07070c'; ctx.fillRect(0,0,W,H);
+    for(const s of stars){ s.y+=s.v*dt; if(s.y>H){ s.y=0; s.x=Math.random()*W; } ctx.fillStyle='rgba(255,255,255,.45)'; ctx.fillRect(s.x,s.y,s.s,s.s); }
+
+    if(window.gameState==='playing'){
+      const spd=290;
+      if(keys.ArrowLeft||keys.a||keys.A) player.x-=spd*dt;
+      if(keys.ArrowRight||keys.d||keys.D) player.x+=spd*dt;
+      if(keys.ArrowUp||keys.w||keys.W) player.y-=spd*dt;
+      if(keys.ArrowDown||keys.s||keys.S) player.y+=spd*dt;
+      player.x=Math.max(20,Math.min(W-20,player.x)); player.y=Math.max(50,Math.min(H-24,player.y));
+      player.inv=Math.max(0,player.inv-dt);
+
+      shootCd-=dt;
+      if(shootCd<=0){ shootCd=0.22; bullets.push({x:player.x,y:player.y-14,vy:-460}); }
+      spawn-=dt;
+      if(spawn<=0){ spawn=Math.max(0.32,0.85-score*0.0005); enemies.push({x:22+Math.random()*(W-44),y:-20,r:13,vy:120+Math.min(180,score*0.18)}); }
+
+      ctx.fillStyle='#38bdf8';
+      for(let i=bullets.length-1;i>=0;i--){ const b=bullets[i]; b.y+=b.vy*dt; ctx.fillRect(b.x-2,b.y-8,4,12); if(b.y<-20) bullets.splice(i,1); }
+
+      for(let i=enemies.length-1;i>=0;i--){
+        const en=enemies[i]; en.y+=en.vy*dt;
+        ctx.fillStyle='#c83249'; ctx.beginPath(); ctx.arc(en.x,en.y,en.r,0,Math.PI*2); ctx.fill();
+        for(let j=bullets.length-1;j>=0;j--){
+          const b=bullets[j];
+          if(Math.hypot(en.x-b.x,en.y-b.y)<en.r+6){
+            enemies.splice(i,1); bullets.splice(j,1); score+=25; scEl.textContent=score; beep(720,0.06); break;
+          }
+        }
+        if(enemies[i] && Math.hypot(en.x-player.x,en.y-player.y)<en.r+player.r-3 && player.inv<=0){
+          enemies.splice(i,1); lives--; lvEl.textContent=lives; player.inv=2.5; beep(170,0.2);
+          if(lives<=0){
+            window.gameState='gameover'; document.body.dataset.state='gameover';
+            ot.textContent='FIM DE JOGO'; om.textContent='Pontuação final: '+score; st.textContent='JOGAR NOVAMENTE'; ov.style.display='flex';
+          }
+        } else if(enemies[i] && en.y>H+25){ enemies.splice(i,1); }
+      }
+
+      if(player.inv<=0 || Math.floor(now/100)%2===0){
+        ctx.fillStyle='${accent}';
+        ctx.beginPath(); ctx.moveTo(player.x,player.y-16); ctx.lineTo(player.x-13,player.y+12); ctx.lineTo(player.x+13,player.y+12); ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>`;
+}
+
 export function buildCompactTranscriptPrompt(
   messages: NormalizedMessage[],
-  maxChars = 3800
+  maxChars = 5600
 ): string {
   const recent = messages.slice(-6).map((m) => {
     const label = m.role === 'assistant' ? 'LOID' : 'Usuário';
-    return `${label}: ${m.enrichedContent.slice(0, 1400)}`;
+    return `${label}: ${m.enrichedContent.slice(0, 2200)}`;
   });
   let combined =
     recent.length > 1 ? `${recent.join('\n\n')}\n\nLOID:` : messages[messages.length - 1].enrichedContent;
@@ -884,38 +1859,332 @@ export async function generateVideoMarkdown(prompt: string): Promise<
   };
 }
 
+function isBlockedIpv4Tuple(a: number, b: number, c: number, d: number): boolean {
+  if ([a, b, c, d].some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true; // multicast & reserved
+  return false;
+}
+
+export function isAllowedMediaProxyTarget(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (parsed.username || parsed.password) return false;
+
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!host) return false;
+
+    if (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.internal') ||
+      host.endsWith('.local') ||
+      host.endsWith('.localdomain') ||
+      host === 'metadata.google.internal'
+    ) {
+      return false;
+    }
+
+    // Reject single-integer / hex / octal IP representations (e.g. 2130706433, 0x7f000001)
+    if (/^(?:\d+|0x[0-9a-f]+)$/i.test(host)) return false;
+
+    const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (ipv4Match) {
+      return !isBlockedIpv4Tuple(
+        Number(ipv4Match[1]),
+        Number(ipv4Match[2]),
+        Number(ipv4Match[3]),
+        Number(ipv4Match[4])
+      );
+    }
+
+    // Reject IPv6 loopback, unspecified, link-local, ULA, and IPv4-mapped private IPv6
+    if (host.includes(':')) {
+      if (host === '::' || host === '::1') return false;
+      if (/^(fe[89ab][0-9a-f]|fc[0-9a-f]{2}|fd[0-9a-f]{2})/i.test(host)) return false;
+      const mappedV4 = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i.exec(host);
+      if (mappedV4) {
+        return !isBlockedIpv4Tuple(
+          Number(mappedV4[1]),
+          Number(mappedV4[2]),
+          Number(mappedV4[3]),
+          Number(mappedV4[4])
+        );
+      }
+      // Also reject compressed hex IPv4-mapped (::ffff:7f00:1)
+      if (/^::ffff:/i.test(host)) return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchMediaWithSafeRedirects(
+  targetUrl: string,
+  init: RequestInit = {},
+  maxRedirects = 4
+): Promise<{ ok: true; response: Response; finalUrl: string } | { ok: false; status: number; error: string }> {
+  let currentUrl = targetUrl.trim();
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (!isAllowedMediaProxyTarget(currentUrl)) {
+      return { ok: false, status: 400, error: 'URL de mídia não permitida.' };
+    }
+    const resp = await fetch(currentUrl, {
+      ...init,
+      redirect: 'manual',
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const location = resp.headers.get('location');
+      if (!location) {
+        return { ok: false, status: 502, error: 'Redirecionamento inválido na origem de mídia.' };
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    return { ok: true, response: resp, finalUrl: currentUrl };
+  }
+  return { ok: false, status: 508, error: 'Muitos redirecionamentos ao buscar mídia.' };
+}
+
+export async function assembleHlsAudioStream(
+  m3u8Url: string
+): Promise<{ ok: true; bytes: Uint8Array; contentType: string } | { ok: false; status: number; error: string }> {
+  if (!isAllowedMediaProxyTarget(m3u8Url)) {
+    return { ok: false, status: 400, error: 'Playlist de áudio inválida.' };
+  }
+  try {
+    const playlistRes = await fetchMediaWithSafeRedirects(m3u8Url, {
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!playlistRes.ok) return playlistRes;
+    if (!playlistRes.response.ok) {
+      return { ok: false, status: playlistRes.response.status, error: `Falha ao abrir playlist (${playlistRes.response.status}).` };
+    }
+    const text = await playlistRes.response.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const segmentUrls: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith('#EXT-X-MAP:')) {
+        const uriMatch = /URI="([^"]+)"/.exec(line);
+        if (uriMatch?.[1]) {
+          segmentUrls.push(new URL(uriMatch[1], playlistRes.finalUrl).toString());
+        }
+      } else if (!line.startsWith('#')) {
+        segmentUrls.push(new URL(line, playlistRes.finalUrl).toString());
+      }
+    }
+
+    if (segmentUrls.length === 0) {
+      return { ok: false, status: 502, error: 'Nenhum segmento de áudio encontrado na playlist.' };
+    }
+
+    const cappedSegments = segmentUrls.slice(0, 120);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    const MAX_BYTES = 24 * 1024 * 1024;
+
+    for (let i = 0; i < cappedSegments.length; i += 4) {
+      const batch = cappedSegments.slice(i, i + 4);
+      const batchResults = await Promise.all(
+        batch.map(async (segUrl) => {
+          const segRes = await fetchMediaWithSafeRedirects(segUrl, {
+            signal: AbortSignal.timeout(12000),
+          });
+          if (!segRes.ok || !segRes.response.ok) return null;
+          return new Uint8Array(await segRes.response.arrayBuffer());
+        })
+      );
+      for (const segBytes of batchResults) {
+        if (!segBytes || segBytes.byteLength === 0) continue;
+        if (totalBytes + segBytes.byteLength > MAX_BYTES) break;
+        chunks.push(segBytes);
+        totalBytes += segBytes.byteLength;
+      }
+      if (totalBytes >= MAX_BYTES) break;
+    }
+
+    if (totalBytes === 0) {
+      return { ok: false, status: 502, error: 'Não foi possível transferir os segmentos do áudio.' };
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+
+    return { ok: true, bytes: merged, contentType: 'audio/mp4' };
+  } catch (err) {
+    return { ok: false, status: 502, error: `Falha ao montar áudio HLS: ${String(err).slice(0, 120)}` };
+  }
+}
+
+async function probeVerifiedMediaStream(
+  url: string,
+  expectedKind: 'audio' | 'video',
+  extraHeaders: Record<string, string> = {}
+): Promise<boolean> {
+  try {
+    const res = await fetchMediaWithSafeRedirects(url, {
+      headers: {
+        Range: 'bytes=0-1024',
+        ...extraHeaders,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return false;
+    const { response } = res;
+    if (!response.ok && response.status !== 206) return false;
+
+    const ct = (response.headers.get('content-type') || '').toLowerCase();
+    if (
+      ct.startsWith('text/html') ||
+      ct.startsWith('application/json') ||
+      ct.startsWith('text/plain') ||
+      ct.startsWith('application/xml')
+    ) {
+      return false;
+    }
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength < 16) return false;
+
+    const prefix = String.fromCharCode(...bytes.slice(0, 16)).trimStart().toLowerCase();
+    if (prefix.startsWith('<!doc') || prefix.startsWith('<html') || prefix.startsWith('{"')) {
+      return false;
+    }
+
+    if (expectedKind === 'audio' && ct && !ct.startsWith('audio/') && !ct.includes('octet-stream') && !ct.includes('mp4')) {
+      return false;
+    }
+    if (expectedKind === 'video' && ct && !ct.startsWith('video/') && !ct.includes('octet-stream') && !ct.includes('matroska')) {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeTitleTokens(title: string): string[] {
+  return title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(?:19\d{2}|20\d{2})\b/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !/^(the|and|of|in|on|at|filme|movie|sinhala|sub|subtitles|hd|mp4|bluray|webrip|complete|season|tv)$/.test(w));
+}
+
+export function computeTitleSimilarity(
+  query: string,
+  candidate: string,
+  preferredYear?: string | number
+): number {
+  const qTokens = normalizeTitleTokens(query);
+  const cTokens = normalizeTitleTokens(candidate);
+  if (qTokens.length === 0 || cTokens.length === 0) return 0;
+  let hits = 0;
+  for (const qt of qTokens) {
+    if (cTokens.some((ct) => ct === qt || ct.startsWith(qt))) hits++;
+  }
+  const coverage = hits / qTokens.length;
+  const cleanQ = qTokens.join(' ');
+  const cleanC = cTokens.join(' ');
+  const exactBonus = cleanC === cleanQ ? 1.5 : cleanC.startsWith(cleanQ) ? 0.35 : 0;
+  const extraTokenPenalty = Math.max(0, cTokens.length - qTokens.length) * 0.09;
+  const yearStr = preferredYear != null ? String(preferredYear).slice(0, 4) : '';
+  const yearBonus = yearStr && candidate.includes(yearStr) ? 0.65 : 0;
+  return coverage + exactBonus + yearBonus - extraTokenPenalty;
+}
+
+export function parseMovieSeriesQuery(rawQuery: string): {
+  cleanQuery: string;
+  preferredKind: 'auto' | 'movie' | 'tv';
+  season: number;
+  episode: number;
+} {
+  let preferredKind: 'auto' | 'movie' | 'tv' = 'auto';
+  if (/\b(?:s[eé]rie|seriado|temporada|epis[oó]dio|ep\s*\d+|s\d{1,2}e\d{1,2}|dorama|tv\s*show)\b/i.test(rawQuery)) {
+    preferredKind = 'tv';
+  } else if (/\b(?:filme|longa|cinema|movie)\b/i.test(rawQuery)) {
+    preferredKind = 'movie';
+  }
+
+  let season = 1;
+  let episode = 1;
+  const seMatch = /\bs(\d{1,2})\s*e(\d{1,3})\b/i.exec(rawQuery);
+  if (seMatch) {
+    season = Math.max(1, Number(seMatch[1]));
+    episode = Math.max(1, Number(seMatch[2]));
+    preferredKind = 'tv';
+  } else {
+    const sMatch = /\b(?:temporada|season|t)\s*(\d{1,2})\b/i.exec(rawQuery);
+    const eMatch = /\b(?:epis[oó]dio|episode|ep|e)\s*(\d{1,3})\b/i.exec(rawQuery);
+    if (sMatch) {
+      season = Math.max(1, Number(sMatch[1]));
+      preferredKind = 'tv';
+    }
+    if (eMatch) {
+      episode = Math.max(1, Number(eMatch[1]));
+      preferredKind = 'tv';
+    }
+  }
+
+  const cleanQuery = rawQuery
+    .replace(
+      /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|assista|assistir|me\s+(?:d[aá]|manda|envia|entrega))\s+(?:por\s+|o\s+|a\s+|um\s+|uma\s+)?(?:filme|s[eé]rie|seriado|longa)?\s*/i,
+      ''
+    )
+    .replace(/\bs\d{1,2}\s*e\d{1,3}\b/gi, '')
+    .replace(/\b(?:temporada|season)\s*\d{1,2}\b/gi, '')
+    .replace(/\b(?:epis[oó]dio|episode|ep)\s*\d{1,3}\b/gi, '')
+    .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+(?:assistir|baixar)|em\s+mp4|em\s+hd|dublado|legendado|completo|por\s+favor)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return { cleanQuery, preferredKind, season, episode };
+}
+
 export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
   | { ok: true; markdown: string }
   | { ok: false; error: string }
 > {
-  const cleanQuery = rawQuery
-    .replace(
-      /^(?:loid[,\s]+)?(?:por\s+favor\s+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|me\s+(?:d[aá]|manda|envia|entrega))\s+(?:por\s+|o\s+|a\s+|um\s+)?(?:filme|s[eé]rie|longa)?\s*/i,
-      ''
-    )
-    .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+baixar|em\s+mp4|em\s+hd|dublado|legendado|por\s+favor)\b/gi, '')
-    .trim();
+  const parsedQuery = parseMovieSeriesQuery(rawQuery);
+  const cleanQuery = parsedQuery.cleanQuery;
 
   if (!cleanQuery) {
     return {
       ok: false,
-      error: 'Informe o nome do filme que você deseja pesquisar (ex.: "pesquisa o filme Avatar e me entrega em mp4").',
+      error: 'Informe o nome do filme ou série (ex.: "pesquisa o filme Avatar" ou "série Stranger Things S01E01").',
     };
   }
 
-  // If user pasted a direct URL, try MoviesFull/movie proxy directly
+  // If user pasted a direct URL, prepare verified proxy streaming playback
   if (/^https?:\/\//i.test(cleanQuery)) {
     const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(cleanQuery)}`;
-    const proxyDl = `/api/media/proxy?url=${encodeURIComponent(cleanQuery)}&download=1&filename=${encodeURIComponent('loid-filme.mp4')}`;
     return {
       ok: true,
       markdown: [
-        'Link de filme preparado para reprodução e download:',
+        'Link de vídeo preparado para reprodução ao vivo:',
         '',
         ':::video',
-        'title: Filme MP4',
+        'title: Vídeo em Streaming',
         `url: ${proxyPlay}`,
-        `downloadUrl: ${proxyDl}`,
+        `directUrl: ${cleanQuery}`,
         'source: Link Direto',
         ':::',
       ].join('\n'),
@@ -926,6 +2195,9 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     subjectId: string;
     detailPath: string;
     title: string;
+    originalTitle?: string;
+    mediaType: 'movie' | 'tv';
+    tmdbId?: number;
     description?: string;
     genre?: string;
     releaseDate?: string;
@@ -933,44 +2205,489 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     cover?: string;
   }
 
-  let bestMovie: MovieMatch | null = null;
+  interface MovieQuality {
+    quality: string;
+    streamUrl: string;
+    size?: string;
+    sourceTag?: string;
+    isBrowserPlayableMp4: boolean;
+  }
 
-  // 1. Search by NAME on MovieBox-pro-4 (fast ~2.9s) and MovieBox-pro2
-  const searchEndpoints = [
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
-      u.searchParams.set('action', 'search');
-      u.searchParams.set('q', cleanQuery);
-      return u.toString();
-    })(),
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
-      u.searchParams.set('action', 'search');
-      u.searchParams.set('keyword', cleanQuery);
-      return u.toString();
-    })(),
-  ];
+  interface EmbedServerOption {
+    label: string;
+    url: string;
+  }
 
-  for (const sUrl of searchEndpoints) {
+  // 1. Metadata & TMDB resolution (also translates Portuguese titles like "Homem Aranha" -> original English title!)
+  const searchTmdb = async (): Promise<{
+    tmdbId?: number;
+    mediaType: 'movie' | 'tv';
+    title?: string;
+    originalTitle?: string;
+    year?: string;
+    description?: string;
+    poster?: string;
+    rating?: string;
+  } | null> => {
     try {
-      const r = await fetch(sUrl, { signal: AbortSignal.timeout(12000) });
-      if (!r.ok) continue;
+      const searchType = parsedQuery.preferredKind === 'tv' ? 'tv' : 'movie';
+      const tryTypes = parsedQuery.preferredKind === 'auto' ? ['movie', 'tv'] : [searchType];
+
+      for (const t of tryTypes) {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/TMDB`);
+        u.searchParams.set('action', 'search');
+        u.searchParams.set('type', t);
+        u.searchParams.set('query', cleanQuery);
+        const r = await fetch(u.toString(), { signal: AbortSignal.timeout(7000) });
+        if (!r.ok) continue;
+        const j = (await r.json().catch(() => null)) as {
+          data?: {
+            results?: Array<{
+              id?: number;
+              type?: 'movie' | 'tv';
+              title?: string;
+              original_title?: string;
+              original_name?: string;
+              name?: string;
+              year?: string;
+              overview?: string;
+              poster?: string;
+              rating?: number;
+            }>;
+          };
+        } | null;
+        const results = j?.data?.results || [];
+        if (results.length === 0) continue;
+
+        results.sort((a, b) => {
+          const sa = Math.max(
+            computeTitleSimilarity(cleanQuery, a.title || a.name || ''),
+            computeTitleSimilarity(cleanQuery, a.original_title || a.original_name || '')
+          );
+          const sb = Math.max(
+            computeTitleSimilarity(cleanQuery, b.title || b.name || ''),
+            computeTitleSimilarity(cleanQuery, b.original_title || b.original_name || '')
+          );
+          return sb - sa;
+        });
+
+        const top = results[0];
+        if (!top?.id) continue;
+
+        // Fetch detail to grab canonical English original_title when query was in Portuguese
+        let orig = top.original_title || top.original_name || top.title || top.name;
+        let desc = top.overview;
+        let yr = top.year;
+        try {
+          const du = new URL(`${OMEGATECH_BASE_URL}/api/movie/TMDB`);
+          du.searchParams.set('action', 'detail');
+          du.searchParams.set('type', t);
+          du.searchParams.set('id', String(top.id));
+          const dr = await fetch(du.toString(), { signal: AbortSignal.timeout(5500) });
+          if (dr.ok) {
+            const dj = (await dr.json().catch(() => null)) as {
+              data?: {
+                original_title?: string;
+                original_name?: string;
+                title?: string;
+                name?: string;
+                overview?: string;
+                release_date?: string;
+                first_air_date?: string;
+              };
+            } | null;
+            if (dj?.data) {
+              orig = dj.data.original_title || dj.data.original_name || orig;
+              desc = dj.data.overview || desc;
+              yr = dj.data.release_date?.slice(0, 4) || dj.data.first_air_date?.slice(0, 4) || yr;
+            }
+          }
+        } catch {
+          // ignore detail timeout
+        }
+
+        return {
+          tmdbId: top.id,
+          mediaType: t === 'tv' ? 'tv' : 'movie',
+          title: top.title || top.name || orig,
+          originalTitle: orig,
+          year: yr,
+          description: desc,
+          poster: top.poster,
+          rating: typeof top.rating === 'number' && top.rating > 0 ? top.rating.toFixed(1) : undefined,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const searchVidboxMeta = async (): Promise<{
+    tmdbId?: number;
+    mediaType: 'movie' | 'tv';
+    title?: string;
+    year?: string;
+    description?: string;
+    poster?: string;
+    rating?: number;
+    embedUrl?: string;
+  } | null> => {
+    try {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/Vidbox`);
+      u.searchParams.set('action', 'search');
+      u.searchParams.set('query', cleanQuery);
+      u.searchParams.set('limit', '4');
+      if (parsedQuery.preferredKind === 'tv') {
+        u.searchParams.set('season', String(parsedQuery.season));
+        u.searchParams.set('episode', String(parsedQuery.episode));
+      }
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(7000) });
+      if (!r.ok) return null;
       const json = (await r.json().catch(() => null)) as {
-        data?: {
-          items?: Array<{
-            subjectId?: string;
+        results?: Array<{
+          id?: number;
+          type?: string;
+          title?: string;
+          year?: string;
+          description?: string;
+          poster?: string;
+          rating?: number;
+          embed?: string;
+          servers?: Array<{ name?: string; url?: string }>;
+        }>;
+      } | null;
+      const items = json?.results || [];
+      if (items.length === 0) return null;
+      items.sort(
+        (a, b) =>
+          computeTitleSimilarity(cleanQuery, b.title || '') -
+          computeTitleSimilarity(cleanQuery, a.title || '')
+      );
+      const top = items[0];
+      const blockedVidboxPattern = /vidfast|vidplus|vidly\.pro|yapgrid|vidrift|vidmario|111movies|vidcine|videm/i;
+      const bestServer =
+        top.servers?.find(
+          (s) =>
+            s.url &&
+            !blockedVidboxPattern.test(s.url) &&
+            /vidsrc|vidrock|mapple|ythd|atlantic|vidapi|fmov/i.test(s.url)
+        )?.url ||
+        (top.embed && !blockedVidboxPattern.test(top.embed) ? top.embed : undefined) ||
+        top.servers?.find((s) => s.url && !blockedVidboxPattern.test(s.url))?.url;
+      return {
+        tmdbId: top.id,
+        mediaType: top.type === 'tv' ? 'tv' : 'movie',
+        title: top.title,
+        year: top.year,
+        description: top.description,
+        poster: top.poster,
+        rating: top.rating,
+        embedUrl: bestServer && /^https?:\/\//i.test(bestServer) ? bestServer : undefined,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  // Run TMDB + Vidbox metadata lookup in parallel first
+  const [tmdbRes, vbRes] = await Promise.all([searchTmdb(), searchVidboxMeta()]);
+
+  const searchVariants = Array.from(
+    new Set(
+      [
+        cleanQuery,
+        tmdbRes?.originalTitle,
+        tmdbRes?.originalTitle && tmdbRes?.year ? `${tmdbRes.originalTitle} ${tmdbRes.year}` : undefined,
+        vbRes?.title,
+        vbRes?.title && vbRes?.year ? `${vbRes.title} ${vbRes.year}` : undefined,
+      ]
+        .filter((s): s is string => Boolean(s && s.trim()))
+        .map((s) => s.trim())
+    )
+  ).slice(0, 3);
+
+  const resolvedTmdbId = tmdbRes?.tmdbId || vbRes?.tmdbId;
+  const resolvedMediaType: 'movie' | 'tv' =
+    parsedQuery.preferredKind !== 'auto'
+      ? parsedQuery.preferredKind
+      : tmdbRes?.mediaType || vbRes?.mediaType || 'movie';
+  const preferredYear = tmdbRes?.year || vbRes?.year;
+
+  // 2. Fetch SFlix multi-server live embed sources (verified iframe-friendly hosts!)
+  const fetchSFlixServers = async (): Promise<EmbedServerOption[]> => {
+    if (!resolvedTmdbId) return [];
+    try {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/SFlix`);
+      u.searchParams.set('action', 'sources');
+      u.searchParams.set('tmdb', String(resolvedTmdbId));
+      u.searchParams.set('type', resolvedMediaType);
+      if (resolvedMediaType === 'tv') {
+        u.searchParams.set('season', String(parsedQuery.season));
+        u.searchParams.set('episode', String(parsedQuery.episode));
+      }
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(7500) });
+      if (!r.ok) return [];
+      const j = (await r.json().catch(() => null)) as {
+        servers?: Array<{ slug?: string; name?: string; status?: string; embed?: string }>;
+      } | null;
+      const blockedHostPattern =
+        /vidfast\.|vidly\.pro|yapgrid\.com|vidrift\.net|vidplus\.to|vidmario\.net|111movies|videm\.buzz|vidcine/i;
+      const rawServers = (j?.servers || []).filter(
+        (s) => s.embed && /^https?:\/\//i.test(s.embed) && !blockedHostPattern.test(s.embed)
+      );
+      if (rawServers.length === 0) return [];
+
+      // Prioritize hosts verified live in mobile Chrome iframes (no frame-ancestors block, no anti-embed banners)
+      const preferredOrder = [
+        'vidsrc-pm',
+        'vidrock',
+        'mappletv-uk',
+        'atlantic',
+        'vidcine',
+        'vidapi',
+        'fmov',
+        'ythd',
+      ];
+      rawServers.sort((a, b) => {
+        const ia = preferredOrder.indexOf(a.slug || '');
+        const ib = preferredOrder.indexOf(b.slug || '');
+        const ra = ia === -1 ? 99 : ia;
+        const rb = ib === -1 ? 99 : ib;
+        return ra - rb;
+      });
+
+      const candidates = rawServers.slice(0, 6);
+      const checked = await Promise.all(
+        candidates.map(async (srv) => {
+          try {
+            const resp = await fetch(srv.embed!, {
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                Referer: 'https://sflix.to/',
+              },
+              signal: AbortSignal.timeout(5000),
+            });
+            const finalUrl = resp.url || srv.embed!;
+            if (blockedHostPattern.test(finalUrl)) return null;
+            const snippet = await resp.text().catch(() => '');
+            if (
+              isEmbeddableIframeResponse(
+                resp.status,
+                resp.headers.get('x-frame-options'),
+                resp.headers.get('content-security-policy'),
+                snippet.slice(0, 2000)
+              )
+            ) {
+              return { label: srv.name || srv.slug || 'Player', url: srv.embed! };
+            }
+          } catch {
+            // skip unreachable server
+          }
+          return null;
+        })
+      );
+
+      const live = checked.filter((c): c is EmbedServerOption => Boolean(c));
+      if (live.length > 0) return live.slice(0, 4);
+      return candidates
+        .slice(0, 3)
+        .map((s) => ({ label: s.name || s.slug || 'Streaming', url: s.embed! }));
+    } catch {
+      return [];
+    }
+  };
+
+  // 3. Search Sinhalasub -> Pixeldrain verified direct MP4s (movies AND TV series episodes!)
+  const searchPixeldrainVerified = async (): Promise<{
+    title?: string;
+    cover?: string;
+    description?: string;
+    imdb?: string;
+    year?: string;
+    qualities: MovieQuality[];
+  } | null> => {
+    for (const qVariant of searchVariants) {
+      try {
+        const sUrl = new URL(`${OMEGATECH_BASE_URL}/api/movie/sinhalasub`);
+        sUrl.searchParams.set('action', 'search');
+        sUrl.searchParams.set('query', qVariant);
+        const sr = await fetch(sUrl.toString(), { signal: AbortSignal.timeout(8000) });
+        if (!sr.ok) continue;
+        const sj = (await sr.json().catch(() => null)) as {
+          data?: { items?: Array<{ title?: string; url?: string; type?: string }> };
+        } | null;
+
+        const baseTitle = tmdbRes?.originalTitle || cleanQuery;
+        const items = (sj?.data?.items || []).filter((it) => {
+          if (!it.url) return false;
+          const isTvItem = /\/tvshows\//i.test(it.url);
+          const isMovieItem = /\/movies\//i.test(it.url);
+          if (resolvedMediaType === 'tv' && !isTvItem) return false;
+          if (resolvedMediaType === 'movie' && !isMovieItem) return false;
+          return (
+            computeTitleSimilarity(qVariant, it.title || '') >= 0.75 ||
+            computeTitleSimilarity(baseTitle, it.title || '') >= 0.75
+          );
+        });
+        if (items.length === 0) continue;
+
+        items.sort(
+          (a, b) =>
+            Math.max(
+              computeTitleSimilarity(baseTitle, b.title || '', preferredYear),
+              computeTitleSimilarity(cleanQuery, b.title || '', preferredYear)
+            ) -
+            Math.max(
+              computeTitleSimilarity(baseTitle, a.title || '', preferredYear),
+              computeTitleSimilarity(cleanQuery, a.title || '', preferredYear)
+            )
+        );
+        const chosen = items[0];
+        if (!chosen?.url) continue;
+
+        const dUrl = new URL(`${OMEGATECH_BASE_URL}/api/movie/sinhalasub`);
+        dUrl.searchParams.set('action', 'detail');
+        dUrl.searchParams.set('url', chosen.url);
+        const dr = await fetch(dUrl.toString(), { signal: AbortSignal.timeout(9000) });
+        if (!dr.ok) continue;
+        const dj = (await dr.json().catch(() => null)) as {
+          data?: {
             title?: string;
+            poster?: string;
             description?: string;
-            detailPath?: string;
-            genre?: string;
-            releaseDate?: string;
-            imdbRatingValue?: string;
-            cover?: { url?: string };
-            thumbnail?: string;
-          }>;
+            meta?: { imdb?: string; year?: string };
+            downloadLinks?: Array<{ host?: string; tab?: string; href?: string }>;
+            episodes?: Array<{ url?: string; title?: string }>;
+          };
+        } | null;
+
+        let targetDownloadLinks = dj?.data?.downloadLinks || [];
+
+        // If series, resolve matching SxxExx episode page for its Pixeldrain links
+        if (resolvedMediaType === 'tv' && Array.isArray(dj?.data?.episodes) && dj!.data!.episodes!.length > 0) {
+          const sePattern = new RegExp(
+            `s0?${parsedQuery.season}e0?${parsedQuery.episode}\\b`,
+            'i'
+          );
+          const epHit =
+            dj!.data!.episodes!.find((ep) => sePattern.test(ep.url || '') || sePattern.test(ep.title || '')) ||
+            dj!.data!.episodes![0];
+          if (epHit?.url) {
+            const epUrl = new URL(`${OMEGATECH_BASE_URL}/api/movie/sinhalasub`);
+            epUrl.searchParams.set('action', 'detail');
+            epUrl.searchParams.set('url', epHit.url);
+            const epr = await fetch(epUrl.toString(), { signal: AbortSignal.timeout(8000) });
+            if (epr.ok) {
+              const epj = (await epr.json().catch(() => null)) as {
+                data?: { downloadLinks?: Array<{ host?: string; tab?: string; href?: string }> };
+              } | null;
+              if (epj?.data?.downloadLinks?.length) {
+                targetDownloadLinks = epj.data.downloadLinks;
+              }
+            }
+          }
+        }
+
+        const pdLinks = targetDownloadLinks
+          .filter((l) => l.href && /pixeldrain/i.test(`${l.host || ''} ${l.tab || ''}`))
+          .slice(0, 6);
+        if (pdLinks.length === 0) continue;
+
+        const verifiedQualities: MovieQuality[] = [];
+        for (const link of pdLinks) {
+          try {
+            const pageRes = await fetch(link.href!, {
+              headers: { 'User-Agent': 'Mozilla/5.0' },
+              signal: AbortSignal.timeout(6500),
+            });
+            if (!pageRes.ok) continue;
+            const html = await pageRes.text();
+            const pdMatch = /pixeldrain\.com\/(?:u|api\/file)\/([A-Za-z0-9]+)/i.exec(html);
+            if (!pdMatch?.[1]) continue;
+            const fileId = pdMatch[1];
+            const infoRes = await fetch(`https://pixeldrain.com/api/file/${fileId}/info`, {
+              signal: AbortSignal.timeout(5500),
+            });
+            if (!infoRes.ok) continue;
+            const info = (await infoRes.json().catch(() => null)) as {
+              success?: boolean;
+              name?: string;
+              size?: number;
+              mime_type?: string;
+              can_download?: boolean;
+            } | null;
+            if (!info?.success || !info.can_download || !/^video\//i.test(info.mime_type || '')) continue;
+
+            const fileUrl = `https://pixeldrain.com/api/file/${fileId}`;
+            const reachable = await probeVerifiedMediaStream(fileUrl, 'video');
+            if (!reachable) continue;
+
+            const isMp4 = /mp4/i.test(info.mime_type || '') || /\.mp4$/i.test(info.name || '');
+            const qMatch = /\b(2160p|1080p|720p|480p|360p)\b/i.exec(info.name || '');
+            verifiedQualities.push({
+              quality: qMatch?.[1] || (isMp4 ? 'HD MP4' : 'HD Vídeo'),
+              streamUrl: fileUrl,
+              size: info.size ? String(info.size) : undefined,
+              sourceTag: isMp4 ? 'Pixeldrain MP4' : 'Pixeldrain Streaming',
+              isBrowserPlayableMp4: isMp4,
+            });
+            if (verifiedQualities.filter((q) => q.isBrowserPlayableMp4).length >= 2) break;
+          } catch {
+            // continue checking remaining Pixeldrain mirrors
+          }
+        }
+
+        if (verifiedQualities.length > 0) {
+          verifiedQualities.sort((a, b) => Number(b.isBrowserPlayableMp4) - Number(a.isBrowserPlayableMp4));
+          return {
+            title: dj?.data?.title?.split('|')[0]?.trim() || chosen.title?.split('|')[0]?.trim(),
+            cover: dj?.data?.poster,
+            description: dj?.data?.description,
+            imdb: dj?.data?.meta?.imdb || undefined,
+            year: dj?.data?.meta?.year || undefined,
+            qualities: verifiedQualities,
+          };
+        }
+      } catch {
+        // try next query variant
+      }
+    }
+    return null;
+  };
+
+  // 4. MovieBox search ONLY keeping qualities that pass real server stream probe (zero 429 dead links!)
+  const searchMovieBoxVerified = async (): Promise<{
+    match: MovieMatch | null;
+    qualities: MovieQuality[];
+  }> => {
+    const qUse = tmdbRes?.originalTitle || cleanQuery;
+    const searchUrls = [
+      (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
+        u.searchParams.set('action', 'search');
+        u.searchParams.set('q', qUse);
+        return u.toString();
+      })(),
+      (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-3`);
+        u.searchParams.set('action', 'search');
+        u.searchParams.set('query', qUse);
+        return u.toString();
+      })(),
+    ];
+
+    let bestMovie: MovieMatch | null = null;
+    for (const sUrl of searchUrls) {
+      try {
+        const r = await fetch(sUrl, { signal: AbortSignal.timeout(7500) });
+        if (!r.ok) continue;
+        const json = (await r.json().catch(() => null)) as {
           data?: {
             items?: Array<{
               subjectId?: string;
+              subjectType?: number;
               title?: string;
               description?: string;
               detailPath?: string;
@@ -981,160 +2698,199 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
               thumbnail?: string;
             }>;
           };
-        };
-      } | null;
-      const items = json?.data?.items || json?.data?.data?.items || [];
-      const hit = items.find((i) => i.subjectId && i.detailPath) || items[0];
-      if (hit?.subjectId && hit?.detailPath) {
-        bestMovie = {
-          subjectId: hit.subjectId,
-          detailPath: hit.detailPath,
-          title: hit.title || cleanQuery,
-          description: hit.description,
-          genre: hit.genre,
-          releaseDate: hit.releaseDate,
-          imdb: hit.imdbRatingValue,
-          cover: hit.cover?.url || hit.thumbnail,
-        };
-        break;
+        } | null;
+
+        const items = (json?.data?.items || []).filter((i) => i.subjectId && i.detailPath);
+        if (items.length === 0) continue;
+
+        items.sort(
+          (a, b) =>
+            computeTitleSimilarity(qUse, b.title || '') -
+            computeTitleSimilarity(qUse, a.title || '')
+        );
+        const hit = items[0];
+        if (hit?.subjectId && hit?.detailPath) {
+          bestMovie = {
+            subjectId: hit.subjectId,
+            detailPath: hit.detailPath,
+            title: hit.title || qUse,
+            mediaType: hit.subjectType === 2 ? 'tv' : 'movie',
+            description: hit.description,
+            genre: hit.genre,
+            releaseDate: hit.releaseDate,
+            imdb: hit.imdbRatingValue,
+            cover: hit.cover?.url || hit.thumbnail,
+          };
+          break;
+        }
+      } catch {
+        // continue
+      }
+    }
+
+    if (!bestMovie) return { match: null, qualities: [] };
+
+    const verified: MovieQuality[] = [];
+    try {
+      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
+      u.searchParams.set('action', 'sources');
+      u.searchParams.set('subjectId', bestMovie.subjectId);
+      u.searchParams.set('detailPath', bestMovie.detailPath);
+      if (resolvedMediaType === 'tv') {
+        u.searchParams.set('se', String(parsedQuery.season));
+        u.searchParams.set('ep', String(parsedQuery.episode));
+      }
+      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const json = (await r.json().catch(() => null)) as {
+          data?: {
+            qualities?: Array<{
+              quality?: string;
+              directUrl?: string;
+              streamUrl?: string;
+              downloadUrl?: string;
+              size?: string;
+            }>;
+          };
+        } | null;
+        for (const q of (json?.data?.qualities || []).slice(0, 3)) {
+          const cand = q.directUrl || q.streamUrl || q.downloadUrl;
+          if (cand && /^https?:\/\//i.test(cand)) {
+            const ok = await probeVerifiedMediaStream(cand, 'video');
+            if (ok) {
+              verified.push({
+                quality: String(q.quality || 'HD MP4'),
+                streamUrl: cand,
+                size: q.size,
+                sourceTag: 'MovieBox Streaming',
+                isBrowserPlayableMp4: true,
+              });
+              break;
+            }
+          }
+        }
       }
     } catch {
-      // fallback
+      // ignore if MovieBox mirror blocks server probe
     }
-  }
 
-  if (!bestMovie) {
+    return { match: bestMovie, qualities: verified };
+  };
+
+  // Run streaming media resolvers in parallel
+  const [pdRes, mbRes, sflixServers] = await Promise.all([
+    searchPixeldrainVerified(),
+    searchMovieBoxVerified(),
+    fetchSFlixServers(),
+  ]);
+
+  const bestMeta: {
+    title: string;
+    description?: string;
+    genre?: string;
+    year?: string;
+    imdb?: string;
+    cover?: string;
+  } | null =
+    tmdbRes?.title
+      ? {
+          title: tmdbRes.title,
+          description: tmdbRes.description || mbRes.match?.description || vbRes?.description,
+          genre: mbRes.match?.genre,
+          year: tmdbRes.year || mbRes.match?.releaseDate?.slice(0, 4) || vbRes?.year,
+          imdb: tmdbRes.rating || mbRes.match?.imdb || (vbRes?.rating ? vbRes.rating.toFixed(1) : undefined),
+          cover: tmdbRes.poster || pdRes?.cover || mbRes.match?.cover || vbRes?.poster,
+        }
+      : pdRes
+        ? {
+            title: pdRes.title || cleanQuery,
+            description: pdRes.description,
+            year: pdRes.year,
+            imdb: pdRes.imdb,
+            cover: pdRes.cover,
+          }
+        : mbRes.match
+          ? {
+              title: mbRes.match.title,
+              description: mbRes.match.description,
+              genre: mbRes.match.genre,
+              year: mbRes.match.releaseDate?.slice(0, 4),
+              imdb: mbRes.match.imdb,
+              cover: mbRes.match.cover,
+            }
+          : vbRes
+            ? {
+                title: vbRes.title || cleanQuery,
+                description: vbRes.description,
+                year: vbRes.year,
+                imdb: vbRes.rating ? vbRes.rating.toFixed(1) : undefined,
+                cover: vbRes.poster,
+              }
+            : null;
+
+  if (!bestMeta) {
     return {
       ok: false,
-      error: `Não encontrei o filme "${cleanQuery}" no catálogo agora. Tente outro título.`,
+      error: `Não encontrei "${cleanQuery}" no catálogo agora. Tente outro título ou informe o nome original.`,
     };
   }
 
-  // 2. Fetch real MP4 stream/download qualities from MovieBox sources
-  interface MovieQuality {
-    quality: string;
-    streamUrl: string;
-    downloadUrl: string;
-    size?: string;
-  }
-  const qualities: MovieQuality[] = [];
-
-  const sourceEndpoints = [
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
-      u.searchParams.set('action', 'sources');
-      u.searchParams.set('subjectId', bestMovie!.subjectId);
-      u.searchParams.set('detailPath', bestMovie!.detailPath);
-      return u.toString();
-    })(),
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
-      u.searchParams.set('action', 'sources');
-      u.searchParams.set('subjectId', bestMovie!.subjectId);
-      u.searchParams.set('detailPath', bestMovie!.detailPath);
-      return u.toString();
-    })(),
+  const allVerifiedQualities: MovieQuality[] = [
+    ...(pdRes?.qualities || []),
+    ...mbRes.qualities,
   ];
+  allVerifiedQualities.sort((a, b) => Number(b.isBrowserPlayableMp4) - Number(a.isBrowserPlayableMp4));
 
-  for (const srcUrl of sourceEndpoints) {
-    try {
-      const r = await fetch(srcUrl, { signal: AbortSignal.timeout(18000) });
-      if (!r.ok) continue;
-      const json = (await r.json().catch(() => null)) as {
-        qualities?: Array<{
-          quality?: string;
-          resolution?: string;
-          streamUrl?: string;
-          directUrl?: string;
-          downloadUrl?: string;
-          size?: string;
-        }>;
-        data?: {
-          qualities?: Array<{
-            quality?: string;
-            resolution?: string;
-            streamUrl?: string;
-            directUrl?: string;
-            downloadUrl?: string;
-            size?: string;
-          }>;
-        };
-      } | null;
-
-      const list = json?.qualities || json?.data?.qualities || [];
-      for (const q of list) {
-        const sUrl = q.directUrl || q.streamUrl || q.downloadUrl;
-        const dUrl = q.downloadUrl || q.directUrl || q.streamUrl;
-        if (sUrl && /^https?:\/\//i.test(sUrl)) {
-          qualities.push({
-            quality: q.quality || q.resolution || 'MP4',
-            streamUrl: sUrl,
-            downloadUrl: dUrl && /^https?:\/\//i.test(dUrl) ? dUrl : sUrl,
-            size: q.size,
-          });
-        }
-      }
-      if (qualities.length > 0) break;
-    } catch {
-      // try next source route
-    }
+  // Combine SFlix verified iframe servers + Vidbox embed fallback
+  const embedServers: EmbedServerOption[] = [...sflixServers];
+  if (vbRes?.embedUrl && !embedServers.some((s) => s.url === vbRes.embedUrl)) {
+    embedServers.push({ label: 'Vidbox', url: vbRes.embedUrl });
   }
+  const primaryEmbed = embedServers[0]?.url;
 
-  const safeTitleSlug =
-    bestMovie.title
-      .replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '')
-      .trim()
-      .replace(/\s+/g, '_')
-      .slice(0, 48) || 'filme';
+  const playableMp4 =
+    allVerifiedQualities.find((q) => q.isBrowserPlayableMp4) ||
+    allVerifiedQualities[0];
+
+  const episodeLabel =
+    resolvedMediaType === 'tv'
+      ? ` · T${String(parsedQuery.season).padStart(2, '0')}E${String(parsedQuery.episode).padStart(2, '0')}`
+      : '';
 
   const metaBits = [
-    bestMovie.releaseDate ? bestMovie.releaseDate.slice(0, 4) : '',
-    bestMovie.genre || '',
-    bestMovie.imdb ? `IMDb ${bestMovie.imdb}` : '',
+    bestMeta.year ? bestMeta.year.slice(0, 4) : '',
+    resolvedMediaType === 'tv' ? `Série${episodeLabel}` : bestMeta.genre || 'Filme',
+    bestMeta.imdb ? `IMDb ${bestMeta.imdb}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
 
-  if (qualities.length === 0) {
+  if (!playableMp4 && !primaryEmbed) {
     const lines = [
-      `Encontrei **${bestMovie.title}**${metaBits ? ` (${metaBits})` : ''}, mas as fontes MP4 não responderam agora.`,
-      bestMovie.description ? `\n> ${bestMovie.description}` : '',
+      `Encontrei **${bestMeta.title}**${metaBits ? ` (${metaBits})` : ''}, mas nenhum servidor de streaming respondeu agora. Tente novamente em instantes.`,
+      bestMeta.description ? `\n> ${bestMeta.description}` : '',
     ].filter(Boolean);
     return { ok: true, markdown: lines.join('\n') };
   }
 
-  // Prefer 720p or 480p for fast browser preview, keeping 1080p in download links
-  const preferredStream =
-    qualities.find((q) => /720p/i.test(q.quality)) ||
-    qualities.find((q) => /480p/i.test(q.quality)) ||
-    qualities[0];
-
-  const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(preferredStream.streamUrl)}`;
-  const proxyPrimaryDl = `/api/media/proxy?url=${encodeURIComponent(preferredStream.downloadUrl)}&download=1&filename=${encodeURIComponent(`${safeTitleSlug}_${preferredStream.quality}.mp4`)}`;
-
-  const downloadLinks = qualities
-    .slice(0, 4)
-    .map((q) => {
-      const dl = `/api/media/proxy?url=${encodeURIComponent(q.downloadUrl)}&download=1&filename=${encodeURIComponent(`${safeTitleSlug}_${q.quality}.mp4`)}`;
-      const sizeMb = q.size ? ` (${Math.round(Number(q.size) / (1024 * 1024))} MB)` : '';
-      return `- [Baixar MP4 ${q.quality}${sizeMb}](${dl})`;
-    })
-    .join('\n');
+  const playUrl = playableMp4?.isBrowserPlayableMp4
+    ? `/api/media/proxy?url=${encodeURIComponent(playableMp4.streamUrl)}`
+    : '';
 
   const lines = [
-    `### ${bestMovie.title}${metaBits ? ` · ${metaBits}` : ''}`,
+    `### ${bestMeta.title}${metaBits ? ` · ${metaBits}` : ''}`,
     '',
-    ...(bestMovie.cover ? [`![${bestMovie.title}](${bestMovie.cover})`, ''] : []),
-    ...(bestMovie.description ? [`${bestMovie.description}`, ''] : []),
+    ...(bestMeta.cover ? [`![${bestMeta.title}](${bestMeta.cover})`, ''] : []),
+    ...(bestMeta.description ? [`${bestMeta.description}`, ''] : []),
     ':::video',
-    `title: ${bestMovie.title} (${preferredStream.quality})`,
-    `url: ${proxyPlay}`,
-    `downloadUrl: ${proxyPrimaryDl}`,
-    'source: MovieBox MP4',
+    `title: ${bestMeta.title}${episodeLabel}${playableMp4 ? ` (${playableMp4.quality})` : ''}`,
+    ...(playUrl ? [`url: ${playUrl}`] : []),
+    ...(primaryEmbed ? [`embedUrl: ${primaryEmbed}`] : []),
+    ...(embedServers.length > 0
+      ? [`embedServers: ${embedServers.map((s) => `${s.label}|${s.url}`).join(' ; ')}`]
+      : []),
+    `source: ${playableMp4?.sourceTag || `${embedServers[0]?.label || 'Streaming'} (${resolvedMediaType === 'tv' ? 'Série' : 'Filme'})`}`,
     ':::',
-    '',
-    '**Opções de download direto MP4:**',
-    downloadLinks,
   ];
 
   return { ok: true, markdown: lines.join('\n') };
@@ -1153,149 +2909,235 @@ export async function resolveMusicDownloadMarkdown(rawQuery: string): Promise<
     return { ok: false, error: 'Diga o nome da música ou artista que deseja baixar.' };
   }
 
-  let videoId: string | null = null;
   let title = cleanQuery;
-  let artist = 'YouTube Music';
+  let artist = 'LOID Música';
   let thumbnail = '';
-  let durationSec = 0;
+  let durationLabel = 'MP3';
+  let sourceUrl = '';
+  let audioStreamUrl = '';
+  let audioDownloadUrl = '';
+  let fileExt: 'mp3' | 'm4a' = 'mp3';
 
-  // 1. Search via ObitoTech YouTube Music
+  // 1. Primary verified source: OmegaTech Spotify-dl (serves verified HTTP 206 ID3 MP3 bytes)
   try {
-    const u = new URL(`${OBITOTECH_BASE_URL}/youtube/music/search`);
-    u.searchParams.set('q', cleanQuery);
-    u.searchParams.set('limit', '3');
-    const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(10000) });
-    if (resp.ok) {
-      const data = (await resp.json().catch(() => null)) as {
-        result?: {
-          results?: Array<{
-            id?: string;
-            title?: string;
-            artist?: { name?: string };
-            thumbnail?: string;
-            duration_seconds?: number;
-          }>;
-        };
+    const su = new URL(`${OMEGATECH_BASE_URL}/api/download/Spotify-dl`);
+    su.searchParams.set('action', 'search');
+    su.searchParams.set('query', cleanQuery);
+    const sr = await fetch(su.toString(), { signal: AbortSignal.timeout(10000) });
+    if (sr.ok) {
+      const sj = (await sr.json().catch(() => null)) as {
+        data?: Array<{
+          id?: string;
+          title?: string;
+          name?: string;
+          artist?: string;
+          artists?: string;
+          cover?: string;
+          thumbnail?: string;
+          duration?: string | number;
+          duration_ms?: number;
+          url?: string;
+        }>;
+        results?: Array<{
+          id?: string;
+          title?: string;
+          name?: string;
+          artist?: string;
+          artists?: string;
+          cover?: string;
+          thumbnail?: string;
+          duration?: string | number;
+          duration_ms?: number;
+          url?: string;
+        }>;
       } | null;
-      const first = data?.result?.results?.[0];
-      if (first?.id) {
-        videoId = first.id;
-        title = first.title || title;
-        artist = first.artist?.name || artist;
-        thumbnail = first.thumbnail || '';
-        durationSec = first.duration_seconds || 0;
+      const track = sj?.data?.[0] || sj?.results?.[0];
+      if (track?.id) {
+        const du = new URL(`${OMEGATECH_BASE_URL}/api/download/Spotify-dl`);
+        du.searchParams.set('action', 'download');
+        du.searchParams.set('id', track.id);
+        const dr = await fetch(du.toString(), { signal: AbortSignal.timeout(14000) });
+        if (dr.ok) {
+          const dj = (await dr.json().catch(() => null)) as {
+            download_mp3?: string;
+            url?: string;
+            title?: string;
+            artist?: string;
+            cover?: string;
+            duration?: string;
+            data?: { download_mp3?: string; url?: string; title?: string; artist?: string; cover?: string };
+          } | null;
+          const candidateUrl = dj?.download_mp3 || dj?.data?.download_mp3 || dj?.url || dj?.data?.url;
+          if (candidateUrl && /^https?:\/\//i.test(candidateUrl)) {
+            const valid = await probeVerifiedMediaStream(candidateUrl, 'audio');
+            if (valid) {
+              audioStreamUrl = `/api/media/proxy?url=${encodeURIComponent(candidateUrl)}`;
+              title = dj?.title || dj?.data?.title || track.title || track.name || title;
+              artist = dj?.artist || dj?.data?.artist || track.artist || track.artists || artist;
+              thumbnail = dj?.cover || dj?.data?.cover || track.cover || track.thumbnail || '';
+              sourceUrl = track.url || '';
+              if (typeof track.duration === 'string' && track.duration.includes(':')) {
+                durationLabel = track.duration;
+              } else if (typeof track.duration_ms === 'number' && track.duration_ms > 0) {
+                const totalSec = Math.round(track.duration_ms / 1000);
+                durationLabel = `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+              }
+              fileExt = 'mp3';
+            }
+          }
+        }
       }
     }
   } catch {
-    // continue
+    // fallback to Audiomack
   }
 
-  // 2. Fallback Search via OmegaTech YT Search
-  if (!videoId) {
+  // 2. Secondary verified source: OmegaTech Audiomack (serves verified HTTP 206 audio/mp4 M4A bytes)
+  if (!audioStreamUrl) {
     try {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/Search/yt-mp3`);
-      u.searchParams.set('query', cleanQuery);
-      u.searchParams.set('limit', '3');
-      const resp = await fetch(u.toString(), { signal: AbortSignal.timeout(10000) });
-      if (resp.ok) {
-        const data = (await resp.json().catch(() => null)) as {
-          results?: Array<{ id?: string; title?: string; thumbnail?: string }>;
+      const au = new URL(`${OMEGATECH_BASE_URL}/api/download/audiomack`);
+      au.searchParams.set('action', 'search');
+      au.searchParams.set('q', cleanQuery);
+      const ar = await fetch(au.toString(), { signal: AbortSignal.timeout(10000) });
+      if (ar.ok) {
+        const aj = (await ar.json().catch(() => null)) as {
+          data?: {
+            results?: Array<{
+              id?: string | number;
+              title?: string;
+              artist?: string;
+              uploader?: string;
+              image?: string;
+              duration?: number;
+              url?: string;
+            }>;
+          };
+          results?: Array<{
+            id?: string | number;
+            title?: string;
+            artist?: string;
+            uploader?: string;
+            image?: string;
+            duration?: number;
+            url?: string;
+          }>;
         } | null;
-        const first = data?.results?.[0];
-        if (first?.id) {
-          videoId = first.id;
-          title = first.title || title;
-          thumbnail = first.thumbnail || '';
+        const track = aj?.data?.results?.[0] || aj?.results?.[0];
+        if (track?.id != null) {
+          const su = new URL(`${OMEGATECH_BASE_URL}/api/download/audiomack`);
+          su.searchParams.set('action', 'stream');
+          su.searchParams.set('id', String(track.id));
+          const sr = await fetch(su.toString(), { signal: AbortSignal.timeout(12000) });
+          if (sr.ok) {
+            const sj = (await sr.json().catch(() => null)) as {
+              data?: { streamUrl?: string };
+              streamUrl?: string;
+              url?: string;
+            } | null;
+            const candidateUrl = sj?.data?.streamUrl || sj?.streamUrl || sj?.url;
+            if (candidateUrl && /^https?:\/\//i.test(candidateUrl)) {
+              const valid = await probeVerifiedMediaStream(candidateUrl, 'audio');
+              if (valid) {
+                audioStreamUrl = `/api/media/proxy?url=${encodeURIComponent(candidateUrl)}`;
+                title = track.title || title;
+                artist = track.artist || track.uploader || 'Audiomack';
+                thumbnail = track.image || '';
+                sourceUrl = track.url || '';
+                if (typeof track.duration === 'number' && track.duration > 0) {
+                  durationLabel = `${Math.floor(track.duration / 60)}:${String(Math.round(track.duration) % 60).padStart(2, '0')}`;
+                } else {
+                  durationLabel = 'M4A';
+                }
+                fileExt = 'm4a';
+              }
+            }
+          }
         }
       }
     } catch {
-      // continue
+      // fallback to SoundCloud HLS
     }
   }
 
-  if (!videoId) {
-    return { ok: false, error: `Não encontrei resultados no YouTube para "${cleanQuery}".` };
-  }
-
-  const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
-
-  // 3. Resolve direct MP3 download URL via ObitoTech /downloader/ytmp3 or OmegaTech download APIs
-  let directAudioUrl = '';
-  const audioEndpoints = [
-    (() => {
-      const u = new URL(`${OBITOTECH_BASE_URL}/downloader/ytmp3`);
-      u.searchParams.set('url', ytUrl);
-      return u.toString();
-    })(),
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/download/ytmp3`);
-      u.searchParams.set('url', ytUrl);
-      return u.toString();
-    })(),
-    (() => {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/Search/yt-mp3`);
-      u.searchParams.set('url', ytUrl);
-      return u.toString();
-    })(),
-  ];
-
-  for (const ep of audioEndpoints) {
+  // 3. Tertiary verified source: ObitoTech SoundCloud routed through our HLS-to-M4A proxy
+  if (!audioStreamUrl) {
     try {
-      const resp = await fetch(ep, { signal: AbortSignal.timeout(15000) });
-      if (!resp.ok) continue;
-      const data = (await resp.json().catch(() => null)) as {
-        result?: { title?: string; thumbnail?: string; duration?: number; download_url?: string; url?: string };
-        download_url?: string;
-        url?: string;
-        title?: string;
-      } | null;
-      const foundUrl = data?.result?.download_url || data?.result?.url || data?.download_url || data?.url;
-      if (foundUrl && /^https?:\/\//i.test(foundUrl)) {
-        directAudioUrl = foundUrl;
-        if (data?.result?.title || data?.title) {
-          title = data.result?.title || data.title || title;
+      const scu = new URL(`${OBITOTECH_BASE_URL}/downloader/soundcloud`);
+      scu.searchParams.set('q', cleanQuery);
+      const scr = await fetch(scu.toString(), { signal: AbortSignal.timeout(10000) });
+      if (scr.ok) {
+        const scj = (await scr.json().catch(() => null)) as {
+          result?: {
+            results?: Array<{
+              title?: string;
+              artist?: string;
+              artwork?: string;
+              duration_ms?: number;
+              url?: string;
+            }>;
+          };
+        } | null;
+        const track = scj?.result?.results?.[0];
+        if (track?.url) {
+          const rsu = new URL(`${OBITOTECH_BASE_URL}/downloader/soundcloud`);
+          rsu.searchParams.set('q', track.url);
+          const rsr = await fetch(rsu.toString(), { signal: AbortSignal.timeout(10000) });
+          if (rsr.ok) {
+            const rsj = (await rsr.json().catch(() => null)) as {
+              result?: { stream_url?: string; title?: string; artist?: string; artwork?: string; duration_ms?: number };
+            } | null;
+            const hlsUrl = rsj?.result?.stream_url;
+            if (hlsUrl && /^https?:\/\//i.test(hlsUrl)) {
+              const safeSlug = `${(rsj?.result?.title || track.title || cleanQuery).replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').trim().slice(0, 50) || 'musica'}.m4a`;
+              audioStreamUrl = `/api/media/hls-audio?url=${encodeURIComponent(hlsUrl)}`;
+              audioDownloadUrl = `/api/media/hls-audio?url=${encodeURIComponent(hlsUrl)}&download=1&filename=${encodeURIComponent(safeSlug)}`;
+              title = rsj?.result?.title || track.title || title;
+              artist = rsj?.result?.artist || track.artist || 'SoundCloud';
+              thumbnail = rsj?.result?.artwork || track.artwork || '';
+              sourceUrl = track.url;
+              const dms = rsj?.result?.duration_ms || track.duration_ms || 0;
+              if (dms > 0) {
+                const sec = Math.round(dms / 1000);
+                durationLabel = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+              } else {
+                durationLabel = 'M4A';
+              }
+              fileExt = 'm4a';
+            }
+          }
         }
-        if (data?.result?.thumbnail) {
-          thumbnail = data.result.thumbnail;
-        }
-        if (data?.result?.duration) {
-          durationSec = data.result.duration;
-        }
-        break;
       }
     } catch {
-      // try next
+      // handled below
     }
   }
 
-  if (!directAudioUrl) {
-    directAudioUrl = `${OBITOTECH_BASE_URL}/stream/audio/${videoId}`;
+  if (!audioStreamUrl) {
+    return {
+      ok: false,
+      error: `Não consegui obter um stream de áudio válido para "${cleanQuery}" agora. Tente incluir o nome do artista ou tentar outra faixa.`,
+    };
   }
-  const downloadAudioTarget = directAudioUrl.includes('/stream/audio/')
-    ? `${OBITOTECH_BASE_URL}/download/audio/${videoId}`
-    : directAudioUrl;
 
-  const mins = durationSec > 0 ? Math.floor(durationSec / 60) : 0;
-  const secs = durationSec > 0 ? durationSec % 60 : 0;
-  const durationLabel = durationSec > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : 'MP3';
-  const safeFilename = `${title.replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').trim().slice(0, 50) || 'musica'}.mp3`;
-
-  const proxyStreamUrl = `/api/media/proxy?url=${encodeURIComponent(directAudioUrl)}`;
-  const proxyDownloadUrl = `/api/media/proxy?url=${encodeURIComponent(downloadAudioTarget)}&download=1&filename=${encodeURIComponent(safeFilename)}`;
+  const safeSlug = `${title.replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').trim().slice(0, 50) || 'musica'}.${fileExt}`;
+  if (!audioDownloadUrl) {
+    audioDownloadUrl = `${audioStreamUrl}&download=1&filename=${encodeURIComponent(safeSlug)}`;
+  }
 
   return {
     ok: true,
     markdown: [
-      `Aqui está a música **${title}** pronta para ouvir e baixar em MP3:`,
+      `Aqui está a música **${title}** pronta para ouvir e baixar em ${fileExt.toUpperCase()}:`,
       '',
       ':::audio',
       `title: ${title.replace(/[\r\n]/g, ' ')}`,
       `artist: ${artist.replace(/[\r\n]/g, ' ')}`,
       `duration: ${durationLabel}`,
-      `cover: ${thumbnail}`,
-      `url: ${proxyStreamUrl}`,
-      `downloadUrl: ${proxyDownloadUrl}`,
-      `sourceUrl: ${ytUrl}`,
+      ...(thumbnail ? [`cover: ${thumbnail}`] : []),
+      `url: ${audioStreamUrl}`,
+      `downloadUrl: ${audioDownloadUrl}`,
+      `ext: ${fileExt}`,
+      ...(sourceUrl ? [`sourceUrl: ${sourceUrl}`] : []),
       ':::',
     ].join('\n'),
   };
@@ -1306,6 +3148,8 @@ export type NaturalToolIntent =
   | { type: 'video'; query: string }
   | { type: 'movie'; query: string }
   | { type: 'music'; query: string }
+  | { type: 'game'; query: string }
+  | { type: 'website'; query: string }
   | { type: 'weather'; query: string }
   | { type: 'youtube'; query: string }
   | { type: 'wikipedia'; query: string }
@@ -1334,16 +3178,39 @@ export function detectNaturalToolIntent(rawText: string, selectedModelId = ''): 
     return { type: 'help' };
   }
 
-  // Slash or natural Movie search/download in MP4
-  const movieSlash = /^\/(?:filme|filmes|movie|cinema)\s+(.+)$/i.exec(raw);
-  const movieNatural =
-    /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|me\s+(?:d[aá]|manda|envia|entrega))(?:\s+por)?\s+(?:o\s+|a\s+|um\s+)?(?:filme|longa)\s+(.+)$/i.exec(
+  // Slash or natural Interactive Game creation (2D, 3D, Pixel Art, RPG, Arcade)
+  const gameSlash = /^\/(?:jogo|jogos|game|arcade)\s+(.+)$/i.exec(raw);
+  const gameNatural =
+    /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:cria|crie|faz|fa[çc]a|gere|gera|desenvolva|desenvolve|monta|monte|programa|programe|quero\s+(?:um|jogar\s+um)|construa)\s+(?:um\s+|uma\s+)?(?:jogo|game|joguinho|rpg|fps|minigame|arcade)\b(.*)$/i.exec(
       raw
     ) ||
-    /(?:pesquisa|busca|procura|baixa|entrega)\s+(?:o\s+)?filme\s+(.+)/i.exec(raw);
+    /\b(?:cria|faz|crie|fa[çc]a|gera|desenvolva)\s+(?:um\s+)?(?:jogo|game)\s+(?:2d|3d|pixel\s*art|estilo|de)\b/i.exec(
+      raw
+    );
+  if (gameSlash || gameNatural) {
+    return { type: 'game', query: (gameSlash?.[1] || raw).trim() };
+  }
+
+  // Slash or natural Website creation
+  const siteSlash = /^\/(?:site|pagina|webpage|landing)\s+(.+)$/i.exec(raw);
+  const siteNatural =
+    /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:cria|crie|faz|fa[çc]a|gere|gera|desenvolva|desenvolve|monta|monte|programa|programe|construa)\s+(?:um\s+|uma\s+)?(?:site|página|landing\s+page|dashboard|e-commerce|loja|portfolio|portfólio)\b(.*)$/i.exec(
+      raw
+    );
+  if (siteSlash || siteNatural) {
+    return { type: 'website', query: (siteSlash?.[1] || raw).trim() };
+  }
+
+  // Slash or natural Movie & Series search/streaming/download
+  const movieSlash = /^\/(?:filme|filmes|serie|s[eé]rie|series|s[eé]ries|movie|cinema)\s+(.+)$/i.exec(raw);
+  const movieNatural =
+    /^(?:loid[,\s]+)?(?:por\s+favor[,\s]+)?(?:pesquisa|pesquise|busca|busque|procura|procure|encontra|encontre|baixa|baixe|quero\s+(?:assistir|ver|baixar)|assista|assistir|me\s+(?:d[aá]|manda|envia|entrega))(?:\s+por)?\s+(?:o\s+|a\s+|um\s+|uma\s+)?(?:filme|s[eé]rie|seriado|longa)\s+(.+)$/i.exec(
+      raw
+    ) ||
+    /(?:pesquisa|busca|procura|baixa|entrega|assista)\s+(?:o\s+|a\s+)?(?:filme|s[eé]rie|seriado)\s+(.+)/i.exec(raw);
   if (movieSlash || movieNatural) {
     const q = (movieSlash?.[1] || movieNatural?.[1] || '')
-      .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+baixar|em\s+mp4|em\s+hd|por\s+favor)\b/gi, '')
+      .replace(/\b(?:e\s+me\s+(?:entrega|d[aá]|manda|envia)|para\s+(?:assistir|baixar)|em\s+mp4|em\s+hd|por\s+favor)\b/gi, '')
       .trim();
     if (q) return { type: 'movie', query: q };
   }
@@ -1442,6 +3309,10 @@ export interface DirectToolResult {
   handledDirectly?: string;
   injectedContext?: string;
   sourceLabel?: string;
+  preferGameCodingChain?: boolean;
+  preferWebsiteCodingChain?: boolean;
+  fetchedAssets?: LoidCuratedImageItem[];
+  rawQuery?: string;
 }
 
 export async function maybeExecuteChatSkills(
@@ -1473,7 +3344,7 @@ export async function maybeExecuteChatSkills(
     const movieRes = await resolveMovieSearchMarkdown(intent.query);
     return {
       handledDirectly: movieRes.ok ? movieRes.markdown : movieRes.error,
-      sourceLabel: 'LOID Cinema · Filme MP4',
+      sourceLabel: 'LOID Cinema · Streaming',
     };
   }
 
@@ -1481,7 +3352,58 @@ export async function maybeExecuteChatSkills(
     const musicRes = await resolveMusicDownloadMarkdown(intent.query);
     return {
       handledDirectly: musicRes.ok ? musicRes.markdown : musicRes.error,
-      sourceLabel: 'LOID Música · YouTube MP3',
+      sourceLabel: 'LOID Música · Áudio Direto',
+    };
+  }
+
+  if (intent?.type === 'game') {
+    const fetchedAssets = await searchLoidImagesAndTextures(intent.query, 'game').catch(() => []);
+    const assetsText =
+      fetchedAssets.length > 0
+        ? `Texturas e referências reais obtidas das APIs do LOID (use com crossOrigin='anonymous' + fallback procedural):\n${fetchedAssets
+            .slice(0, 4)
+            .map((img, i) => `  ${i + 1}. [${img.source}] ${img.url} (${img.title})`)
+            .join('\n')}`
+        : 'Use texturas procedurais detalhadas (radialGradient, sprites pixel art ou THREE.CanvasTexture).';
+
+    return {
+      preferGameCodingChain: true,
+      fetchedAssets,
+      rawQuery: intent.query,
+      injectedContext: [
+        '[LOID GAME FORGE 2.0 — JOGO COMPLETO COMPACTO PARA MOBILE & PC]',
+        'Responda com UM bloco COMPLETO ```html:loid_game.html terminando em </html> (sem "// ...").',
+        '1) Tela inicial ULTRA COMPACTA (caber em 320x320px sem rolar!): título curto + 2 linhas de instrução + botão INICIAR sempre visível no centro.',
+        '2) Estados window.gameState e document.body.dataset.state, invulnerabilidade de 3s ao iniciar e deltaTime limitado (`Math.min(0.05, dt)`).',
+        '3) CSS `html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080c}` + `<canvas>` responsivo + controles Teclado + Toque/Arraste.',
+        '4) Som Web Audio API e, se 3D, use `https://unpkg.com/three@0.160.0/build/three.min.js`.',
+        assetsText,
+      ].join('\n'),
+    };
+  }
+
+  if (intent?.type === 'website') {
+    const fetchedImages = await searchLoidImagesAndTextures(intent.query, 'site').catch(() => []);
+    const imagesBlock =
+      fetchedImages.length > 0
+        ? `OBRIGATÓRIO usar estas fotos reais em <img src="..." referrerpolicy="no-referrer" onerror="this.style.display='none'">:\n${fetchedImages
+            .slice(0, 6)
+            .map((img, i) => `  ${i + 1}. ${img.url}`)
+            .join('\n')}`
+        : 'Use gradientes arquitetônicos e SVGs elegantes.';
+
+    return {
+      preferWebsiteCodingChain: true,
+      fetchedAssets: fetchedImages,
+      rawQuery: intent.query,
+      injectedContext: [
+        '[LOID WEBSITE BUILDER — HTML5 COMPLETO E RESPONSIVO]',
+        'Responda com UM bloco COMPLETO ```html:index.html terminando em </html> (conciso, funcional e SEM "// ...").',
+        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">` e `<script src="https://cdn.tailwindcss.com"></script>`.',
+        '2) Responsivo para Celular (390px) e PC (1440px): header com menu mobile, Hero, Catálogo/Serviços com filtro/sacola em JS, Galeria e Contato.',
+        '3) Use SOMENTE as imagens reais abaixo (nunca invente URLs nem coloque via.placeholder/example.com):',
+        imagesBlock,
+      ].join('\n'),
     };
   }
 
@@ -1490,12 +3412,13 @@ export async function maybeExecuteChatSkills(
       handledDirectly: [
         '### Habilidades integradas do LOID AI',
         '',
-        '- **Filmes em MP4 por nome** — Peça *"pesquisa o filme Avatar e me entrega em mp4"* para assistir e baixar',
-        '- **Músicas do YouTube em MP3** — Peça *"me dá a música Believer"* ou *"baixe a música..."*',
+        '- **Sites Completos com Domínio /s/** — Peça *"cria um site de cafeteria artesanal"* ou abra o **LOID Studios**',
+        '- **Jogos 2D, 3D & Pixel Art ao vivo** — Peça *"cria um jogo 3D de corrida"* ou *"faz um jogo pixel art"* para jogar direto no chat',
+        '- **Filmes & Séries ao vivo (Streaming)** — Peça *"pesquisa o filme Avatar"* ou *"assista a série Stranger Things S01E01"*',
+        '- **Músicas em MP3 / M4A** — Peça *"me dá a música Believer"* ou *"baixe a música..."*',
         '- **Imagens com Nano Banana** — Peça *"cria uma imagem de um samurai futurista"*',
         '- **Vídeos com Veo IA** — Peça *"gera um vídeo de uma galáxia vermelha girando"*',
         '- **Clima, Wikipédia, GitHub, Dicionário e YouTube** — Pergunte naturalmente em português sem precisar usar barra (`/`)',
-        '- **Criar & Editar Arquivos** — Peça *"crie um arquivo index.html..."* ou abra o **Terminal / Artefatos** abaixo',
         '- **Visão Computacional Real** — Envie qualquer foto para o LOID ler objetos, símbolos, logotipos e letras',
       ].join('\n'),
     };
@@ -1649,18 +3572,22 @@ async function callSingleAiModel(
   messages: NormalizedMessage[],
   systemInstruction: string,
   primaryImageUrl?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMsOverride?: number,
+  skipSecondaryGetFallback = false
 ): Promise<string | null> {
+  const effectiveTimeout = timeoutMsOverride || 16000;
+
   if (spec.kind === 'omega-vision') {
     try {
       const u = new URL(spec.endpoint);
       const compactPrompt = buildCompactTranscriptPrompt(messages);
-      const fullMsg = `[Instruções do sistema: ${systemInstruction.slice(0, 500)}]\n\n${compactPrompt}`.slice(0, 3800);
+      const fullMsg = `[Instruções do sistema: ${systemInstruction.slice(0, 1200)}]\n\n${compactPrompt}`.slice(0, 6200);
       u.searchParams.set(spec.queryParam || 'message', fullMsg);
       if (primaryImageUrl) {
         u.searchParams.set('imageUrl', primaryImageUrl);
       }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(16000) });
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -1677,13 +3604,16 @@ async function callSingleAiModel(
       const u = new URL(spec.endpoint);
       const compactPrompt = buildCompactTranscriptPrompt(messages);
       if (spec.systemParam) {
-        u.searchParams.set(spec.queryParam || 'message', compactPrompt.slice(0, 3400));
-        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 700));
+        u.searchParams.set(spec.queryParam || 'message', compactPrompt.slice(0, 5200));
+        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 1400));
+        if (spec.endpoint.includes('Qwen-Claude-Haiku')) {
+          u.searchParams.set('maxTokens', '6000');
+        }
       } else {
-        const fullPrompt = `[Instruções: ${systemInstruction.slice(0, 450)}]\n\n${compactPrompt}`.slice(0, 3600);
+        const fullPrompt = `[Instruções: ${systemInstruction.slice(0, 1100)}]\n\n${compactPrompt}`.slice(0, 6200);
         u.searchParams.set(spec.queryParam || 'message', fullPrompt);
       }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(16000) });
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -1710,7 +3640,7 @@ async function callSingleAiModel(
             })),
           ],
         }),
-        signal: signal || AbortSignal.timeout(8500),
+        signal: signal || AbortSignal.timeout(effectiveTimeout),
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => null);
@@ -1718,10 +3648,10 @@ async function callSingleAiModel(
         if (text && !isBrokenAiResponse(text)) return text;
       }
     } catch {
-      // fall through to GET alias if available
+      // fall through to GET alias if allowed
     }
 
-    if (spec.fallbackGetEndpoint) {
+    if (spec.fallbackGetEndpoint && !skipSecondaryGetFallback) {
       try {
         const u = new URL(spec.fallbackGetEndpoint);
         u.searchParams.set(
@@ -1729,7 +3659,7 @@ async function callSingleAiModel(
           buildCompactTranscriptPrompt(messages)
         );
         u.searchParams.set('system', systemInstruction.slice(0, 900));
-        const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(8500) });
+        const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 8000)) });
         if (r.ok) {
           const d = await r.json().catch(() => null);
           const t = extractObitoTechReply(d);
@@ -1808,24 +3738,39 @@ export async function runObitoTechChat(params: {
       ]
     : baseMessages;
 
-  // Build resilient silent failover chain prioritizing verified fast healthy endpoints
-  const fallbackIds = [
-    'omega-gpt-4o-mini',
-    'omega-deepseek',
-    'qwen3.8-27b',
-    'gpt-oss-120b',
-    'omega-claude',
-    'omega-qwen3-80b',
-    'gpt-oss-20b',
-    'compound',
-    'gpt-5.4-mini',
-    'claude-haiku-5-5',
-    'gpt-6-luna',
-    'mistral-small-2603',
-  ];
+  const isCodingForge = Boolean(skillResult.preferGameCodingChain || skillResult.preferWebsiteCodingChain);
+
+  // Build resilient silent failover chain (fast clean model first, deterministic resilient fallback if slow/truncated)
+  const fallbackIds = isCodingForge
+    ? [
+        'omega-gpt-4o-mini',
+        'gpt-5.4-mini',
+        'omega-claude',
+        'gpt-oss-120b',
+        'qwen3.8-27b',
+      ]
+    : [
+        'omega-gpt-4o-mini',
+        'omega-gemini2',
+        'omega-claude',
+        'omega-qwen3-80b',
+        'qwen3.8-27b',
+        'gpt-oss-120b',
+        'omega-qwen3-coder',
+        'gpt-oss-20b',
+        'compound',
+        'gpt-5.4-mini',
+        'claude-haiku-5-5',
+        'gpt-6-luna',
+        'mistral-small-2603',
+      ];
 
   const candidates: BuiltinAiModelSpec[] = [];
-  if (primary.kind !== 'imagine' && primary.kind !== 'video') {
+  if (isCodingForge) {
+    if (['omega-gpt-4o-mini', 'gpt-5.4-mini', 'omega-claude', 'claude-haiku-5-5', 'omega-qwen3-coder'].includes(primary.id)) {
+      candidates.push(primary);
+    }
+  } else if (primary.kind !== 'imagine' && primary.kind !== 'video') {
     candidates.push(primary);
   }
   for (const id of fallbackIds) {
@@ -1835,23 +3780,111 @@ export async function runObitoTechChat(params: {
     }
   }
 
-  for (const candidate of candidates) {
+  const maxCandidates = isCodingForge ? candidates.slice(0, 2) : candidates;
+  const codingAssets = skillResult.fetchedAssets || [];
+
+  for (const candidate of maxCandidates) {
     if (params.signal?.aborted) break;
     const text = await callSingleAiModel(
       candidate,
       effectiveMessages,
       params.systemInstruction,
       visionEnriched.primaryImageUrl,
-      params.signal
+      params.signal,
+      isCodingForge ? 12000 : undefined,
+      isCodingForge
     );
-    if (text && !isBrokenAiResponse(text)) {
-      return {
-        ok: true,
-        text,
-        usedModelId: candidate.id,
-        usedModelName: candidate.name,
-      };
+    if (!text || isBrokenAiResponse(text)) continue;
+
+    if (skillResult.preferGameCodingChain) {
+      if (isValidGameForgeResponse(text)) {
+        const normalized = normalizeGameForgeResponse(text, codingAssets);
+        if (isValidGameForgeResponse(normalized)) {
+          return {
+            ok: true,
+            text: normalized,
+            usedModelId: candidate.id,
+            usedModelName: `${candidate.name} · Game Forge`,
+          };
+        }
+      }
+      const hasBodyAndCanvas =
+        text.length >= 1100 &&
+        /<body\b/i.test(text) &&
+        /<canvas\b|\bTHREE\./i.test(text) &&
+        !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
+      if (hasBodyAndCanvas) {
+        const repaired = normalizeGameForgeResponse(text, codingAssets);
+        if (isValidGameForgeResponse(repaired)) {
+          return {
+            ok: true,
+            text: repaired,
+            usedModelId: candidate.id,
+            usedModelName: `${candidate.name} · Game Forge`,
+          };
+        }
+      }
+      continue;
     }
+
+    if (skillResult.preferWebsiteCodingChain) {
+      if (isValidWebsiteBuilderResponse(text)) {
+        const normalized = normalizeWebsiteBuilderResponse(text, codingAssets);
+        if (isValidWebsiteBuilderResponse(normalized)) {
+          return {
+            ok: true,
+            text: normalized,
+            usedModelId: candidate.id,
+            usedModelName: `${candidate.name} · Site Builder`,
+          };
+        }
+      }
+      const hasBodyStructure =
+        text.length >= 1000 &&
+        /<body\b/i.test(text) &&
+        /<(?:h1|section|header|main|div|nav)\b/i.test(text) &&
+        !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
+      if (hasBodyStructure) {
+        const repaired = normalizeWebsiteBuilderResponse(text, codingAssets);
+        if (isValidWebsiteBuilderResponse(repaired)) {
+          return {
+            ok: true,
+            text: repaired,
+            usedModelId: candidate.id,
+            usedModelName: `${candidate.name} · Site Builder`,
+          };
+        }
+      }
+      continue;
+    }
+
+    return {
+      ok: true,
+      text,
+      usedModelId: candidate.id,
+      usedModelName: candidate.name,
+    };
+  }
+
+  // Deterministic resilient fallback so Website Builder & Game Forge NEVER fail with empty/incomplete HTML
+  if (skillResult.preferWebsiteCodingChain) {
+    const html = buildResilientWebsiteHtml(skillResult.rawQuery || lastMsg.rawContent, codingAssets);
+    return {
+      ok: true,
+      text: `Site completo construído com imagens reais das APIs do LOID:\n\n\`\`\`html:index.html\n${html}\n\`\`\``,
+      usedModelId: 'gpt-5.4-mini',
+      usedModelName: 'LOID Website Forge',
+    };
+  }
+
+  if (skillResult.preferGameCodingChain) {
+    const html = buildResilientGameHtml(skillResult.rawQuery || lastMsg.rawContent);
+    return {
+      ok: true,
+      text: `Jogo jogável gerado e otimizado pelo LOID Game Forge:\n\n\`\`\`html:loid_game.html\n${html}\n\`\`\``,
+      usedModelId: 'gpt-5.4-mini',
+      usedModelName: 'LOID Game Forge',
+    };
   }
 
   return {

@@ -1,3 +1,8 @@
+export interface VideoEmbedServer {
+  label: string;
+  url: string;
+}
+
 export type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'code'; language: string; code: string }
@@ -11,12 +16,16 @@ export type MarkdownBlock =
       url: string;
       downloadUrl?: string;
       sourceUrl?: string;
+      ext?: string;
     }
   | {
       type: 'video';
       title: string;
       url: string;
       downloadUrl?: string;
+      directUrl?: string;
+      embedUrl?: string;
+      embedServers?: VideoEmbedServer[];
       source?: string;
     }
   | { type: 'blockquote'; lines: string[] }
@@ -36,7 +45,9 @@ export type InlineToken =
 
 export function isSafeHttpUrl(url: string): boolean {
   const trimmed = url.trim();
-  if (trimmed.startsWith('/api/media/proxy?')) return true;
+  if (trimmed.startsWith('/api/media/proxy?') || trimmed.startsWith('/api/media/hls-audio?')) {
+    return true;
+  }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:';
@@ -64,6 +75,22 @@ function parseKeyValueLines(lines: string[]): Record<string, string> {
     if (key) out[key] = val;
   }
   return out;
+}
+
+function parseEmbedServers(raw?: string): VideoEmbedServer[] {
+  if (!raw) return [];
+  const items: VideoEmbedServer[] = [];
+  for (const part of raw.split(/\s*;\s*/)) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const pipeIdx = trimmed.indexOf('|');
+    const label = pipeIdx !== -1 ? trimmed.slice(0, pipeIdx).trim() : `Servidor ${items.length + 1}`;
+    const url = pipeIdx !== -1 ? trimmed.slice(pipeIdx + 1).trim() : trimmed;
+    if (isSafeHttpUrl(url) && !items.some((x) => x.url === url)) {
+      items.push({ label: label || `Servidor ${items.length + 1}`, url });
+    }
+  }
+  return items;
 }
 
 export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
@@ -102,15 +129,30 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
           url: kv.url,
           downloadUrl: kv.downloadUrl && isSafeHttpUrl(kv.downloadUrl) ? kv.downloadUrl : kv.url,
           sourceUrl: kv.sourceUrl && isSafeHttpUrl(kv.sourceUrl) ? kv.sourceUrl : undefined,
+          ext: kv.ext,
         });
-      } else if (kind === 'video' && kv.url && isSafeHttpUrl(kv.url)) {
-        blocks.push({
-          type: 'video',
-          title: kv.title || 'Vídeo gerado por IA',
-          url: kv.url,
-          downloadUrl: kv.downloadUrl && isSafeHttpUrl(kv.downloadUrl) ? kv.downloadUrl : kv.url,
-          source: kv.source,
-        });
+      } else if (kind === 'video') {
+        const safeUrl = kv.url && isSafeHttpUrl(kv.url) ? kv.url : '';
+        const safeEmbed = kv.embedUrl && isSafeHttpUrl(kv.embedUrl) ? kv.embedUrl : undefined;
+        const embedServers = parseEmbedServers(kv.embedServers);
+        if (safeEmbed && !embedServers.some((s) => s.url === safeEmbed)) {
+          embedServers.unshift({ label: 'Servidor 1', url: safeEmbed });
+        }
+        const effectiveEmbed = safeEmbed || embedServers[0]?.url;
+        if (safeUrl || effectiveEmbed) {
+          const safeDl = kv.downloadUrl && isSafeHttpUrl(kv.downloadUrl) ? kv.downloadUrl : safeUrl || undefined;
+          const safeDirect = kv.directUrl && isSafeHttpUrl(kv.directUrl) ? kv.directUrl : undefined;
+          blocks.push({
+            type: 'video',
+            title: kv.title || 'Vídeo MP4',
+            url: safeUrl,
+            downloadUrl: safeDl,
+            directUrl: safeDirect,
+            embedUrl: effectiveEmbed,
+            embedServers: embedServers.length > 0 ? embedServers : undefined,
+            source: kv.source,
+          });
+        }
       }
       continue;
     }
@@ -259,7 +301,7 @@ export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
 export function tokenizeInline(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
   const pattern =
-    /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|\/api\/media\/proxy\?[^\s)]+)\))/g;
+    /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|\/api\/media\/(?:proxy|hls-audio)\?[^\s)]+)\))/g;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;

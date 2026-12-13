@@ -139,39 +139,40 @@ export function FileWorkspaceModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/78 p-2.5 backdrop-blur-md sm:p-5"
     >
-      <div className="flex h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0d0d13] shadow-2xl">
+      <div className="loid-glass-elevated loid-animate-in flex h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-5">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#f04455]/35 bg-[#f04455]/15 text-[#ff7986]">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#C83249]/35 bg-[#C83249]/15 text-[#E05267]">
               <Code2 className="h-4.5 w-4.5" />
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium tracking-[0.14em] text-[#9b96a4]">
-                WORKSPACE DE ARQUIVOS
+              <p className="truncate text-xs font-medium text-[#9693A0]">
+                Workspace de Arquivos
               </p>
-              <h2 id="file-workspace-title" className="truncate text-base font-bold text-white">
+              <h2 id="file-workspace-title" className="truncate text-base font-bold text-[#F3F2F4]">
                 Criar, editar e visualizar arquivos
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setCreating((v) => !v)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04455] px-3 text-xs font-semibold text-white hover:bg-[#ff5666] whitespace-nowrap"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158] whitespace-nowrap"
             >
               <FilePlus2 className="h-3.5 w-3.5" />
-              <span>Novo arquivo</span>
+              <span className="hidden sm:inline">Novo arquivo</span>
+              <span className="sm:hidden">Novo</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Fechar Workspace de Arquivos"
-              className="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] text-[#9c98a6] hover:bg-white/[0.06] hover:text-white"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -181,26 +182,26 @@ export function FileWorkspaceModal({
         {creating && (
           <form
             onSubmit={handleCreateFile}
-            className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] bg-[#12121a] px-4 py-2.5 sm:px-5"
+            className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] bg-[#101017] px-4 py-2.5 sm:px-5"
           >
             <input
               type="text"
               autoFocus
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nome do arquivo (ex.: index.html, script.py, notas.md, app.ts)…"
-              className="h-9 min-w-[220px] flex-1 rounded-xl border border-white/[0.12] bg-[#09090d] px-3 text-xs text-white placeholder:text-[#6f6b7a] focus:border-[#f04455] focus:outline-none"
+              placeholder="Nome do arquivo (ex.: index.html, script.py, notas.md)…"
+              className="h-10 min-w-[160px] flex-1 rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-xs text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
             />
             <button
               type="submit"
-              className="h-9 rounded-xl bg-[#f04455] px-3.5 text-xs font-semibold text-white hover:bg-[#ff5666]"
+              className="h-10 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
             >
               Criar
             </button>
             <button
               type="button"
               onClick={() => setCreating(false)}
-              className="h-9 rounded-xl border border-white/[0.1] px-3 text-xs text-[#c5c1cc] hover:bg-white/[0.06]"
+              className="h-10 rounded-xl border border-white/[0.1] px-3 text-xs text-[#D8D8E0] hover:bg-[#191923]"
             >
               Cancelar
             </button>
@@ -209,12 +210,12 @@ export function FileWorkspaceModal({
 
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)]">
           {/* File Sidebar */}
-          <div className="max-h-40 overflow-y-auto border-b border-white/[0.08] bg-[#0a0a0f] p-2.5 md:max-h-none md:border-r md:border-b-0">
-            <p className="px-2 pb-2 text-[11px] font-medium text-[#84808e]">
+          <div className="max-h-40 overflow-y-auto border-b border-white/[0.08] bg-[#08080C] p-2.5 md:max-h-none md:border-r md:border-b-0">
+            <p className="px-2 pb-2 text-[11px] font-medium text-[#9693A0]">
               Arquivos ({files.length})
             </p>
             {files.length === 0 ? (
-              <p className="px-2 py-4 text-xs leading-relaxed text-[#716d7b]">
+              <p className="px-2 py-4 text-xs leading-relaxed text-[#9693A0]">
                 Crie um arquivo acima ou peça ao LOID no chat (ex.: &quot;crie um arquivo index.html&quot;).
               </p>
             ) : (
@@ -226,8 +227,8 @@ export function FileWorkspaceModal({
                       key={f.id}
                       className={`group flex items-center gap-1 rounded-xl px-2 py-1.5 transition-colors ${
                         selected
-                          ? 'bg-[#f04455]/18 text-white'
-                          : 'text-[#c2becb] hover:bg-white/[0.05]'
+                          ? 'bg-[#C83249]/20 text-[#F3F2F4]'
+                          : 'text-[#D8D8E0] hover:bg-[#191923]'
                       }`}
                     >
                       <button
@@ -239,7 +240,7 @@ export function FileWorkspaceModal({
                         className="min-w-0 flex-1 text-left"
                       >
                         <p className="truncate font-mono text-xs font-medium">{f.name}</p>
-                        <p className="text-[10px] text-[#7e7a89]">
+                        <p className="text-[10px] text-[#9693A0]">
                           {f.source === 'loid' ? 'Criado pelo LOID' : 'Local'} · {f.language}
                         </p>
                       </button>
@@ -247,7 +248,7 @@ export function FileWorkspaceModal({
                         type="button"
                         onClick={() => handleDeleteFile(f.id)}
                         aria-label={`Remover ${f.name}`}
-                        className="rounded p-1 text-[#7d7988] opacity-70 hover:bg-white/[0.08] hover:text-[#ff7f8c] group-hover:opacity-100"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded text-[#9693A0] opacity-80 hover:bg-white/[0.08] hover:text-[#E05267] group-hover:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -259,7 +260,7 @@ export function FileWorkspaceModal({
           </div>
 
           {/* Editor & Preview Area */}
-          <div className="flex min-h-0 flex-col bg-[#0e0e14]">
+          <div className="flex min-h-0 flex-col bg-[#101017]">
             {activeFile ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2.5">
@@ -269,9 +270,9 @@ export function FileWorkspaceModal({
                       aria-label="Nome do arquivo"
                       value={activeFile.name}
                       onChange={(e) => handleRenameActive(e.target.value)}
-                      className="h-8 w-44 rounded-lg border border-white/[0.08] bg-[#14141d] px-2.5 font-mono text-xs text-white focus:border-[#f04455] focus:outline-none sm:w-60"
+                      className="h-9 w-36 rounded-lg border border-white/[0.08] bg-[#08080C] px-2.5 font-mono text-xs text-[#F3F2F4] focus:border-[#C83249] focus:outline-none sm:w-60"
                     />
-                    <span className="text-[11px] tabular-nums text-[#837f8d]">
+                    <span className="text-[11px] tabular-nums text-[#9693A0]">
                       {lineCount} linhas · {activeFile.content.length} chars
                     </span>
                   </div>
@@ -281,10 +282,10 @@ export function FileWorkspaceModal({
                       <button
                         type="button"
                         onClick={() => setShowPreview((v) => !v)}
-                        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                           showPreview
-                            ? 'border-[#f04455]/50 bg-[#f04455]/20 text-white'
-                            : 'border-white/[0.1] bg-white/[0.04] text-[#d5d1dc] hover:bg-white/[0.09]'
+                            ? 'border-[#C83249]/50 bg-[#C83249]/20 text-white'
+                            : 'border-white/[0.1] bg-[#08080C] text-[#D8D8E0] hover:bg-[#191923]'
                         }`}
                       >
                         <Eye className="h-3.5 w-3.5" />
@@ -295,7 +296,7 @@ export function FileWorkspaceModal({
                     <button
                       type="button"
                       onClick={handleCopyActive}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-medium text-[#d5d1dc] hover:bg-white/[0.09]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs font-medium text-[#D8D8E0] hover:bg-[#191923]"
                     >
                       {copied ? (
                         <>
@@ -313,9 +314,9 @@ export function FileWorkspaceModal({
                     <button
                       type="button"
                       onClick={handleDownloadActive}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f04455]/40 bg-[#f04455]/15 px-2.5 text-xs font-medium text-[#ffd8dc] hover:bg-[#f04455]/25"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#C83249]/40 bg-[#C83249]/15 px-2.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#C83249]/25"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5 text-[#E05267]" />
                       <span>Baixar</span>
                     </button>
                   </div>
@@ -336,7 +337,7 @@ export function FileWorkspaceModal({
                       onChange={(e) => handleUpdateContent(e.target.value)}
                       spellCheck={false}
                       placeholder="Escreva ou cole o conteúdo do arquivo aqui…"
-                      className="h-full w-full resize-none bg-[#09090d] p-4 font-mono text-[13px] leading-relaxed text-[#e8e5ef] focus:outline-none"
+                      className="h-full w-full resize-none bg-[#08080C] p-4 font-mono text-[13px] leading-relaxed text-[#F3F2F4] focus:outline-none"
                     />
                   )}
                 </div>
@@ -351,30 +352,31 @@ export function FileWorkspaceModal({
                     setAiEditInstruction('');
                     onClose();
                   }}
-                  className="flex items-center gap-2 border-t border-white/[0.08] bg-[#101016] px-4 py-2.5"
+                  className="flex items-center gap-2 border-t border-white/[0.08] bg-[#101017] px-4 py-2.5"
                 >
                   <input
                     type="text"
                     value={aiEditInstruction}
                     onChange={(e) => setAiEditInstruction(e.target.value)}
-                    placeholder={`Pedir ao LOID para editar "${activeFile.name}" (ex.: adicione validação, melhore o CSS)…`}
-                    className="h-9 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#16161f] px-3 text-xs text-white placeholder:text-[#726e7c] focus:border-[#f04455] focus:outline-none"
+                    placeholder={`Pedir ao LOID para editar "${activeFile.name}"…`}
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-xs text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!aiEditInstruction.trim()}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#f04455] px-3.5 text-xs font-semibold text-white hover:bg-[#ff5666] disabled:opacity-45"
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-45"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Editar com LOID</span>
+                    <span className="hidden sm:inline">Editar com LOID</span>
+                    <span className="sm:hidden">Editar</span>
                   </button>
                 </form>
               </>
             ) : (
               <div className="grid flex-1 place-items-center p-8 text-center">
                 <div className="max-w-sm space-y-2">
-                  <p className="text-sm font-semibold text-white">Nenhum arquivo aberto</p>
-                  <p className="text-xs leading-relaxed text-[#8d8998]">
+                  <p className="text-sm font-semibold text-[#F3F2F4]">Nenhum arquivo aberto</p>
+                  <p className="text-xs leading-relaxed text-[#9693A0]">
                     Clique em &quot;Novo arquivo&quot; ou peça para o LOID criar qualquer arquivo no chat para editar, visualizar e baixar aqui.
                   </p>
                 </div>

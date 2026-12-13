@@ -18,19 +18,45 @@ import {
 } from './chatLogic';
 import { parseMarkdownBlocks, tokenizeInline, isSafeHttpUrl } from './markdown';
 import {
+  detectGameDimensionTag,
+  injectArcadeBridgeHtml,
+  isPlayableGameArtifact,
+  isWebsiteHtmlArtifact,
+} from './gameArcade';
+import {
   buildAnthropicMessages,
   buildCompactTranscriptPrompt,
   buildOpenAIMessages,
+  buildResilientGameHtml,
+  buildResilientWebsiteHtml,
+  computeTitleSimilarity,
   detectNaturalToolIntent,
   extractObitoTechReply,
+  extractVisualImageKeywords,
   getAllAvailableModels,
+  hasLeadingDoubleDashCorruption,
+  hasValidInlineScripts,
+  isAllowedMediaProxyTarget,
   isBrokenAiResponse,
+  isCleanCuratedImage,
+  isEmbeddableIframeResponse,
+  isValidGameForgeResponse,
+  isValidWebsiteBuilderResponse,
+  normalizeGameForgeResponse,
+  normalizeWebsiteBuilderResponse,
   parseCustomProviders,
+  parseMovieSeriesQuery,
+  repairIncompleteHtml,
   resolveBuiltinAiModel,
   resolveModeSpec,
   resolveSystemInstruction,
   validateAndNormalizeMessages,
 } from '../../server/aiService';
+import {
+  extractSiteTitleFromHtml,
+  prepareHostedSiteHtml,
+  sanitizeSiteSlug,
+} from '../../server/siteHosting';
 import {
   BUILTIN_AI_MODELS,
   BUILTIN_VOICE_CONFIG,
@@ -97,6 +123,78 @@ test('detectNaturalToolIntent triggers movie, music, image, video, and weather w
     type: 'image',
     query: 'um gato cibernético',
   });
+  assert.deepEqual(detectNaturalToolIntent('cria um jogo 2D de nave espacial', ''), {
+    type: 'game',
+    query: 'cria um jogo 2D de nave espacial',
+  });
+  assert.deepEqual(detectNaturalToolIntent('/jogo plataforma pixel art', ''), {
+    type: 'game',
+    query: 'plataforma pixel art',
+  });
+});
+
+test('parseMovieSeriesQuery parses movies, SxxExx series notation, and temporada/episodio', () => {
+  const movie = parseMovieSeriesQuery('Avatar 2009');
+  assert.equal(movie.cleanQuery, 'Avatar 2009');
+  assert.equal(movie.preferredKind, 'auto');
+
+  const s1e2 = parseMovieSeriesQuery('Stranger Things S01E02');
+  assert.equal(s1e2.cleanQuery, 'Stranger Things');
+  assert.equal(s1e2.preferredKind, 'tv');
+  assert.equal(s1e2.season, 1);
+  assert.equal(s1e2.episode, 2);
+
+  const pt = parseMovieSeriesQuery('The Last of Us temporada 2 episodio 3');
+  assert.equal(pt.cleanQuery, 'The Last of Us');
+  assert.equal(pt.preferredKind, 'tv');
+  assert.equal(pt.season, 2);
+  assert.equal(pt.episode, 3);
+});
+
+test('gameArcade detects 2D, 3D Three.js, and Pixel Art HTML games and injects D-pad bridge', () => {
+  const html3d = '<!doctype html><html><body><script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script><canvas id="c"></canvas><script>new THREE.WebGLRenderer();</script></body></html>';
+  assert.equal(isPlayableGameArtifact('loid_game.html', 'html', html3d), true);
+  assert.equal(detectGameDimensionTag(html3d, 'loid_game.html'), '3D');
+
+  const pixelHtml = '<!doctype html><html><body><canvas style="image-rendering: pixelated"></canvas><script>requestAnimationFrame(()=>{});</script></body></html>';
+  assert.equal(isPlayableGameArtifact('retro.html', 'html', pixelHtml), true);
+  assert.equal(detectGameDimensionTag(pixelHtml, 'retro.html'), 'Pixel Art');
+
+  const bridged = injectArcadeBridgeHtml(pixelHtml);
+  assert.match(bridged, /loid-arcade-pad/);
+  assert.equal(isPlayableGameArtifact('README.md', 'markdown', '# Hello'), false);
+});
+
+test('computeTitleSimilarity disambiguates exact movie titles like Avatar (2009) over unrelated sequels/spinoffs', () => {
+  const exact2009 = computeTitleSimilarity('Avatar', 'Avatar (2009)', '2009');
+  const aang2026 = computeTitleSimilarity('Avatar', 'Avatar: The Legend of Aang (2026)', '2009');
+  assert.ok(exact2009 > aang2026, `Expected Avatar 2009 (${exact2009}) > Avatar Aang 2026 (${aang2026})`);
+
+  const noYearExact = computeTitleSimilarity('Avatar', 'Avatar 2009');
+  const noYearSpinoff = computeTitleSimilarity('Avatar', 'Avatar Aang: Last Airbender 2026');
+  assert.ok(noYearExact > noYearSpinoff);
+});
+
+test('Website Builder detection, normalization, and /s/:slug site hosting helpers distinguish websites from games', () => {
+  const sitePromptResponse = [
+    'Aqui está o site completo:',
+    '```html',
+    '<!DOCTYPE html><html><head><title>Cafeteria Aurora</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><header><nav>Menu</nav></header><main><section><h1>Café Especial</h1><p>Torrado na hora com grãos selecionados do cerrado mineiro.</p></section></main></body></html>' +
+      '<!-- ' + 'x'.repeat(180) + ' -->',
+    '```',
+  ].join('\n');
+
+  assert.equal(isValidWebsiteBuilderResponse(sitePromptResponse), true);
+  const normalizedSite = normalizeWebsiteBuilderResponse(sitePromptResponse);
+  assert.match(normalizedSite, /```html:index\.html/);
+
+  const extractedHtml = normalizedSite.split('\n').slice(2, -1).join('\n');
+  assert.equal(isWebsiteHtmlArtifact('index.html', 'html', extractedHtml), true);
+  assert.equal(isPlayableGameArtifact('index.html', 'html', extractedHtml), false);
+
+  assert.equal(sanitizeSiteSlug('Cafeteria Aurora 2026!'), 'cafeteria-aurora-2026');
+  assert.equal(extractSiteTitleFromHtml(extractedHtml, 'fallback'), 'Cafeteria Aurora');
+  assert.match(prepareHostedSiteHtml(extractedHtml, 'Cafeteria Aurora'), /<!DOCTYPE html>/i);
 });
 
 test('isBrokenAiResponse catches silent error payloads and tech failed strings', () => {
@@ -199,7 +297,7 @@ test('validateAndNormalizeMessages enriches messages with vision, OCR images, an
   }
 });
 
-test('extractObitoTechReply handles Duck OpenAI, OmegaTech answer, and filters tech failed', () => {
+test('extractObitoTechReply handles Duck OpenAI, OmegaTech answer, ignores echoed message, and validates Game Forge + embeds', () => {
   assert.equal(
     extractObitoTechReply({ choices: [{ message: { content: 'Resposta Duck' } }] }),
     'Resposta Duck'
@@ -213,10 +311,43 @@ test('extractObitoTechReply handles Duck OpenAI, OmegaTech answer, and filters t
     'Visão OmegaTech OK'
   );
   assert.equal(
+    extractObitoTechReply({ success: true, message: 'Prompt ecoado do usuario', answer: '' }),
+    ''
+  );
+  assert.equal(
     extractObitoTechReply({ success: true, answer: 'tech failed' }),
     ''
   );
   assert.equal(extractObitoTechReply({ reply: 'Direto' }), 'Direto');
+
+  assert.equal(isEmbeddableIframeResponse(200, null, null, '<title>Player</title>'), true);
+  assert.equal(isEmbeddableIframeResponse(200, 'SAMEORIGIN', null, '<title>Player</title>'), false);
+  assert.equal(
+    isEmbeddableIframeResponse(200, null, "frame-ancestors 'self'", '<title>Player</title>'),
+    false
+  );
+  assert.equal(isEmbeddableIframeResponse(403, null, null, '<title>Just a moment...</title>'), false);
+
+  const goodGame = [
+    'Aqui está seu jogo espacial:',
+    '```html',
+    '<!DOCTYPE html><html><body><canvas id="g"></canvas><script>',
+    'const c = document.getElementById("g"); const ctx = c.getContext("2d");',
+    'function loop() { ctx.clearRect(0, 0, 400, 300); requestAnimationFrame(loop); }',
+    'loop(); // padding '.padEnd(360, 'x'),
+    '</script></body></html>',
+    '```',
+  ].join('\n');
+  assert.equal(isValidGameForgeResponse(goodGame), true);
+  assert.match(normalizeGameForgeResponse(goodGame), /```html:loid_game\.html/);
+  assert.equal(
+    isValidGameForgeResponse('eu sou o assistente do Free.ai <!DOCTYPE html><canvas></canvas></html>'),
+    false
+  );
+  assert.equal(
+    isValidGameForgeResponse('```html\n<!DOCTYPE html><html><body><canvas></canvas><script>loop('),
+    false
+  );
 });
 
 test('resolveSystemInstruction applies preset, mode hint, userName, and customInstruction', () => {
@@ -389,14 +520,23 @@ test('projects, time greetings, and artifacts extraction work reliably', () => {
       '<h1>Oi</h1>',
       '```',
       '![Arte](https://example.com/art.png)',
+      '',
+      ':::video',
+      'title: Moana',
+      'embedUrl: https://vidbox.to/embed/movie/277834',
+      ':::',
     ].join('\n'),
   });
   const arts = extractArtifactsFromState([conv], []);
   assert.equal(arts.some((a) => a.kind === 'file' && a.title === 'demo.html'), true);
   assert.equal(arts.some((a) => a.kind === 'image' && a.title === 'Arte'), true);
+  assert.equal(
+    arts.some((a) => a.kind === 'video' && a.title === 'Moana' && a.url === 'https://vidbox.to/embed/movie/277834'),
+    true
+  );
 });
 
-test('markdown parser handles audio cards, video cards, named file artifacts, tables, and safe links', () => {
+test('markdown parser handles audio cards, HLS audio routes, video embed/direct cards, named file artifacts, tables, and safe links', () => {
   const sample = [
     '# Música & Arquivo',
     '',
@@ -404,11 +544,16 @@ test('markdown parser handles audio cards, video cards, named file artifacts, ta
     'title: Believer',
     'artist: Imagine Dragons',
     'duration: 3:37',
-    'url: /api/media/proxy?url=https%3A%2F%2Fexample.com%2Fbeliever.mp3',
+    'ext: m4a',
+    'url: /api/media/hls-audio?url=https%3A%2F%2Fcf-hls-media.sndcdn.com%2Fplaylist.m3u8',
+    'downloadUrl: /api/media/hls-audio?url=https%3A%2F%2Fcf-hls-media.sndcdn.com%2Fplaylist.m3u8&download=1',
     ':::',
     '',
     ':::video',
     'title: Cyber City',
+    'directUrl: https://pixeldrain.com/api/file/abc123',
+    'embedUrl: https://vidbox.to/embed/movie/19995',
+    'embedServers: Vidbox|https://vidbox.to/embed/movie/19995 ; VidFast|https://vidfast.vc/movie/19995',
     'url: /api/media/proxy?url=https%3A%2F%2Fexample.com%2Fcyber.mp4',
     ':::',
     '',
@@ -429,8 +574,15 @@ test('markdown parser handles audio cards, video cards, named file artifacts, ta
   if (blocks[1].type === 'audio') {
     assert.equal(blocks[1].title, 'Believer');
     assert.equal(blocks[1].artist, 'Imagine Dragons');
+    assert.equal(blocks[1].ext, 'm4a');
+    assert.ok(blocks[1].url.startsWith('/api/media/hls-audio?'));
   }
   assert.equal(blocks[2].type, 'video');
+  if (blocks[2].type === 'video') {
+    assert.equal(blocks[2].directUrl, 'https://pixeldrain.com/api/file/abc123');
+    assert.equal(blocks[2].embedUrl, 'https://vidbox.to/embed/movie/19995');
+    assert.equal(blocks[2].embedServers?.length, 2);
+  }
   assert.equal(blocks[3].type, 'file');
   if (blocks[3].type === 'file') {
     assert.equal(blocks[3].filename, 'index.html');
@@ -443,6 +595,26 @@ test('markdown parser handles audio cards, video cards, named file artifacts, ta
   assert.equal(inline.some((t) => t.type === 'link' && t.href.startsWith('javascript:')), false);
   assert.equal(inline.some((t) => t.type === 'link' && t.href === 'https://openai.com'), true);
   assert.equal(isSafeHttpUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeHttpUrl('/api/media/hls-audio?url=https%3A%2F%2Fexample.com%2Fp.m3u8'), true);
+});
+
+test('isAllowedMediaProxyTarget enforces strict SSRF protection against private IPs and localhost', () => {
+  assert.equal(isAllowedMediaProxyTarget('https://pixeldrain.com/api/file/test123'), true);
+  assert.equal(isAllowedMediaProxyTarget('https://cf-hls-media.sndcdn.com/media/playlist.m3u8'), true);
+  assert.equal(isAllowedMediaProxyTarget('http://localhost:3000/secret'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://127.0.0.1/admin'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://169.254.169.254/latest/meta-data'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://10.0.0.1/internal'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://172.16.0.1/internal'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://192.168.1.1/router'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://100.64.0.1/cgnat'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://[::1]/loopback'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://[::ffff:127.0.0.1]/mapped'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://2130706433/int-ip'), false);
+  assert.equal(isAllowedMediaProxyTarget('http://0x7f000001/hex-ip'), false);
+  assert.equal(isAllowedMediaProxyTarget('https://metadata.google.internal/computeMetadata/v1/'), false);
+  assert.equal(isAllowedMediaProxyTarget('file:///etc/passwd'), false);
+  assert.equal(isAllowedMediaProxyTarget('javascript:alert(1)'), false);
 });
 
 test('voiceAudio PCM16 round-trip and RMS calculation remain accurate', () => {
@@ -455,4 +627,82 @@ test('voiceAudio PCM16 round-trip and RMS calculation remain accurate', () => {
   }
   assert.ok(calculateRmsLevel(input) > 0.5);
   assert.equal(calculateRmsLevel(new Float32Array(0)), 0);
+});
+
+test('image keyword extraction and curated filtering block spam/off-topic photos', () => {
+  const burgerQuery = extractVisualImageKeywords('crie um site de hamburgueria artesanal', 'site');
+  assert.match(burgerQuery, /burger/i);
+
+  const cafeQuery = extractVisualImageKeywords('site moderno de cafeteria artesanal', 'site');
+  assert.match(cafeQuery, /coffee|cafe/i);
+
+  assert.equal(isCleanCuratedImage('https://www.fao.org/images/logo.png', 'UN FAO logo'), false);
+  assert.equal(isCleanCuratedImage('https://example.com/clipart-letter-f.png', 'Letter F clipart'), false);
+  assert.equal(isCleanCuratedImage('https://example.com/bikini-model.jpg', 'Summer beach girl'), false);
+  assert.equal(isCleanCuratedImage('https://musescore.com/static/score.png', 'Sheet music score'), false);
+  assert.equal(
+    isCleanCuratedImage('https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900', 'Gourmet smash burger'),
+    true
+  );
+});
+
+test('repairIncompleteHtml closes truncated HTML and replaces placeholder images with curated assets', () => {
+  const truncated =
+    '<!DOCTYPE html><html><head><title>Burger House</title></head><body><main><img src="https://via.placeholder.com/600x400" alt="Burger"><section><h1>Smash Burger</h1>';
+  const assets = [
+    { url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900', title: 'Burger 1', source: 'Pinterest' as const },
+  ];
+  const repaired = repairIncompleteHtml(truncated, 'site', assets);
+  assert.match(repaired, /<\/body>/i);
+  assert.match(repaired, /<\/html>/i);
+  assert.equal(repaired.includes('via.placeholder.com'), false);
+  assert.match(repaired, /images\.unsplash\.com\/photo-1568901346375/);
+});
+
+test('resilient website and game builders produce valid HTML5 for sites and 2D/3D/Pixel Art games', () => {
+  const burgerAssets = [
+    { url: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900', title: 'Burger Artesanal', source: 'Pinterest' as const },
+    { url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=900', title: 'Combo Smash', source: 'Google' as const },
+  ];
+  const siteHtml = buildResilientWebsiteHtml('site de hamburgueria artesanal', burgerAssets);
+  assert.match(siteHtml, /<!DOCTYPE html>/i);
+  assert.match(siteHtml, /<\/html>/i);
+  assert.match(siteHtml, /images\.unsplash\.com\/photo-1568901346375/);
+  assert.equal(isWebsiteHtmlArtifact('index.html', 'html', siteHtml), true);
+
+  const game2d = buildResilientGameHtml('[2D Arcade] nave espacial');
+  assert.equal(isPlayableGameArtifact('loid_game.html', 'html', game2d), true);
+  assert.equal(detectGameDimensionTag(game2d, 'loid_game.html'), '2D');
+  assert.equal(hasValidInlineScripts(game2d), true);
+
+  const game3d = buildResilientGameHtml('[3D Three.js] corrida neon');
+  assert.equal(isPlayableGameArtifact('loid_game.html', 'html', game3d), true);
+  assert.equal(detectGameDimensionTag(game3d, 'loid_game.html'), '3D');
+  assert.equal(hasValidInlineScripts(game3d), true);
+
+  const gamePixel = buildResilientGameHtml('[Pixel Art] plataforma retro');
+  assert.equal(isPlayableGameArtifact('loid_game.html', 'html', gamePixel), true);
+  assert.equal(detectGameDimensionTag(gamePixel, 'loid_game.html'), 'Pixel Art');
+  assert.equal(hasValidInlineScripts(gamePixel), true);
+
+  assert.equal(hasValidInlineScripts(siteHtml), true);
+});
+
+test('OmegaTech -=-n-- newline unescaping and JS syntax validation block corrupted HTML/JS output', () => {
+  const escaped = {
+    success: true,
+    answer: '```html:index.html-=-n--<!DOCTYPE html>-=-n--<html><body><script>const x = 1;</script></body></html>-=-n--```',
+  };
+  const decoded = extractObitoTechReply(escaped);
+  assert.equal(decoded.includes('--<!DOCTYPE'), false);
+  assert.match(decoded, /<!DOCTYPE html>\n<html>/);
+
+  const brokenDashHtml = '<!DOCTYPE html>\n--<html>\n--<body>\n<canvas></canvas><script>--const x = 1;</script></body></html>'.padEnd(550, ' ');
+  assert.equal(hasLeadingDoubleDashCorruption(brokenDashHtml), true);
+  assert.equal(hasValidInlineScripts(brokenDashHtml), false);
+  assert.equal(isValidGameForgeResponse(brokenDashHtml), false);
+
+  const truncatedJsSite = '<!DOCTYPE html><html><body><section><h1>Loja</h1></section><script>let bg = 1; bg.x =</script></body></html>'.padEnd(550, ' ');
+  assert.equal(hasValidInlineScripts(truncatedJsSite), false);
+  assert.equal(isValidWebsiteBuilderResponse(truncatedJsSite), false);
 });

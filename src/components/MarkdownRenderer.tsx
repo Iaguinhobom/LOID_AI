@@ -1,22 +1,102 @@
 import {
+  AlertCircle,
   Check,
+  Code2,
   Copy,
   Download,
   ExternalLink,
   FileCode2,
   Film,
+  Gamepad2,
+  Globe,
+  Loader2,
+  MonitorPlay,
   Music,
   Pencil,
+  Play,
   ZoomIn,
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { LightboxImage } from '../types/chat';
-import { parseMarkdownBlocks, tokenizeInline } from '../utils/markdown';
+import { isPlayableGameArtifact, isWebsiteHtmlArtifact } from '../utils/gameArcade';
+import { parseMarkdownBlocks, tokenizeInline, type VideoEmbedServer } from '../utils/markdown';
+import { GameArcadePlayer } from './GameArcadePlayer';
+import { WebsitePreviewCard } from './WebsitePreviewCard';
 
 interface MarkdownRendererProps {
   content: string;
   onOpenLightbox?: (image: LightboxImage) => void;
   onOpenFileInWorkspace?: (filename: string, language: string, code: string) => void;
+}
+
+function triggerBrowserDownload(href: string, filename: string) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function performVerifiedMediaDownload(
+  downloadUrl: string,
+  filename: string,
+  fallbackExternalUrl?: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const isSameOriginProxy = downloadUrl.startsWith('/api/media/proxy?');
+  const isHlsAudio = downloadUrl.startsWith('/api/media/hls-audio?');
+
+  if (isHlsAudio) {
+    try {
+      const resp = await fetch(downloadUrl);
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!resp.ok || ct.includes('application/json') || ct.includes('text/html')) {
+        const errPayload = await resp.json().catch(() => null);
+        return {
+          ok: false,
+          error: errPayload?.error || 'Não foi possível preparar o download do áudio agora.',
+        };
+      }
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      triggerBrowserDownload(objUrl, filename);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Erro de conexão ao baixar o áudio.' };
+    }
+  }
+
+  if (isSameOriginProxy) {
+    try {
+      const probe = await fetch(downloadUrl, {
+        headers: { Range: 'bytes=0-1' },
+      });
+      const ct = (probe.headers.get('content-type') || '').toLowerCase();
+      if ((!probe.ok && probe.status !== 206) || ct.includes('application/json') || ct.includes('text/html')) {
+        const errPayload = await probe.json().catch(() => null);
+        if (fallbackExternalUrl) {
+          triggerBrowserDownload(fallbackExternalUrl, filename);
+          return { ok: true };
+        }
+        return {
+          ok: false,
+          error: errPayload?.error || 'Link de download temporariamente indisponível na origem.',
+        };
+      }
+      triggerBrowserDownload(downloadUrl, filename);
+      return { ok: true };
+    } catch {
+      if (fallbackExternalUrl) {
+        triggerBrowserDownload(fallbackExternalUrl, filename);
+        return { ok: true };
+      }
+      return { ok: false, error: 'Não foi possível iniciar o download agora.' };
+    }
+  }
+
+  triggerBrowserDownload(downloadUrl, filename);
+  return { ok: true };
 }
 
 function InlineContent({ text }: { text: string }) {
@@ -27,19 +107,19 @@ function InlineContent({ text }: { text: string }) {
         switch (token.type) {
           case 'bold':
             return (
-              <strong key={idx} className="font-semibold text-[#f7f6f8]">
+              <strong key={idx} className="font-semibold text-[#F3F2F4]">
                 {token.value}
               </strong>
             );
           case 'italic':
             return (
-              <em key={idx} className="italic text-[#e2dfe7]">
+              <em key={idx} className="italic text-[#D8D8E0]">
                 {token.value}
               </em>
             );
           case 'strike':
             return (
-              <del key={idx} className="text-[#8e8a96] line-through">
+              <del key={idx} className="text-[#9693A0] line-through">
                 {token.value}
               </del>
             );
@@ -47,7 +127,7 @@ function InlineContent({ text }: { text: string }) {
             return (
               <code
                 key={idx}
-                className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[0.86em] text-[#ffb4bc]"
+                className="rounded-md bg-[#191923] px-1.5 py-0.5 text-[0.86em] text-[#E05267]"
               >
                 {token.value}
               </code>
@@ -59,7 +139,7 @@ function InlineContent({ text }: { text: string }) {
                 href={token.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#ff7885] underline decoration-[#f04455]/50 underline-offset-2 transition-colors hover:text-[#ffa3ac]"
+                className="text-[#E05267] underline decoration-[#C83249]/50 underline-offset-2 transition-colors hover:text-[#F3F2F4]"
               >
                 {token.label}
               </a>
@@ -72,8 +152,38 @@ function InlineContent({ text }: { text: string }) {
   );
 }
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+function CodeBlock({
+  language,
+  code,
+  onOpenFileInWorkspace,
+}: {
+  language: string;
+  code: string;
+  onOpenFileInWorkspace?: (filename: string, language: string, code: string) => void;
+}) {
   const [copied, setCopied] = useState(false);
+
+  if (isPlayableGameArtifact('loid_game.html', language, code)) {
+    return (
+      <FileArtifactCard
+        filename="loid_game.html"
+        language={language || 'html'}
+        code={code}
+        onOpenFileInWorkspace={onOpenFileInWorkspace}
+      />
+    );
+  }
+
+  if (isWebsiteHtmlArtifact('index.html', language, code)) {
+    return (
+      <FileArtifactCard
+        filename="index.html"
+        language={language || 'html'}
+        code={code}
+        onOpenFileInWorkspace={onOpenFileInWorkspace}
+      />
+    );
+  }
 
   const handleCopy = async () => {
     try {
@@ -86,16 +196,16 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-xl border border-white/[0.09] bg-[#0a0a0d]">
-      <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.025] px-3.5 py-2">
-        <span className="font-mono text-[11px] font-medium text-[#9e9aa6]">
+    <div className="my-3 overflow-hidden rounded-xl border border-white/[0.08] bg-[#101017]">
+      <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#191923]/65 px-3.5 py-2">
+        <span className="font-mono text-[11px] font-medium text-[#9693A0]">
           {language || 'código'}
         </span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label={copied ? 'Código copiado' : 'Copiar código'}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[#c5c1cc] transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-2 focus-visible:outline-[#f04455]"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.07] hover:text-[#F3F2F4] focus-visible:outline-2 focus-visible:outline-[#C83249]"
         >
           {copied ? (
             <>
@@ -110,7 +220,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 text-[13px] leading-relaxed text-[#e6e3ec]">
+      <pre className="overflow-x-auto p-3.5 text-[13px] leading-relaxed text-[#F3F2F4]">
         <code>{code}</code>
       </pre>
     </div>
@@ -128,6 +238,11 @@ function FileArtifactCard({
   code: string;
   onOpenFileInWorkspace?: (filename: string, language: string, code: string) => void;
 }) {
+  const playableGame = isPlayableGameArtifact(filename, language, code);
+  const websiteHtml = !playableGame && isWebsiteHtmlArtifact(filename, language, code);
+  const [viewMode, setViewMode] = useState<'play' | 'code'>(
+    playableGame || websiteHtml ? 'play' : 'code'
+  );
   const [copied, setCopied] = useState(false);
   const lineCount = code.split('\n').length;
 
@@ -142,45 +257,76 @@ function FileArtifactCard({
   };
 
   const handleDownload = () => {
-    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const mime =
+      language === 'html' || filename.toLowerCase().endsWith('.html')
+        ? 'text/html;charset=utf-8'
+        : 'text/plain;charset=utf-8';
+    const blob = new Blob([code], { type: mime });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename.split('/').pop() || filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerBrowserDownload(url, filename.split('/').pop() || filename);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-2xl border border-[#f04455]/28 bg-[#0b0b11] shadow-lg">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#13121a] px-3.5 py-2.5">
+    <div className="loid-glass-elevated my-3 overflow-hidden rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#191924]/80 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#f04455]/35 bg-[#f04455]/15 text-[#ff7986]">
-            <FileCode2 className="h-4 w-4" />
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#C83249]/35 bg-[#C83249]/15 text-[#E05267]">
+            {playableGame ? (
+              <Gamepad2 className="h-4 w-4" />
+            ) : websiteHtml ? (
+              <Globe className="h-4 w-4" />
+            ) : (
+              <FileCode2 className="h-4 w-4" />
+            )}
           </span>
           <div className="min-w-0">
-            <p className="truncate font-mono text-xs font-semibold text-white">{filename}</p>
-            <p className="text-[11px] tabular-nums text-[#8e8999]">
-              {language} · {lineCount} linhas
+            <p className="truncate font-mono text-xs font-semibold text-[#F3F2F4]">{filename}</p>
+            <p className="text-[11px] tabular-nums text-[#9693A0]">
+              {playableGame
+                ? 'LOID Game Forge'
+                : websiteHtml
+                  ? 'LOID Site Builder · Ao Vivo'
+                  : language}{' '}
+              · {lineCount} linhas
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {(playableGame || websiteHtml) && (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'play' ? 'code' : 'play'))}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#C83249]/45 bg-[#C83249]/15 px-2.5 text-xs font-semibold text-[#F3F2F4] hover:bg-[#C83249]/25"
+            >
+              {viewMode === 'play' ? (
+                <>
+                  <Code2 className="h-3.5 w-3.5 text-[#E05267]" />
+                  <span>Código</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current text-[#E05267]" />
+                  <span>{playableGame ? 'Jogar Ao Vivo' : 'Abrir Site'}</span>
+                </>
+              )}
+            </button>
+          )}
           {onOpenFileInWorkspace && (
             <button
               type="button"
               onClick={() => onOpenFileInWorkspace(filename, language, code)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f04455]/40 bg-[#f04455]/18 px-2.5 text-xs font-semibold text-[#ffe0e3] transition-colors hover:bg-[#f04455]/30"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#C83249] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D84158]"
             >
               <Pencil className="h-3.5 w-3.5" />
-              <span>Abrir no Editor</span>
+              <span>Editar</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-medium text-[#d4d0dd] hover:bg-white/[0.09]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#101017] px-2.5 text-xs font-medium text-[#D8D8E0] hover:bg-white/[0.06]"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Copiado' : 'Copiar'}</span>
@@ -188,17 +334,324 @@ function FileArtifactCard({
           <button
             type="button"
             onClick={handleDownload}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-medium text-[#d4d0dd] hover:bg-white/[0.09]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#101017] px-2.5 text-xs font-medium text-[#D8D8E0] hover:bg-white/[0.06]"
           >
-            <Download className="h-3.5 w-3.5 text-[#ff7381]" />
+            <Download className="h-3.5 w-3.5 text-[#E05267]" />
             <span>Baixar</span>
           </button>
         </div>
       </div>
 
-      <pre className="max-h-72 overflow-auto p-3.5 text-[12.5px] leading-relaxed text-[#e6e3ec]">
-        <code>{code}</code>
-      </pre>
+      {playableGame && viewMode === 'play' ? (
+        <GameArcadePlayer
+          filename={filename}
+          code={code}
+          onShowCode={() => setViewMode('code')}
+          onDownload={handleDownload}
+        />
+      ) : websiteHtml && viewMode === 'play' ? (
+        <WebsitePreviewCard
+          filename={filename}
+          code={code}
+          onShowCode={() => setViewMode('code')}
+          onOpenInStudio={
+            onOpenFileInWorkspace
+              ? () => onOpenFileInWorkspace(filename, language, code)
+              : undefined
+          }
+        />
+      ) : (
+        <pre className="max-h-72 overflow-auto p-3.5 text-[12.5px] leading-relaxed text-[#F3F2F4]">
+          <code>{code}</code>
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function AudioDeliveryCard({
+  title,
+  artist,
+  duration,
+  cover,
+  url,
+  downloadUrl,
+  sourceUrl,
+  ext,
+}: {
+  title: string;
+  artist?: string;
+  duration?: string;
+  cover?: string;
+  url: string;
+  downloadUrl?: string;
+  sourceUrl?: string;
+  ext?: string;
+}) {
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [audioFailed, setAudioFailed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+
+  const fileExt = (ext || (url.includes('.m4a') || url.includes('hls-audio') ? 'm4a' : 'mp3')).toUpperCase();
+  const safeName = `${title.replace(/[^a-zA-Z0-9À-ÿ _-]+/g, '').trim().slice(0, 48) || 'musica'}.${fileExt.toLowerCase()}`;
+
+  const handleDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    const result = await performVerifiedMediaDownload(downloadUrl || url, safeName);
+    if (!result.ok) {
+      setDownloadError(result.error);
+    }
+    setDownloading(false);
+  };
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-white/[0.09] bg-[#101017] p-4">
+      <div className="flex flex-wrap items-center gap-3.5">
+        {cover && !coverFailed ? (
+          <img
+            src={cover}
+            alt={title}
+            referrerPolicy="no-referrer"
+            onError={() => setCoverFailed(true)}
+            className="h-14 w-14 shrink-0 rounded-lg border border-white/[0.1] object-cover"
+          />
+        ) : (
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border border-[#C83249]/35 bg-[#C83249]/14 text-[#E05267]">
+            <Music className="h-6 w-6" />
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-[#E05267]">
+            Música · {fileExt}
+          </p>
+          <h4 className="truncate text-sm font-semibold text-[#F3F2F4]">{title}</h4>
+          <p className="mt-0.5 truncate text-xs tabular-nums text-[#9693A0]">
+            {artist || 'LOID Música'}
+            {duration ? ` · ${duration}` : ''}
+          </p>
+        </div>
+
+        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#C83249] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#D84158] disabled:opacity-60 whitespace-nowrap sm:flex-initial"
+          >
+            {downloading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            <span>{downloading ? 'Baixando…' : `Baixar ${fileExt}`}</span>
+          </button>
+
+          {sourceUrl && (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Abrir ${title} na fonte original`}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/[0.1] bg-[#191923] text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4]"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3.5">
+        {!audioFailed ? (
+          <audio
+            controls
+            preload="metadata"
+            src={url}
+            onError={() => setAudioFailed(true)}
+            className="h-10 w-full"
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C83249]/35 bg-[#C83249]/10 px-3 py-2 text-xs text-[#F3F2F4]">
+            <span className="flex items-center gap-1.5 text-[#E05267]">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>Player direto indisponível neste navegador.</span>
+            </span>
+            {sourceUrl && (
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#F3F2F4] underline hover:text-[#E05267]"
+              >
+                Abrir faixa original
+              </a>
+            )}
+          </div>
+        )}
+
+        {downloadError && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-[#E05267]">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{downloadError}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function VideoDeliveryCard({
+  title,
+  url,
+  directUrl,
+  embedUrl,
+  embedServers,
+  source,
+}: {
+  title: string;
+  url: string;
+  downloadUrl?: string;
+  directUrl?: string;
+  embedUrl?: string;
+  embedServers?: VideoEmbedServer[];
+  source?: string;
+}) {
+  const servers: VideoEmbedServer[] =
+    embedServers && embedServers.length > 0
+      ? embedServers
+      : embedUrl
+        ? [{ label: 'Streaming 1', url: embedUrl }]
+        : [];
+  const [selectedServerIdx, setSelectedServerIdx] = useState(0);
+  const currentEmbed = servers[selectedServerIdx]?.url || embedUrl;
+
+  const [activeSrc, setActiveSrc] = useState(url || directUrl || '');
+  const [triedDirectFallback, setTriedDirectFallback] = useState(false);
+  const [playerMode, setPlayerMode] = useState<'video' | 'embed'>(
+    url || directUrl ? 'video' : 'embed'
+  );
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const handleVideoError = () => {
+    if (!triedDirectFallback && directUrl && directUrl !== activeSrc) {
+      setTriedDirectFallback(true);
+      setActiveSrc(directUrl);
+      return;
+    }
+    if (currentEmbed) {
+      setPlayerMode('embed');
+    } else {
+      setVideoFailed(true);
+    }
+  };
+
+  return (
+    <div className="loid-glass-elevated my-3 overflow-hidden rounded-2xl">
+      {playerMode === 'embed' && currentEmbed ? (
+        <div>
+          <div className="relative aspect-video w-full bg-[#06060A]">
+            <iframe
+              key={currentEmbed}
+              title={`Player ${title}`}
+              src={currentEmbed}
+              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="no-referrer"
+              className="h-full w-full border-0 bg-[#06060A]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0B11] px-3 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="shrink-0 text-[11px] font-medium text-[#9693A0]">Servidores:</span>
+              {servers.slice(0, 6).map((srv, idx) => (
+                <button
+                  key={srv.url}
+                  type="button"
+                  onClick={() => setSelectedServerIdx(idx)}
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    selectedServerIdx === idx
+                      ? 'bg-[#C83249] text-white'
+                      : 'border border-white/[0.1] bg-[#191923] text-[#D8D8E0] hover:text-white'
+                  }`}
+                >
+                  {srv.label}
+                </button>
+              ))}
+            </div>
+            <a
+              href={currentEmbed}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#14141E] px-2.5 py-1 text-[11px] font-medium text-[#D8D8E0] transition-colors hover:text-white"
+            >
+              <ExternalLink className="h-3 w-3 text-[#E05267]" />
+              <span>Abrir aba</span>
+            </a>
+          </div>
+        </div>
+      ) : activeSrc && !videoFailed ? (
+        <video
+          key={activeSrc}
+          controls
+          playsInline
+          preload="metadata"
+          src={activeSrc}
+          onError={handleVideoError}
+          className="max-h-[420px] w-full bg-black"
+        />
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-2 bg-[#08080C] px-4 py-8 text-center">
+          <AlertCircle className="h-6 w-6 text-[#E05267]" />
+          <p className="text-xs text-[#9693A0]">
+            O player direto não carregou neste navegador. Use os servidores abaixo para assistir.
+          </p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            {currentEmbed && (
+              <button
+                type="button"
+                onClick={() => setPlayerMode('embed')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
+              >
+                <MonitorPlay className="h-3.5 w-3.5" />
+                <span>Abrir Servidores</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#161622]/80 px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Film className="h-4 w-4 shrink-0 text-[#E05267]" />
+          <div className="min-w-0">
+            <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+              {title}
+            </span>
+            {source && (
+              <span className="block truncate text-[11px] text-[#9693A0]">{source}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {currentEmbed && (activeSrc || directUrl) && (
+            <button
+              type="button"
+              onClick={() => {
+                setVideoFailed(false);
+                setPlayerMode((m) => (m === 'video' ? 'embed' : 'video'));
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#101017] px-2.5 text-xs font-medium text-[#D8D8E0] hover:bg-white/[0.08]"
+            >
+              <MonitorPlay className="h-3.5 w-3.5 text-[#E05267]" />
+              <span>{playerMode === 'embed' ? 'Player MP4' : `Servidores (${servers.length})`}</span>
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -211,10 +664,17 @@ export function MarkdownRenderer({
   const blocks = parseMarkdownBlocks(content);
 
   return (
-    <div className="space-y-3 text-[15px] leading-[1.68] text-[#e7e5ec] break-words">
+    <div className="space-y-3 text-[15px] leading-[1.68] text-[#F3F2F4] break-words">
       {blocks.map((block, index) => {
         if (block.type === 'code') {
-          return <CodeBlock key={index} language={block.language} code={block.code} />;
+          return (
+            <CodeBlock
+              key={index}
+              language={block.language}
+              code={block.code}
+              onOpenFileInWorkspace={onOpenFileInWorkspace}
+            />
+          );
         }
 
         if (block.type === 'file') {
@@ -231,95 +691,32 @@ export function MarkdownRenderer({
 
         if (block.type === 'audio') {
           return (
-            <div
+            <AudioDeliveryCard
               key={index}
-              className="my-3 overflow-hidden rounded-2xl border border-[#f04455]/30 bg-gradient-to-br from-[#161117] via-[#111118] to-[#0b0b10] p-4 shadow-lg"
-            >
-              <div className="flex flex-wrap items-center gap-3.5">
-                {block.cover ? (
-                  <img
-                    src={block.cover}
-                    alt={block.title}
-                    referrerPolicy="no-referrer"
-                    className="h-16 w-16 shrink-0 rounded-xl border border-white/[0.1] object-cover"
-                  />
-                ) : (
-                  <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-[#f04455]/35 bg-[#f04455]/15 text-[#ff7b88]">
-                    <Music className="h-7 w-7" />
-                  </div>
-                )}
-
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium tracking-[0.12em] text-[#ff8793]">
-                    MÚSICA · YOUTUBE MP3
-                  </p>
-                  <h4 className="truncate text-sm font-bold text-white">{block.title}</h4>
-                  <p className="mt-0.5 text-xs text-[#9b96a6]">
-                    {block.artist || 'YouTube Music'}
-                    {block.duration ? ` · ${block.duration}` : ''}
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <a
-                    href={block.downloadUrl || block.url}
-                    download
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04455] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff5666] whitespace-nowrap"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Baixar MP3</span>
-                  </a>
-                  {block.sourceUrl && (
-                    <a
-                      href={block.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Abrir música no YouTube"
-                      className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.1] bg-white/[0.05] text-[#dcd8e4] hover:bg-white/[0.1] hover:text-white"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-3.5">
-                <audio controls preload="metadata" src={block.url} className="h-10 w-full" />
-              </div>
-            </div>
+              title={block.title}
+              artist={block.artist}
+              duration={block.duration}
+              cover={block.cover}
+              url={block.url}
+              downloadUrl={block.downloadUrl}
+              sourceUrl={block.sourceUrl}
+              ext={block.ext}
+            />
           );
         }
 
         if (block.type === 'video') {
           return (
-            <div
+            <VideoDeliveryCard
               key={index}
-              className="my-3 overflow-hidden rounded-2xl border border-[#f04455]/30 bg-[#0d0d13] shadow-lg"
-            >
-              <video
-                controls
-                playsInline
-                preload="metadata"
-                src={block.url}
-                className="max-h-[420px] w-full bg-black"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#121219] px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Film className="h-4 w-4 shrink-0 text-[#ff7381]" />
-                  <span className="truncate text-xs font-medium text-[#e4e0ec]">
-                    {block.title}
-                  </span>
-                </div>
-                <a
-                  href={block.downloadUrl || block.url}
-                  download="loid-video.mp4"
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#f04455] px-3 text-xs font-semibold text-white hover:bg-[#ff5666]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Baixar MP4</span>
-                </a>
-              </div>
-            </div>
+              title={block.title}
+              url={block.url}
+              downloadUrl={block.downloadUrl}
+              directUrl={block.directUrl}
+              embedUrl={block.embedUrl}
+              embedServers={block.embedServers}
+              source={block.source}
+            />
           );
         }
 
@@ -327,13 +724,13 @@ export function MarkdownRenderer({
           return (
             <div
               key={index}
-              className="group relative my-3 inline-block max-w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0d0d12]"
+              className="group relative my-3 inline-block max-w-full overflow-hidden rounded-xl border border-white/[0.09] bg-[#101017]"
             >
               <button
                 type="button"
                 onClick={() => onOpenLightbox?.({ src: block.src, name: block.alt })}
                 aria-label={`Ampliar imagem: ${block.alt}`}
-                className="block max-w-full focus-visible:outline-2 focus-visible:outline-[#f04455]"
+                className="block max-w-full focus-visible:outline-2 focus-visible:outline-[#C83249]"
               >
                 <img
                   src={block.src}
@@ -342,15 +739,15 @@ export function MarkdownRenderer({
                   className="max-h-[420px] w-auto max-w-full object-contain"
                 />
               </button>
-              <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#111117]/90 px-3 py-2 text-xs text-[#b8b3c2]">
-                <span className="truncate">{block.alt}</span>
+              <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#191923]/75 px-3 py-2 text-xs text-[#9693A0]">
+                <span className="truncate text-[#D8D8E0]">{block.alt}</span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {onOpenLightbox && (
                     <button
                       type="button"
                       onClick={() => onOpenLightbox({ src: block.src, name: block.alt })}
                       aria-label="Ampliar imagem"
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 text-[11px] font-medium text-white hover:bg-white/[0.1]"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#101017] px-2.5 text-[11px] font-medium text-[#F3F2F4] hover:bg-white/[0.08]"
                     >
                       <ZoomIn className="h-3 w-3" />
                       <span>Ampliar</span>
@@ -361,7 +758,7 @@ export function MarkdownRenderer({
                     download={`${block.alt.replace(/[^a-z0-9-_]+/gi, '_').slice(0, 40) || 'loid-imagem'}.png`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#f04455]/35 bg-[#f04455]/15 px-2 text-[11px] font-medium text-[#ffd7dc] hover:bg-[#f04455]/25"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#C83249] px-2.5 text-[11px] font-semibold text-white hover:bg-[#D84158]"
                   >
                     <Download className="h-3 w-3" />
                     <span>Baixar</span>
@@ -378,10 +775,10 @@ export function MarkdownRenderer({
 
         if (block.type === 'heading') {
           const sizes = {
-            1: 'text-xl font-bold text-white mt-4 mb-1',
-            2: 'text-lg font-semibold text-white mt-3.5 mb-1',
-            3: 'text-base font-semibold text-[#f5f3f7] mt-3 mb-1',
-            4: 'text-sm font-semibold text-[#ece9f0] mt-2.5 mb-0.5',
+            1: 'text-xl font-bold text-[#F3F2F4] mt-4 mb-1',
+            2: 'text-lg font-semibold text-[#F3F2F4] mt-3.5 mb-1',
+            3: 'text-base font-semibold text-[#F3F2F4] mt-3 mb-1',
+            4: 'text-sm font-semibold text-[#D8D8E0] mt-2.5 mb-0.5',
           };
           const Tag = `h${block.level}` as 'h1' | 'h2' | 'h3' | 'h4';
           return (
@@ -395,7 +792,7 @@ export function MarkdownRenderer({
           return (
             <blockquote
               key={index}
-              className="rounded-lg border border-white/[0.08] bg-white/[0.025] px-4 py-2.5 text-[14px] text-[#c7c2cf]"
+              className="rounded-xl border border-white/[0.08] bg-[#101017] px-4 py-2.5 text-[14px] text-[#D8D8E0]"
             >
               {block.lines.map((line, i) => (
                 <p key={i} className={i > 0 ? 'mt-1.5' : ''}>
@@ -411,7 +808,7 @@ export function MarkdownRenderer({
           return (
             <ListTag
               key={index}
-              className={`space-y-1.5 pl-5 ${block.ordered ? 'list-decimal' : 'list-disc'} marker:text-[#f04455]/80`}
+              className={`space-y-1.5 pl-5 ${block.ordered ? 'list-decimal' : 'list-disc'} marker:text-[#E05267]`}
             >
               {block.items.map((item, i) => (
                 <li key={i} className="pl-1">
@@ -424,12 +821,12 @@ export function MarkdownRenderer({
 
         if (block.type === 'table') {
           return (
-            <div key={index} className="my-3 overflow-x-auto rounded-xl border border-white/[0.09]">
+            <div key={index} className="my-3 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#101017]">
               <table className="w-full border-collapse text-left text-[13px]">
-                <thead className="border-b border-white/[0.09] bg-white/[0.03]">
+                <thead className="border-b border-white/[0.08] bg-[#191923]">
                   <tr>
                     {block.headers.map((h, i) => (
-                      <th key={i} className="px-3.5 py-2.5 font-semibold text-white">
+                      <th key={i} className="px-3.5 py-2.5 font-semibold text-[#F3F2F4]">
                         <InlineContent text={h} />
                       </th>
                     ))}
@@ -439,7 +836,7 @@ export function MarkdownRenderer({
                   {block.rows.map((row, rIdx) => (
                     <tr key={rIdx} className="hover:bg-white/[0.02]">
                       {block.headers.map((_, cIdx) => (
-                        <td key={cIdx} className="px-3.5 py-2 text-[#d6d2de] tabular-nums">
+                        <td key={cIdx} className="px-3.5 py-2 text-[#D8D8E0] tabular-nums">
                           <InlineContent text={row[cIdx] ?? ''} />
                         </td>
                       ))}

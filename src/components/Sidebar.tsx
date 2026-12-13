@@ -51,6 +51,63 @@ export function Sidebar({
   const [confirmingClear, setConfirmingClear] = useState(false);
 
   const visibleConversations = filterConversations(conversations, searchQuery);
+  const pinnedConvs = visibleConversations.filter((c) => Boolean(c.pinned));
+  const recentConvs = visibleConversations.filter((c) => !c.pinned);
+
+  const renderConversationRow = (conv: Conversation) => {
+    const isSelected = conv.id === activeId;
+    return (
+      <div
+        key={conv.id}
+        className={`group flex items-center gap-1 rounded-xl px-2 py-1 transition-colors ${
+          isSelected
+            ? 'bg-[#191923] text-[#F3F2F4]'
+            : 'text-[#9693A0] hover:bg-[#191923]/55 hover:text-[#F3F2F4]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onSelectConversation(conv.id);
+            onCloseMobile();
+          }}
+          className="flex min-h-[38px] min-w-0 flex-1 items-center gap-2 py-1 text-left text-xs font-medium focus-visible:outline-2 focus-visible:outline-[#C83249]"
+        >
+          <MessageSquare
+            className={`h-3.5 w-3.5 shrink-0 ${
+              conv.pinned ? 'text-[#E05267]' : isSelected ? 'text-[#D8D8E0]' : 'text-[#9693A0]'
+            }`}
+          />
+          <span className="truncate">{conv.title}</span>
+        </button>
+
+        {/* Visible on touchscreens (lg:hidden/opacity-75) and hover-revealed on desktop */}
+        <button
+          type="button"
+          onClick={() => onTogglePinConversation(conv.id)}
+          aria-label={conv.pinned ? `Desafixar ${conv.title}` : `Fixar ${conv.title}`}
+          title={conv.pinned ? 'Desafixar' : 'Fixar conversa'}
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-opacity hover:bg-white/[0.08] ${
+            conv.pinned
+              ? 'text-[#E05267] opacity-100'
+              : 'text-[#9693A0] opacity-75 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100'
+          }`}
+        >
+          <Pin className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onDeleteConversation(conv.id)}
+          aria-label={`Excluir conversa ${conv.title}`}
+          title="Excluir conversa"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#9693A0] opacity-75 transition-opacity hover:bg-white/[0.08] hover:text-[#E05267] lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -58,30 +115,30 @@ export function Sidebar({
         <div
           aria-hidden="true"
           onClick={onCloseMobile}
-          className="fixed inset-0 z-30 bg-black/65 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"
         />
       )}
 
       <aside
         aria-label="Navegação e histórico"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[276px] shrink-0 flex-col border-r border-white/[0.08] bg-[#0a0a0f] p-4 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+        className={`loid-glass fixed inset-y-0 left-0 z-40 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/[0.08] p-4 transition-transform duration-200 ease-out lg:static lg:w-[272px] lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-1 pb-5">
+        <div className="flex items-center justify-between px-1 pb-4">
           <button
             type="button"
             onClick={() => {
               onNewChat();
               onCloseMobile();
             }}
-            className="flex items-center gap-2.5 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#f04455]"
+            className="flex items-center gap-2.5 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-xl border border-[#f04455]/25 bg-[#09090d] shadow-[0_6px_18px_rgba(240,68,85,0.14)]">
-              <LoidLogo size={28} />
+            <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.1] bg-[#08080C]">
+              <LoidLogo size={26} />
             </span>
-            <span className="text-lg font-bold tracking-[0.08em] text-white whitespace-nowrap">
-              LOID <span className="text-[#f04455]">AI</span>
+            <span className="text-base font-bold tracking-[0.06em] text-[#F3F2F4] whitespace-nowrap">
+              LOID <span className="text-[#C83249]">AI</span>
             </span>
           </button>
 
@@ -89,7 +146,7 @@ export function Sidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Fechar barra lateral"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] text-[#9c98a6] hover:bg-white/[0.06] hover:text-white lg:hidden"
+            className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] text-[#9693A0] hover:bg-[#191923] hover:text-[#F3F2F4] lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -101,38 +158,38 @@ export function Sidebar({
             onNewChat();
             onCloseMobile();
           }}
-          className="flex h-11 w-full items-center justify-between rounded-xl border border-[#f04455]/35 bg-[#f04455]/[0.12] px-3.5 text-sm font-semibold text-[#ffe8ea] transition-colors hover:border-[#f04455]/60 hover:bg-[#f04455]/[0.18] focus-visible:outline-2 focus-visible:outline-[#f04455]"
+          className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#C83249] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#D84158] focus-visible:outline-2 focus-visible:outline-[#F3F2F4]"
         >
-          <span className="flex items-center gap-2.5 whitespace-nowrap">
-            <Plus className="h-4 w-4 text-[#ff6f7d]" />
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            <Plus className="h-4 w-4" />
             <span>Nova conversa</span>
           </span>
-          <kbd className="rounded border border-[#f04455]/25 bg-black/25 px-1.5 py-0.5 text-[11px] text-[#e09ca3]">
+          <kbd className="rounded border border-white/20 bg-black/20 px-1.5 py-0.5 text-[11px] text-white/90">
             ⌘K
           </kbd>
         </button>
 
-        <div className="mt-4">
+        <div className="mt-3.5">
           <label htmlFor="history-search" className="sr-only">
             Buscar conversas
           </label>
           <div className="relative flex items-center">
-            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#7c7886]" />
+            <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#9693A0]" />
             <input
               id="history-search"
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar conversas…"
-              className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#08080b] pl-8.5 pr-3 text-xs text-[#eceaf0] placeholder:text-[#6f6b78] focus:border-[#f04455]/50 focus:outline-none"
+              placeholder="Buscar no histórico…"
+              className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#08080C] pl-9 pr-3 text-xs text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="mt-5 flex min-h-0 flex-1 flex-col">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between px-1 pb-2">
-            <span className="text-xs font-medium text-[#8a8694]">
-              Recentes <span className="tabular-nums text-[#6d6977]">· {conversations.length}</span>
+            <span className="text-xs font-medium text-[#9693A0]">
+              Histórico <span className="tabular-nums">· {conversations.length}</span>
             </span>
 
             {conversations.length > 0 && !confirmingClear && (
@@ -141,7 +198,7 @@ export function Sidebar({
                 onClick={() => setConfirmingClear(true)}
                 aria-label="Limpar histórico"
                 title="Limpar histórico"
-                className="rounded-md p-1.5 text-[#7f7b89] transition-colors hover:bg-white/[0.06] hover:text-[#ff8591]"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#9693A0] transition-colors hover:bg-[#191923] hover:text-[#E05267]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -149,8 +206,8 @@ export function Sidebar({
           </div>
 
           {confirmingClear && (
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#f04455]/30 bg-[#f04455]/10 px-2.5 py-2 text-xs">
-              <span className="text-[#ffd3d7]">Apagar tudo?</span>
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#C83249]/35 bg-[#C83249]/12 px-3 py-2 text-xs">
+              <span className="text-[#F3F2F4]">Apagar tudo?</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -158,14 +215,14 @@ export function Sidebar({
                     onClearHistory();
                     setConfirmingClear(false);
                   }}
-                  className="rounded bg-[#f04455] px-2 py-1 font-medium text-white hover:bg-[#ff5666]"
+                  className="rounded-lg bg-[#C83249] px-2.5 py-1 font-medium text-white hover:bg-[#D84158]"
                 >
                   Sim
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingClear(false)}
-                  className="rounded bg-white/[0.08] px-2 py-1 text-[#d5d1dc] hover:bg-white/[0.14]"
+                  className="rounded-lg bg-[#191923] px-2.5 py-1 text-[#D8D8E0] hover:bg-white/[0.1]"
                 >
                   Não
                 </button>
@@ -173,91 +230,60 @@ export function Sidebar({
             </div>
           )}
 
-          <nav aria-label="Histórico de conversas" className="flex-1 space-y-1 overflow-y-auto pr-1">
+          <nav aria-label="Histórico de conversas" className="flex-1 space-y-3 overflow-y-auto pr-0.5">
             {visibleConversations.length === 0 ? (
-              <p className="px-2 py-3 text-xs leading-relaxed text-[#726e7b]">
+              <p className="px-2 py-4 text-xs leading-relaxed text-[#9693A0]">
                 {searchQuery.trim()
                   ? 'Nenhuma conversa encontrada para essa busca.'
                   : 'Suas conversas aparecerão aqui.'}
               </p>
             ) : (
-              visibleConversations.map((conv) => {
-                const isSelected = conv.id === activeId;
-                return (
-                  <div
-                    key={conv.id}
-                    className={`group flex items-center gap-1 rounded-lg px-2 py-1 transition-colors ${
-                      isSelected
-                        ? 'bg-white/[0.09] text-white'
-                        : 'text-[#a8a4b0] hover:bg-white/[0.045] hover:text-[#f2eff5]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectConversation(conv.id);
-                        onCloseMobile();
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-xs font-medium focus-visible:outline-2 focus-visible:outline-[#f04455]"
-                    >
-                      <MessageSquare
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          conv.pinned ? 'text-[#ff6d7b]' : 'text-[#7d7987]'
-                        }`}
-                      />
-                      <span className="truncate">{conv.title}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onTogglePinConversation(conv.id)}
-                      aria-label={conv.pinned ? `Desafixar ${conv.title}` : `Fixar ${conv.title}`}
-                      title={conv.pinned ? 'Desafixar' : 'Fixar conversa'}
-                      className={`rounded p-1 transition-opacity hover:bg-white/[0.08] ${
-                        conv.pinned
-                          ? 'text-[#ff6f7d] opacity-100'
-                          : 'text-[#787482] opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                      }`}
-                    >
-                      <Pin className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteConversation(conv.id)}
-                      aria-label={`Excluir conversa ${conv.title}`}
-                      className="rounded p-1 text-[#787482] opacity-70 transition-opacity hover:bg-white/[0.08] hover:text-[#ff8591] group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+              <>
+                {pinnedConvs.length > 0 && (
+                  <div className="space-y-0.5">
+                    <p className="px-2 pb-1 text-[11px] font-medium text-[#E05267]">
+                      Fixadas
+                    </p>
+                    {pinnedConvs.map(renderConversationRow)}
                   </div>
-                );
-              })
+                )}
+
+                {recentConvs.length > 0 && (
+                  <div className="space-y-0.5">
+                    {pinnedConvs.length > 0 && (
+                      <p className="px-2 pb-1 text-[11px] font-medium text-[#9693A0]">
+                        Recentes
+                      </p>
+                    )}
+                    {recentConvs.map(renderConversationRow)}
+                  </div>
+                )}
+              </>
             )}
           </nav>
         </div>
 
-        <div className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
+        <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
           <button
             type="button"
             onClick={() => {
               onOpenFileWorkspace();
               onCloseMobile();
             }}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-left transition-colors hover:border-[#f04455]/35 hover:bg-white/[0.055] focus-visible:outline-2 focus-visible:outline-[#f04455]"
+            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#08080C] px-3 py-2 text-left transition-colors hover:border-white/[0.16] hover:bg-[#191923] focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.1] bg-[#14141d] text-[#e5e1ee]">
-                <FileCode2 className="h-4 w-4" />
-              </span>
+              <FileCode2 className="h-4 w-4 shrink-0 text-[#D8D8E0]" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#f1eff5]">
-                  Terminal &amp; Editor
+                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                  LOID Studios
                 </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#837f8d]">
-                  {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Sandbox & arquivos'}
+                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
+                  {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Sites, Jogos & Código'}
                 </span>
               </span>
             </span>
-            <kbd className="rounded border border-white/[0.1] bg-black/25 px-1.5 py-0.5 text-[10px] text-[#9b96a6]">
+            <kbd className="rounded border border-white/[0.1] bg-[#101017] px-1.5 py-0.5 text-[10px] text-[#9693A0]">
               ⌘E
             </kbd>
           </button>
@@ -268,18 +294,16 @@ export function Sidebar({
               onOpenApiHub();
               onCloseMobile();
             }}
-            className="flex w-full items-center justify-between rounded-xl border border-[#f04455]/25 bg-[#f04455]/[0.07] px-3 py-2 text-left transition-colors hover:border-[#f04455]/45 hover:bg-[#f04455]/[0.14] focus-visible:outline-2 focus-visible:outline-[#f04455]"
+            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#C83249]/30 bg-[#C83249]/10 px-3 py-2 text-left transition-colors hover:bg-[#C83249]/18 focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#f04455]/30 bg-[#f04455]/15 text-[#ff7885]">
-                <Compass className="h-4 w-4" />
-              </span>
+              <Compass className="h-4 w-4 shrink-0 text-[#E05267]" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#ffe8ea]">
+                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
                   Central de APIs
                 </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#bf8c93]">
-                  {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas grátis` : '590+ rotas grátis'}
+                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
+                  {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas integradas` : '590+ rotas integradas'}
                 </span>
               </span>
             </span>
@@ -291,22 +315,20 @@ export function Sidebar({
               onOpenSettings();
               onCloseMobile();
             }}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-left transition-colors hover:bg-white/[0.055] focus-visible:outline-2 focus-visible:outline-[#f04455]"
+            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#08080C] px-3 py-2 text-left transition-colors hover:border-white/[0.16] hover:bg-[#191923] focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.1] bg-[#09090d]">
-                <LoidLogo size={20} />
-              </span>
+              <LoidLogo size={20} className="shrink-0" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#f1eff5]">
+                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
                   Configurações
                 </span>
-                <span className="block truncate text-[11px] text-[#837f8d]">
+                <span className="block truncate text-[11px] text-[#9693A0]">
                   Modelos, modo e voz
                 </span>
               </span>
             </span>
-            <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#888492]" />
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#9693A0]" />
           </button>
         </div>
       </aside>

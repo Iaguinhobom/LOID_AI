@@ -4,6 +4,14 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --loid-bg: #08080C;
+    --loid-surface: #101017;
+    --loid-graphite: #191923;
+    --loid-crimson: #C83249;
+    --loid-crimson-soft: #E05267;
+    --loid-silver: #D8D8E0;
+    --loid-text: #F3F2F4;
+    --loid-muted: #9693A0;
     --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
     --font-body: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -14,9 +22,11 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: #07070a;
-    color: #f3f2f4;
+    overflow-x: hidden;
+    background-color: #08080C;
+    color: #F3F2F4;
     font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -35,48 +45,53 @@
   }
 
   ::selection {
-    background-color: rgba(240, 68, 85, 0.34);
+    background-color: rgba(200, 50, 73, 0.34);
     color: #ffffff;
   }
 }
 
-/* Cosmic obsidian ambient background for main chat canvas */
+/* Deep obsidian canvas with subtle atmospheric crimson-silver radial depth */
 .loid-ambient-canvas {
+  background-color: #08080C;
   background-image:
-    radial-gradient(65% 42% at 50% 0%, rgba(225, 36, 62, 0.085) 0%, rgba(225, 36, 62, 0) 72%),
-    radial-gradient(40% 35% at 85% 18%, rgba(160, 22, 44, 0.045) 0%, rgba(0, 0, 0, 0) 70%);
+    radial-gradient(64% 42% at 50% -4%, rgba(200, 50, 73, 0.11) 0%, rgba(200, 50, 73, 0) 72%),
+    radial-gradient(48% 36% at 88% 14%, rgba(168, 85, 247, 0.04) 0%, rgba(168, 85, 247, 0) 70%);
 }
 
-/* Preserves original entry galaxy artwork geometry while shifting purple tones to crimson red */
+/* Fluid Glass material system */
+.loid-glass {
+  background: linear-gradient(180deg, rgba(24, 24, 34, 0.72) 0%, rgba(13, 13, 20, 0.82) 100%);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.38);
+}
+
+.loid-glass-elevated {
+  background: linear-gradient(180deg, rgba(28, 28, 40, 0.82) 0%, rgba(14, 14, 22, 0.9) 100%);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 16px 44px rgba(0, 0, 0, 0.55),
+    0 0 32px rgba(200, 50, 73, 0.08);
+}
+
+/* Preserves original entry galaxy artwork geometry while shifting purple tones to crimson and crushing black matte */
 .loid-entry-logo-red {
-  filter: hue-rotate(88deg) saturate(1.48) contrast(1.06) brightness(1.02);
+  filter: hue-rotate(88deg) saturate(1.45) contrast(1.16) brightness(0.98);
 }
 
-@keyframes loidGalaxyDrift {
+@keyframes loidGalaxyBreath {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-  }
-  25% {
-    transform: translate3d(0, -5px, 0) scale(1.022) rotate(0.9deg);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(0, -2px, 0) scale(1.036) rotate(0deg);
-  }
-  75% {
-    transform: translate3d(0, 4px, 0) scale(1.018) rotate(-0.9deg);
-  }
-}
-
-@keyframes loidNebulaPulse {
-  0%,
-  100% {
-    opacity: 0.42;
-    transform: scale(0.94);
-  }
-  50% {
-    opacity: 0.78;
-    transform: scale(1.08);
+    transform: translate3d(0, -5px, 0) scale(1.022);
   }
 }
 
@@ -89,25 +104,69 @@
   }
 }
 
+@keyframes loidOrbitCounterSpin {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes loidStarPulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes loidTaskShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
 .loid-galaxy-animated {
-  animation: loidGalaxyDrift 9s ease-in-out infinite;
+  animation: loidGalaxyBreath 6.5s ease-in-out infinite;
   will-change: transform;
 }
 
-.loid-nebula-glow {
-  animation: loidNebulaPulse 5.5s ease-in-out infinite;
+.loid-galaxy-orbit-cw {
+  animation: loidOrbitSpin 24s linear infinite;
+  will-change: transform;
+}
+
+.loid-galaxy-orbit-ccw {
+  animation: loidOrbitCounterSpin 16s linear infinite;
+  will-change: transform;
+}
+
+.loid-galaxy-star {
+  animation: loidStarPulse 3.4s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.loid-orbit-ring {
-  animation: loidOrbitSpin 22s linear infinite;
-  will-change: transform;
+.loid-task-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(224, 82, 103, 0.25), transparent);
+  animation: loidTaskShimmer 1.6s ease-in-out infinite;
 }
 
 @keyframes loidFadeUp {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -116,7 +175,19 @@
 }
 
 .loid-animate-in {
-  animation: loidFadeUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: loidFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Android software keyboard protection: reclaim vertical space when viewport shrinks */
+@media (max-width: 767px) and (max-height: 500px) {
+  .loid-mobile-bottom-dock {
+    display: none;
+  }
+}
+
+/* Safe area padding helper for notched / gesture-bar mobile devices */
+.loid-safe-bottom {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }
 
 /* Sleek obsidian scrollbars */
@@ -130,12 +201,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(216, 216, 224, 0.14);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(240, 68, 85, 0.36);
+  background: rgba(200, 50, 73, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

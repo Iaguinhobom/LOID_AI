@@ -198,21 +198,21 @@ export function SettingsModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/78 p-2.5 backdrop-blur-md sm:p-4"
     >
-      <div className="relative flex h-[min(90dvh,690px)] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0a0a0f] shadow-2xl">
-        {/* Top Bar matching ChatGPT dark reference */}
-        <div className="flex items-center justify-between px-4 py-3.5">
+      <div className="loid-glass-elevated loid-animate-in relative flex h-[min(92dvh,690px)] w-full max-w-md flex-col overflow-hidden rounded-3xl">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
           <button
             type="button"
             onClick={() => (section === 'root' ? handleClose() : setSection('root'))}
             aria-label={section === 'root' ? 'Voltar e fechar configurações' : 'Voltar ao menu'}
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.09] bg-[#16161e] text-white transition-colors hover:bg-white/[0.1]"
+            className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#F3F2F4] transition-colors hover:bg-[#191923]"
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </button>
 
-          <h2 id="settings-modal-title" className="text-base font-bold text-white">
+          <h2 id="settings-modal-title" className="truncate px-2 text-base font-bold text-[#F3F2F4]">
             {sectionTitles[section]}
           </h2>
 
@@ -220,14 +220,14 @@ export function SettingsModal({
             type="button"
             onClick={handleClose}
             aria-label="Fechar configurações"
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.09] bg-[#16161e] text-[#c5c1ce] transition-colors hover:bg-white/[0.1] hover:text-white"
+            className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#D8D8E0] transition-colors hover:bg-[#191923] hover:text-[#F3F2F4]"
           >
             {section === 'root' ? <Info className="h-4.5 w-4.5" /> : <X className="h-4.5 w-4.5" />}
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 pb-24">
+        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
           {section === 'root' && (
             <div className="space-y-4">
               {/* Top Spotlight Card: Personalizar o LOID */}
@@ -238,27 +238,27 @@ export function SettingsModal({
                 <button
                   type="button"
                   onClick={() => setSection('personalize')}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/[0.09] bg-[#181822] px-4 py-3.5 text-left transition-colors hover:border-[#f04455]/45 hover:bg-[#1e1a24]"
+                  className="loid-glass flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition-all hover:border-[#C83249]/50"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f04455]/15 text-[#ff7381]">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#C83249]/15 text-[#E05267]">
                       <Brain className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white">Personalizar o LOID</p>
-                      <p className="mt-0.5 truncate text-xs text-[#9b96a6]">
+                      <p className="text-sm font-semibold text-[#F3F2F4]">Personalizar o LOID</p>
+                      <p className="mt-0.5 truncate text-xs text-[#9693A0]">
                         Personalidade, memória e instruções
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#7d7988]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9693A0]" />
                 </button>
               )}
 
-              {/* Grouped Menu List with subtle dividers */}
-              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#15151e]">
+              {/* Grouped Menu List */}
+              <div className="loid-glass overflow-hidden rounded-2xl">
                 {filteredRows.length === 0 ? (
-                  <p className="px-4 py-6 text-center text-xs text-[#8a8694]">
+                  <p className="px-4 py-6 text-center text-xs text-[#9693A0]">
                     Nenhuma opção encontrada para &ldquo;{searchQuery}&rdquo;.
                   </p>
                 ) : (
@@ -278,18 +278,18 @@ export function SettingsModal({
                         key={row.id}
                         type="button"
                         onClick={() => setSection(row.id)}
-                        className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.05] ${
+                        className={`flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#191923] ${
                           idx > 0 ? 'border-t border-white/[0.07]' : ''
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3.5">
-                          <Icon className="h-4.5 w-4.5 shrink-0 text-[#dfdbe6]" />
+                          <Icon className="h-4.5 w-4.5 shrink-0 text-[#D8D8E0]" />
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-white">{row.title}</p>
-                            <p className="truncate text-[11px] text-[#8d8997]">{dynamicSub}</p>
+                            <p className="truncate text-sm font-medium text-[#F3F2F4]">{row.title}</p>
+                            <p className="truncate text-[11px] text-[#9693A0]">{dynamicSub}</p>
                           </div>
                         </div>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-[#7d7988]" />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[#9693A0]" />
                       </button>
                     );
                   })
@@ -300,8 +300,8 @@ export function SettingsModal({
 
           {section === 'personalize' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <span className="mb-2 block text-sm font-semibold text-white">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <span className="mb-2 block text-sm font-semibold text-[#F3F2F4]">
                   Estilo de resposta
                 </span>
                 <LoidSelect
@@ -314,18 +314,18 @@ export function SettingsModal({
                     label: p.label,
                     subtitle: p.description,
                   }))}
-                  buttonClassName="h-10 bg-[#0b0b10]"
+                  buttonClassName="h-10 bg-[#08080C]"
                 />
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
                 <label
                   htmlFor="settings-custom-instruction"
-                  className="block text-sm font-semibold text-white"
+                  className="block text-sm font-semibold text-[#F3F2F4]"
                 >
                   Instruções personalizadas
                 </label>
-                <p className="mt-0.5 text-xs text-[#8d8997]">
+                <p className="mt-0.5 text-xs text-[#9693A0]">
                   Aplicadas em todas as conversas e na personalidade do LOID.
                 </p>
                 <textarea
@@ -337,7 +337,7 @@ export function SettingsModal({
                     onSaveSettings({ ...settings, customInstruction: e.target.value })
                   }
                   placeholder="Ex.: Responda de forma objetiva, use TypeScript moderno e priorize exemplos práticos."
-                  className="mt-2.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0b10] p-3 text-sm text-white placeholder:text-[#6d6977] focus:border-[#f04455] focus:outline-none"
+                  className="mt-2.5 w-full rounded-xl border border-white/[0.1] bg-[#08080C] p-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
                 />
               </div>
             </div>
@@ -345,14 +345,14 @@ export function SettingsModal({
 
           {section === 'general' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
                 <label
                   htmlFor="settings-user-name"
-                  className="block text-sm font-semibold text-white"
+                  className="block text-sm font-semibold text-[#F3F2F4]"
                 >
                   Seu nome na tela inicial
                 </label>
-                <p className="mt-0.5 text-xs text-[#8d8997]">
+                <p className="mt-0.5 text-xs text-[#9693A0]">
                   Exibido na saudação inicial e usado pelo LOID nas respostas.
                 </p>
                 <input
@@ -362,14 +362,14 @@ export function SettingsModal({
                   value={settings.userName}
                   onChange={(e) => onSaveSettings({ ...settings, userName: e.target.value })}
                   placeholder="Ex.: Iago"
-                  className="mt-2.5 h-10 w-full rounded-xl border border-white/[0.1] bg-[#0b0b10] px-3 text-sm text-white placeholder:text-[#6d6977] focus:border-[#f04455] focus:outline-none"
+                  className="mt-2.5 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
                 />
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <p className="text-sm font-semibold text-white">Sobre o LOID AI</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#9b96a6]">
-                  Criado por Iago Oliveira com visão computacional real, busca de filmes MP4 por nome, músicas do YouTube em MP3, Nano Banana (imagens) e Veo (vídeos).
+              <div className="loid-glass rounded-2xl p-4">
+                <p className="text-sm font-semibold text-[#F3F2F4]">Sobre o LOID AI</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#9693A0]">
+                  Criado por Iago Oliveira com criação completa de sites e jogos 2D/3D/Pixel Art, visão computacional real, streaming de filmes e séries, músicas em áudio limpo, Nano Banana e Veo.
                 </p>
               </div>
             </div>
@@ -377,8 +377,8 @@ export function SettingsModal({
 
           {section === 'models' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <span className="block text-sm font-semibold text-white">Modo padrão</span>
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <span className="block text-sm font-semibold text-[#F3F2F4]">Modo padrão</span>
                 <div className="mt-2.5 grid grid-cols-3 gap-2">
                   {modes.map((mode) => {
                     const selected = settings.defaultMode === mode.id;
@@ -389,10 +389,10 @@ export function SettingsModal({
                         onClick={() =>
                           onSaveSettings({ ...settings, defaultMode: mode.id as LoidModeId })
                         }
-                        className={`rounded-xl border px-2 py-2.5 text-center text-xs font-semibold transition-colors ${
+                        className={`min-h-[40px] rounded-xl border px-2 py-2 text-center text-xs font-semibold transition-colors ${
                           selected
-                            ? 'border-[#f04455] bg-[#f04455]/18 text-white'
-                            : 'border-white/[0.08] bg-[#0b0b10] text-[#9b96a6] hover:text-white'
+                            ? 'border-[#C83249] bg-[#C83249]/20 text-[#F3F2F4]'
+                            : 'border-white/[0.08] bg-[#08080C] text-[#9693A0] hover:text-[#F3F2F4]'
                         }`}
                       >
                         {mode.label}
@@ -402,7 +402,7 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#15151e]">
+              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101017]">
                 {models.map((m, idx) => {
                   const selected = settings.defaultModel === m.id;
                   return (
@@ -412,18 +412,18 @@ export function SettingsModal({
                       onClick={() =>
                         onSaveSettings({ ...settings, defaultModel: m.id as ModelId })
                       }
-                      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.04] ${
-                        idx > 0 ? 'border-t border-white/[0.06]' : ''
+                      className={`flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#191923] ${
+                        idx > 0 ? 'border-t border-white/[0.07]' : ''
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">
+                        <p className="truncate text-sm font-medium text-[#F3F2F4]">
                           {m.name}{' '}
-                          <span className="text-[11px] font-normal text-[#ff8692]">· {m.badge}</span>
+                          <span className="text-[11px] font-normal text-[#E05267]">· {m.badge}</span>
                         </p>
-                        <p className="truncate text-[11px] text-[#8d8997]">{m.description}</p>
+                        <p className="truncate text-[11px] text-[#9693A0]">{m.description}</p>
                       </div>
-                      {selected && <Check className="h-4 w-4 shrink-0 text-[#f04455]" />}
+                      {selected && <Check className="h-4 w-4 shrink-0 text-[#E05267]" />}
                     </button>
                   );
                 })}
@@ -432,14 +432,14 @@ export function SettingsModal({
           )}
 
           {section === 'voice' && (
-            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#15151e]">
+            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101017]">
               {voices.map((voice, idx) => {
                 const selected = settings.voiceName === voice.id;
                 return (
                   <div
                     key={voice.id}
-                    className={`flex items-center justify-between gap-3 px-4 py-3 ${
-                      idx > 0 ? 'border-t border-white/[0.06]' : ''
+                    className={`flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 ${
+                      idx > 0 ? 'border-t border-white/[0.07]' : ''
                     }`}
                   >
                     <button
@@ -451,14 +451,14 @@ export function SettingsModal({
                     >
                       <span
                         className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
-                          selected ? 'border-[#f04455] bg-[#f04455]' : 'border-white/30'
+                          selected ? 'border-[#C83249] bg-[#C83249]' : 'border-white/30'
                         }`}
                       >
                         {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">{voice.label}</p>
-                        <p className="truncate text-[11px] text-[#8d8997]">{voice.description}</p>
+                        <p className="truncate text-sm font-medium text-[#F3F2F4]">{voice.label}</p>
+                        <p className="truncate text-[11px] text-[#9693A0]">{voice.description}</p>
                       </div>
                     </button>
 
@@ -467,12 +467,12 @@ export function SettingsModal({
                       onClick={() => handleTestVoice(voice.id)}
                       disabled={testingVoiceId !== null}
                       aria-label={`Testar voz ${voice.label}`}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0b0b10] px-2.5 text-xs text-white hover:bg-white/[0.08] disabled:opacity-50"
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#191923] disabled:opacity-50"
                     >
                       {testingVoiceId === voice.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ff7381]" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" />
                       ) : (
-                        <Volume2 className="h-3.5 w-3.5 text-[#ff7381]" />
+                        <Volume2 className="h-3.5 w-3.5 text-[#E05267]" />
                       )}
                       <span>Testar</span>
                     </button>
@@ -484,52 +484,52 @@ export function SettingsModal({
 
           {section === 'storage' && (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <h3 className="text-sm font-semibold text-white">Exportar conversa</h3>
-                <p className="mt-1 text-xs text-[#8d8997]">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <h3 className="text-sm font-semibold text-[#F3F2F4]">Exportar conversa</h3>
+                <p className="mt-1 text-xs text-[#9693A0]">
                   Baixe o histórico da conversa ativa em Markdown (.md).
                 </p>
                 <button
                   type="button"
                   disabled={!hasActiveConversation}
                   onClick={onExportActive}
-                  className="mt-3 inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#0b0b10] px-3.5 text-xs font-medium text-white hover:bg-white/[0.08] disabled:opacity-40"
+                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#08080C] px-3.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#191923] disabled:opacity-40"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#ff7381]" />
+                  <Download className="h-3.5 w-3.5 text-[#E05267]" />
                   <span>Exportar conversa (.md)</span>
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <h3 className="text-sm font-semibold text-white">Limpar conversas</h3>
-                <p className="mt-1 text-xs text-[#8d8997]">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <h3 className="text-sm font-semibold text-[#F3F2F4]">Limpar conversas</h3>
+                <p className="mt-1 text-xs text-[#9693A0]">
                   Apaga as conversas salvas localmente neste navegador.
                 </p>
                 {!confirmClear ? (
                   <button
                     type="button"
                     onClick={() => setConfirmClear(true)}
-                    className="mt-3 inline-flex h-9 items-center gap-2 rounded-xl border border-[#f04455]/35 bg-[#f04455]/12 px-3.5 text-xs font-medium text-[#ffb4bc] hover:bg-[#f04455]/22"
+                    className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-[#C83249]/40 bg-[#C83249]/14 px-3.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#C83249]/24"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5 text-[#E05267]" />
                     <span>Apagar todo o histórico</span>
                   </button>
                 ) : (
-                  <div className="mt-3 flex items-center gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         onClearAllHistory();
                         setConfirmClear(false);
                       }}
-                      className="h-9 rounded-xl bg-[#f04455] px-3.5 text-xs font-semibold text-white"
+                      className="h-10 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
                     >
                       Confirmar exclusão
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="h-9 rounded-xl border border-white/[0.1] px-3 text-xs text-[#c5c1cc]"
+                      className="h-10 rounded-xl border border-white/[0.1] px-3.5 text-xs text-[#D8D8E0] hover:bg-[#191923]"
                     >
                       Cancelar
                     </button>
@@ -541,19 +541,19 @@ export function SettingsModal({
 
           {section === 'privacy' && (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <Sparkles className="h-4 w-4 text-[#ff7381]" />
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#F3F2F4]">
+                  <Sparkles className="h-4 w-4 text-[#E05267]" />
                   <span>Failover Silencioso Ativo</span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#9b96a6]">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#9693A0]">
                   Se qualquer modelo oscilar ou retornar erro interno, o LOID troca automaticamente para outro modelo saudável sem interromper sua conversa.
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#15151e] p-4">
-                <p className="text-sm font-semibold text-white">APIs Sem Chave Integradas</p>
-                <p className="mt-1 text-xs text-[#9b96a6]">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+                <p className="text-sm font-semibold text-[#F3F2F4]">APIs Sem Chave Integradas</p>
+                <p className="mt-1 text-xs text-[#9693A0]">
                   {health?.totalCatalogEndpoints
                     ? `${health.totalCatalogEndpoints} rotas OmegaTech & ObitoTech prontas para uso.`
                     : '590+ rotas OmegaTech & ObitoTech prontas para uso.'}
@@ -564,7 +564,7 @@ export function SettingsModal({
                     handleClose();
                     onOpenApiHub();
                   }}
-                  className="mt-3 inline-flex h-9 items-center gap-2 rounded-xl bg-[#f04455] px-3.5 text-xs font-semibold text-white hover:bg-[#ff5666]"
+                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
                 >
                   <Compass className="h-3.5 w-3.5" />
                   <span>Abrir Central de APIs</span>
@@ -574,18 +574,18 @@ export function SettingsModal({
           )}
         </div>
 
-        {/* Floating bottom search bar matching ChatGPT reference */}
+        {/* Floating bottom search bar */}
         {section === 'root' && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0a0a0f] via-[#0a0a0f]/95 to-transparent px-4 pt-6 pb-4">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/95 to-transparent px-4 pt-6 pb-4">
             <div className="pointer-events-auto relative flex items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#8d8997]" />
+              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9693A0]" />
               <input
                 type="search"
                 aria-label="Pesquisar configurações"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Pesquisar config..."
-                className="h-11 w-full rounded-full border border-white/[0.12] bg-[#181822]/95 pl-10 pr-4 text-sm text-white placeholder:text-[#8d8997] shadow-lg focus:border-[#f04455]/60 focus:outline-none"
+                placeholder="Pesquisar configurações…"
+                className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#101017] pl-10 pr-4 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/75 shadow-lg focus:border-[#C83249] focus:outline-none"
               />
             </div>
           </div>

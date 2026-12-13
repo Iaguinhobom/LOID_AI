@@ -137,7 +137,7 @@ export function MessageList({
     <div
       data-testid="message-list"
       aria-live="polite"
-      className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-6"
+      className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-3.5 py-5 sm:px-5 sm:py-6"
     >
       {messages.map((message, index) => {
         const isUser = message.role === 'user';
@@ -147,7 +147,7 @@ export function MessageList({
         if (isUser) {
           return (
             <article key={message.id} className="flex justify-end loid-animate-in">
-              <div className="max-w-[88%] rounded-2xl border border-[#f04455]/28 bg-[#18131c] px-4 py-3 text-left shadow-sm sm:max-w-[76%]">
+              <div className="loid-glass max-w-[90%] rounded-2xl border-[#C83249]/25 px-4 py-3 text-left sm:max-w-[78%]">
                 {message.images && message.images.length > 0 && (
                   <div className="mb-2.5 flex flex-wrap gap-2">
                     {message.images.map((img) => {
@@ -158,7 +158,7 @@ export function MessageList({
                         return (
                           <div
                             key={img.id}
-                            className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-[#9b97a5]"
+                            className="rounded-lg border border-white/[0.08] bg-[#101017] px-3 py-2 text-xs text-[#9693A0]"
                           >
                             Imagem enviada: {img.name}
                           </div>
@@ -170,15 +170,15 @@ export function MessageList({
                           type="button"
                           onClick={() => onOpenLightbox({ src, name: img.name })}
                           aria-label={`Ampliar imagem ${img.name}`}
-                          className="group relative overflow-hidden rounded-xl border border-white/[0.12] bg-[#121218] focus-visible:outline-2 focus-visible:outline-[#f04455]"
+                          className="group relative overflow-hidden rounded-xl border border-white/[0.1] bg-[#101017] focus-visible:outline-2 focus-visible:outline-[#C83249]"
                         >
                           <img
                             src={src}
                             alt={img.name}
                             referrerPolicy="no-referrer"
-                            className="max-h-44 min-h-[68px] min-w-[68px] max-w-[240px] object-contain transition-transform duration-150 group-hover:scale-[1.03]"
+                            className="max-h-44 min-h-[68px] min-w-[68px] max-w-[240px] object-contain"
                           />
-                          <span className="absolute right-2 bottom-2 grid h-7 w-7 place-items-center rounded-lg bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                          <span className="absolute right-2 bottom-2 grid h-7 w-7 place-items-center rounded-lg bg-black/70 text-white opacity-80 transition-opacity lg:opacity-0 lg:group-hover:opacity-100">
                             <ZoomIn className="h-3.5 w-3.5" />
                           </span>
                         </button>
@@ -192,12 +192,12 @@ export function MessageList({
                     {message.files.map((f) => (
                       <span
                         key={f.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-black/30 px-2.5 py-1 text-xs text-[#dfdbe8]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#101017] px-2.5 py-1 text-xs text-[#D8D8E0]"
                       >
                         {f.kind === 'audio' ? (
-                          <FileAudio className="h-3.5 w-3.5 text-[#ff7885]" />
+                          <FileAudio className="h-3.5 w-3.5 text-[#E05267]" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 text-[#ff7885]" />
+                          <FileText className="h-3.5 w-3.5 text-[#E05267]" />
                         )}
                         <span className="max-w-[180px] truncate">{f.name}</span>
                       </span>
@@ -206,7 +206,7 @@ export function MessageList({
                 )}
 
                 {message.content && (
-                  <p className="whitespace-pre-wrap text-[15px] leading-[1.65] text-[#f3f1f6] break-words">
+                  <p className="whitespace-pre-wrap text-[15px] leading-[1.65] text-[#F3F2F4] break-words">
                     {message.content}
                   </p>
                 )}
@@ -218,54 +218,54 @@ export function MessageList({
         return (
           <article
             key={message.id}
-            className={`grid grid-cols-[36px_minmax(0,1fr)] gap-3.5 loid-animate-in ${
+            className={`grid grid-cols-[34px_minmax(0,1fr)] gap-3 sm:grid-cols-[36px_minmax(0,1fr)] sm:gap-3.5 loid-animate-in ${
               message.isError
-                ? 'rounded-2xl border border-[#f04455]/35 bg-[#f04455]/[0.07] p-4'
+                ? 'rounded-xl border border-[#C83249]/40 bg-[#C83249]/10 p-3.5 sm:p-4'
                 : ''
             }`}
           >
             <div
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+              className={`grid h-8.5 w-8.5 shrink-0 place-items-center rounded-xl sm:h-9 sm:w-9 ${
                 message.isError
-                  ? 'border border-[#f04455]/45 bg-[#f04455]/15 text-[#ff8793]'
-                  : 'border border-[#f04455]/25 bg-[#09090d] shadow-[0_6px_18px_rgba(240,68,85,0.12)]'
+                  ? 'border border-[#C83249]/45 bg-[#C83249]/18 text-[#E05267]'
+                  : 'loid-glass'
               }`}
             >
               {message.isError ? (
                 <AlertTriangle className="h-4 w-4" />
               ) : (
-                <LoidLogo size={28} />
+                <LoidLogo size={26} />
               )}
             </div>
 
             <div className="min-w-0">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-white">LOID AI</span>
+                  <span className="font-semibold text-[#F3F2F4]">LOID AI</span>
                   {message.mode && MODE_LABELS[message.mode] && (
                     <>
-                      <span aria-hidden="true" className="text-[#5e5a68]">·</span>
-                      <span className="text-[#a5a0b2]">{MODE_LABELS[message.mode]}</span>
+                      <span aria-hidden="true" className="text-[#9693A0]/60">·</span>
+                      <span className="text-[#9693A0]">{MODE_LABELS[message.mode]}</span>
                     </>
                   )}
                 </div>
 
                 {message.modelName && (
-                  <span className="font-mono text-[11px] text-[#8d8898]">
+                  <span className="font-mono text-[11px] text-[#9693A0]">
                     {message.modelName}
                   </span>
                 )}
               </div>
 
               {isThinkingEmpty ? (
-                <div className="flex items-center gap-2 py-1.5 text-sm text-[#9c98a6]">
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#f04455] [animation-delay:-0.2s]" />
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#f04455] [animation-delay:-0.1s]" />
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#f04455]" />
+                <div className="flex items-center gap-2 py-2 text-sm text-[#9693A0]">
+                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249] [animation-delay:-0.2s]" />
+                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249] [animation-delay:-0.1s]" />
+                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249]" />
                   <span className="ml-1 text-xs">Processando resposta…</span>
                 </div>
               ) : (
-                <div className={message.isError ? 'text-sm text-[#ffb3ba]' : ''}>
+                <div className={message.isError ? 'text-sm text-[#F3F2F4]' : ''}>
                   <MarkdownRenderer
                     content={message.content}
                     onOpenLightbox={onOpenLightbox}
@@ -281,7 +281,7 @@ export function MessageList({
                       <button
                         type="button"
                         onClick={() => handleCopy(message.id, message.content)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] px-2.5 text-xs font-medium text-[#b3afbc] transition-colors hover:bg-white/[0.07] hover:text-white whitespace-nowrap shrink-0"
+                        className="loid-glass inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
                       >
                         {copiedId === message.id ? (
                           <>
@@ -299,15 +299,15 @@ export function MessageList({
                       <button
                         type="button"
                         onClick={() => handleSpeak(message.id, message.content)}
-                        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                           speakingId === message.id
-                            ? 'border-[#f04455]/45 bg-[#f04455]/15 text-[#ffd5d9]'
-                            : 'border-white/[0.08] bg-white/[0.025] text-[#b3afbc] hover:bg-white/[0.07] hover:text-white'
+                            ? 'border-[#C83249] bg-[#C83249]/20 text-[#F3F2F4]'
+                            : 'loid-glass text-[#D8D8E0] hover:bg-white/[0.08] hover:text-[#F3F2F4]'
                         }`}
                       >
                         {speakingId === message.id ? (
                           <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ff7885]" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" />
                             <span>Parar voz</span>
                           </>
                         ) : (
@@ -324,7 +324,7 @@ export function MessageList({
                     <button
                       type="button"
                       onClick={onRetryLast}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.025] px-2.5 text-xs font-medium text-[#b3afbc] transition-colors hover:bg-white/[0.07] hover:text-white whitespace-nowrap shrink-0"
+                      className="loid-glass inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span>Regenerar</span>

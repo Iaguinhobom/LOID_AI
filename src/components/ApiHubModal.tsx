@@ -239,21 +239,21 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/78 p-2.5 backdrop-blur-md sm:p-5"
     >
-      <div className="flex h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0d0d13] shadow-2xl">
+      <div className="loid-glass-elevated loid-animate-in flex h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#f04455]/35 bg-[#f04455]/15 text-[#ff7b88]">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#C83249]/35 bg-[#C83249]/15 text-[#E05267]">
               <Compass className="h-4.5 w-4.5" />
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium tracking-[0.14em] text-[#9b96a4]">
-                CENTRAL UNIFICADA · OMEGATECH &amp; OBITOTECH
+              <p className="truncate text-xs font-medium text-[#9693A0]">
+                Catálogo Unificado · OmegaTech &amp; ObitoTech
               </p>
-              <h2 id="apihub-title" className="truncate text-base font-bold text-white sm:text-lg">
-                Todas as APIs integradas ({catalog?.endpoints.length ?? '590+'})
+              <h2 id="apihub-title" className="truncate text-base font-bold text-[#F3F2F4] sm:text-lg">
+                Central de APIs ({catalog?.endpoints.length ?? '590+'})
               </h2>
             </div>
           </div>
@@ -261,27 +261,27 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
             type="button"
             onClick={onClose}
             aria-label="Fechar Central de APIs"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-[#9c98a6] hover:bg-white/[0.06] hover:text-white"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#D8D8E0] transition-colors hover:bg-[#191923] hover:text-[#F3F2F4]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Search, Source Tabs & Categories */}
-        <div className="space-y-2.5 border-b border-white/[0.08] bg-[#0a0a0f] px-4 py-3 sm:px-6">
+        <div className="space-y-2.5 border-b border-white/[0.08] bg-[#101017]/60 px-4 py-3 sm:px-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex flex-1 items-center">
-              <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#7c7886]" />
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#9693A0]" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar em 590+ APIs (ex.: veo3, wan, gpt, youtube, spotify, tts, github, anime)…"
-                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#13131b] pl-9 pr-3 text-sm text-white placeholder:text-[#6f6b78] focus:border-[#f04455] focus:outline-none"
+                className="h-10 w-full min-w-0 rounded-xl border border-white/[0.1] bg-[#08080C] pl-9 pr-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/75 focus:border-[#C83249] focus:outline-none"
               />
             </div>
 
-            <div className="flex shrink-0 items-center rounded-xl border border-white/[0.09] bg-[#12121a] p-0.5">
+            <div className="flex max-w-full shrink-0 items-center overflow-x-auto rounded-xl border border-white/[0.08] bg-[#08080C] p-0.5">
               {[
                 { id: 'all', label: `Todas (${catalog?.endpoints.length ?? 0})` },
                 { id: 'omegatech', label: `OmegaTech (${omegaCount})` },
@@ -294,10 +294,10 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     setActiveSource(src.id as 'all' | 'omegatech' | 'obitotech');
                     setActiveCategory('all');
                   }}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     activeSource === src.id
-                      ? 'bg-[#f04455] text-white'
-                      : 'text-[#9d99a7] hover:text-white'
+                      ? 'bg-[#C83249] text-white'
+                      : 'text-[#9693A0] hover:text-[#F3F2F4]'
                   }`}
                 >
                   {src.label}
@@ -306,14 +306,14 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
             </div>
           </div>
 
-          <div className="flex max-h-20 flex-wrap items-center gap-1.5 overflow-y-auto pr-1">
+          <div className="flex max-h-24 flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-y-auto sm:pb-0">
             <button
               type="button"
               onClick={() => setActiveCategory('all')}
-              className={`h-7 shrink-0 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 activeCategory === 'all'
-                  ? 'bg-[#f04455] text-white'
-                  : 'border border-white/[0.08] bg-white/[0.03] text-[#b4b0be] hover:bg-white/[0.08] hover:text-white'
+                  ? 'bg-[#C83249] text-white'
+                  : 'border border-white/[0.08] bg-[#101017] text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]'
               }`}
             >
               Todas ({sourceScopedEndpoints.length})
@@ -323,10 +323,10 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`h-7 shrink-0 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`h-8 shrink-0 rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   activeCategory === cat.id
-                    ? 'bg-[#f04455] text-white'
-                    : 'border border-white/[0.08] bg-white/[0.03] text-[#b4b0be] hover:bg-white/[0.08] hover:text-white'
+                    ? 'bg-[#C83249] text-white'
+                    : 'border border-white/[0.08] bg-[#101017] text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]'
                 }`}
               >
                 {cat.label} ({cat.count})
@@ -338,14 +338,14 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
         {/* Main 2-column area */}
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)]">
           {/* Endpoint list */}
-          <div className="max-h-56 overflow-y-auto border-b border-white/[0.08] bg-[#0b0b10] p-2.5 md:max-h-none md:border-r md:border-b-0">
+          <div className="max-h-52 overflow-y-auto border-b border-white/[0.08] bg-[#08080C] p-2.5 md:max-h-none md:border-r md:border-b-0">
             {loadingCatalog ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#9b96a4]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#f04455]" />
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#9693A0]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#E05267]" />
                 <span>Carregando 590+ APIs…</span>
               </div>
             ) : filteredEndpoints.length === 0 ? (
-              <p className="p-4 text-center text-xs text-[#807b8a]">
+              <p className="p-4 text-center text-xs text-[#9693A0]">
                 Nenhuma API encontrada para esse filtro.
               </p>
             ) : (
@@ -362,24 +362,24 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                       onClick={() => handleSelectEndpoint(ep)}
                       className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
                         active
-                          ? 'border-[#f04455]/55 bg-[#f04455]/14 text-white'
-                          : 'border-transparent bg-transparent text-[#c8c4d1] hover:bg-white/[0.045] hover:text-white'
+                          ? 'border-[#C83249]/55 bg-[#C83249]/15 text-[#F3F2F4]'
+                          : 'border-transparent bg-transparent text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs font-semibold">{ep.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-[#ffb0b8]">
+                        <span className="shrink-0 font-mono text-[10px] text-[#E05267]">
                           {ep.method} · {ep.source === 'omegatech' ? 'OT' : 'OB'}
                         </span>
                       </div>
-                      <p className="mt-0.5 truncate font-mono text-[11px] text-[#7e7a89]">
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-[#9693A0]">
                         {ep.path}
                       </p>
                     </button>
                   );
                 })}
                 {filteredEndpoints.length > 220 && (
-                  <p className="px-3 py-2 text-center text-[11px] text-[#7e7a89]">
+                  <p className="px-3 py-2 text-center text-[11px] text-[#9693A0]">
                     Mostrando 220 de {filteredEndpoints.length} resultados. Refine a busca acima.
                   </p>
                 )}
@@ -388,24 +388,24 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
           </div>
 
           {/* Endpoint Runner */}
-          <div className="flex min-h-0 flex-col overflow-y-auto p-4 sm:p-5">
+          <div className="flex min-h-0 flex-col overflow-y-auto bg-[#101017]/35 p-4 sm:p-5">
             {selectedEndpoint ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.08] pb-3.5">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                      <span className="font-semibold text-[#ff8b96]">{selectedEndpoint.method}</span>
-                      <span className="text-[#5e5a68]">·</span>
-                      <span className="text-[#a09bac]">
+                      <span className="font-semibold text-[#E05267]">{selectedEndpoint.method}</span>
+                      <span className="text-white/25">·</span>
+                      <span className="text-[#9693A0]">
                         {selectedEndpoint.source === 'omegatech' ? 'OmegaTech' : 'ObitoTech'}
                       </span>
-                      <span className="text-[#5e5a68]">·</span>
-                      <code className="text-[#d6d2df]">{selectedEndpoint.path}</code>
+                      <span className="text-white/25">·</span>
+                      <code className="break-all text-[#D8D8E0]">{selectedEndpoint.path}</code>
                     </div>
-                    <h3 className="mt-1.5 text-base font-bold text-white">
+                    <h3 className="mt-1.5 text-base font-bold text-[#F3F2F4]">
                       {selectedEndpoint.name}
                     </h3>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#9e9aa8]">
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#9693A0]">
                       {selectedEndpoint.desc}
                     </p>
                   </div>
@@ -414,7 +414,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     type="button"
                     onClick={handleRun}
                     disabled={running}
-                    className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#f04455] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#ff5666] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#C83249] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#D84158] disabled:opacity-50 whitespace-nowrap"
                   >
                     {running ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -431,14 +431,14 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                       <div key={p.n} className="space-y-1">
                         <label
                           htmlFor={`param-${p.n}`}
-                          className="flex items-center justify-between text-xs font-medium text-[#dfdbe6]"
+                          className="flex items-center justify-between gap-2 text-xs font-medium text-[#D8D8E0]"
                         >
                           <span>
                             {p.n}
-                            {p.r && <span className="ml-1 text-[#ff6d7b]">*</span>}
+                            {p.r && <span className="ml-1 text-[#E05267]">*</span>}
                           </span>
                           {p.h && (
-                            <span className="max-w-[170px] truncate text-[11px] text-[#7f7a89]">
+                            <span className="max-w-[160px] truncate text-[11px] text-[#9693A0]">
                               {p.h}
                             </span>
                           )}
@@ -462,7 +462,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                               setParamValues((prev) => ({ ...prev, [p.n]: e.target.value }))
                             }
                             placeholder={p.h || p.d || `Digite ${p.n}…`}
-                            className="h-9 w-full rounded-xl border border-white/[0.1] bg-[#14141c] px-3 text-xs text-white placeholder:text-[#666270] focus:border-[#f04455] focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-xs text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
                           />
                         )}
                       </div>
@@ -475,7 +475,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`text-xs font-semibold ${
-                          output.ok ? 'text-emerald-400' : 'text-[#ff8591]'
+                          output.ok ? 'text-emerald-400' : 'text-[#E05267]'
                         }`}
                       >
                         {output.ok ? `Resposta OK (HTTP ${output.status})` : `Erro HTTP ${output.status}`}
@@ -484,15 +484,15 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                       <button
                         type="button"
                         onClick={handleSendChat}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f04455]/40 bg-[#f04455]/15 px-3 text-xs font-medium text-[#ffd8dc] hover:bg-[#f04455]/25"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#C83249]/40 bg-[#C83249]/15 px-3 text-xs font-medium text-[#F3F2F4] hover:bg-[#C83249]/25"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5 text-[#E05267]" />
                         <span>Enviar resultado para o Chat</span>
                       </button>
                     </div>
 
                     {output.error && (
-                      <div className="rounded-xl border border-[#f04455]/35 bg-[#f04455]/10 p-3 text-xs text-[#ffb4bc]">
+                      <div className="rounded-xl border border-[#C83249]/35 bg-[#191116] p-3 text-xs text-[#F3F2F4]">
                         {output.error}
                       </div>
                     )}
@@ -500,7 +500,13 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     {media.videos.length > 0 && (
                       <div className="space-y-2">
                         {media.videos.map((vUrl, idx) => (
-                          <video key={idx} controls src={vUrl} className="max-h-72 w-full rounded-xl bg-black" />
+                          <video
+                            key={idx}
+                            controls
+                            preload="metadata"
+                            src={vUrl}
+                            className="max-h-72 w-full rounded-xl bg-black"
+                          />
                         ))}
                       </div>
                     )}
@@ -513,7 +519,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                             href={imgUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="group relative overflow-hidden rounded-xl border border-white/[0.1] bg-[#0a0a0e]"
+                            className="group relative overflow-hidden rounded-xl border border-white/[0.1] bg-[#08080C]"
                           >
                             <img
                               src={imgUrl}
@@ -521,7 +527,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                               referrerPolicy="no-referrer"
                               className="max-h-56 w-full object-contain"
                             />
-                            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg bg-black/75 px-2 py-1 text-[11px] text-white">
+                            <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg bg-black/80 px-2 py-1 text-[11px] text-[#F3F2F4]">
                               Abrir <ArrowUpRight className="h-3 w-3" />
                             </span>
                           </a>
@@ -532,13 +538,13 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     {media.audios.length > 0 && (
                       <div className="space-y-2">
                         {media.audios.map((audioUrl, idx) => (
-                          <audio key={idx} controls src={audioUrl} className="w-full" />
+                          <audio key={idx} controls preload="metadata" src={audioUrl} className="w-full" />
                         ))}
                       </div>
                     )}
 
                     {output.data !== undefined && (
-                      <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.08] bg-[#09090d] p-3.5 font-mono text-xs leading-relaxed text-[#dedae8]">
+                      <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.08] bg-[#08080C] p-3.5 font-mono text-xs leading-relaxed text-[#D8D8E0]">
                         {typeof output.data === 'string'
                           ? output.data
                           : JSON.stringify(output.data, null, 2)}
@@ -548,7 +554,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                 )}
               </>
             ) : (
-              <p className="py-12 text-center text-sm text-[#8a8694]">
+              <p className="py-12 text-center text-sm text-[#9693A0]">
                 Selecione uma API à esquerda para testar e usar no LOID AI.
               </p>
             )}

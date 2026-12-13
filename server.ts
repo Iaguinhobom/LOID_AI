@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import fs from 'node:fs';
 import express, { type Request, type Response } from 'express';
 import http from 'node:http';
 import { Readable } from 'node:stream';
@@ -16,52 +17,78 @@ import {
 } from './server/apisConfig';
 import {
   SYSTEM_PRESETS,
+  assembleHlsAudioStream,
   buildAnthropicMessages,
   buildOpenAIMessages,
   executeObitoTechCatalogEndpoint,
   extractObitoTechReply,
+  fetchMediaWithSafeRedirects,
   getAllAvailableModels,
+  isAllowedMediaProxyTarget,
   parseCustomProviders,
   resolveSystemInstruction,
   runObitoTechChat,
+  searchLoidImagesAndTextures,
   synthesizeWithObitoTechTts,
   transcribeWithWhisper,
   validateAndNormalizeMessages,
 } from './server/aiService';
+import {
+  deleteMemorySite,
+  extractSiteTitleFromHtml,
+  getMemorySite,
+  listMemorySites,
+  prepareHostedSiteHtml,
+  sanitizeSiteSlug,
+  saveMemorySite,
+  type HostedSiteRecord,
+} from './server/siteHosting';
 import { buildProjectZipBuffer } from './server/devZipExporter';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const SITES_STORE_PATH = path.resolve(__dirname, '.loid-sites.json');
+
+function hydrateHostedSitesFromDisk() {
+  try {
+    if (!fs.existsSync(SITES_STORE_PATH)) return;
+    const raw = fs.readFileSync(SITES_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.slug === 'string' && typeof item.html === 'string') {
+          saveMemorySite(item as HostedSiteRecord);
+        }
+      }
+    }
+  } catch {
+    // ignore malformed cache
+  }
+}
+
+function persistHostedSitesToDisk() {
+  try {
+    fs.writeFileSync(SITES_STORE_PATH, JSON.stringify(listMemorySites().slice(0, 60)), 'utf8');
+  } catch {
+    // ignore read-only fs errors
+  }
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
 
-function isAllowedProxyTarget(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      host.endsWith('.internal') ||
-      host.endsWith('.local')
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
+function sanitizeDownloadFilename(raw: string, fallback = 'loid-media'): string {
+  const cleaned = String(raw || '')
+    .replace(/[\r\n"\\\/]+/g, '_')
+    .replace(/[^a-zA-Z0-9À-ÿ._ -]+/g, '_')
+    .trim()
+    .slice(0, 80);
+  return cleaned || fallback;
 }
 
 async function startServer() {
+  hydrateHostedSitesFromDisk();
   const app = express();
   const httpServer = http.createServer(app);
 
@@ -152,19 +179,18 @@ async function startServer() {
     res.json(result);
   });
 
-  // Safe streaming proxy for generated audio/video/YouTube MP3 downloads
+  // Safe streaming proxy for verified audio/video/images
   app.get('/api/media/proxy', async (req: Request, res: Response) => {
     const target = typeof req.query.url === 'string' ? req.query.url.trim() : '';
-    if (!target || !isAllowedProxyTarget(target)) {
+    if (!target || !isAllowedMediaProxyTarget(target)) {
       res.status(400).json({ error: 'URL de mídia inválida.' });
       return;
     }
 
     const wantDownload = req.query.download === '1' || req.query.download === 'true';
-    const rawFilename =
-      typeof req.query.filename === 'string' ? req.query.filename.trim() : 'loid-media';
-    const safeFilename =
-      rawFilename.replace(/[^a-zA-Z0-9À-ÿ._ -]+/g, '_').slice(0, 80) || 'loid-media';
+    const safeFilename = sanitizeDownloadFilename(
+      typeof req.query.filename === 'string' ? req.query.filename : 'loid-media'
+    );
 
     try {
       const forwardHeaders: Record<string, string> = {};
@@ -172,28 +198,60 @@ async function startServer() {
         forwardHeaders.Range = req.headers.range;
       }
 
-      const upstream = await fetch(target, {
-        headers: forwardHeaders,
-        signal: AbortSignal.timeout(45000),
-      });
+      const connectController = new AbortController();
+      const connectTimer = setTimeout(() => connectController.abort(), 22000);
+      const onClientClose = () => {
+        clearTimeout(connectTimer);
+        connectController.abort();
+      };
+      req.on('close', onClientClose);
 
-      if (!upstream.ok && upstream.status !== 206) {
-        if (wantDownload) {
-          res.redirect(target);
+      let fetchResult;
+      try {
+        fetchResult = await fetchMediaWithSafeRedirects(target, {
+          headers: forwardHeaders,
+          signal: connectController.signal,
+        });
+      } finally {
+        clearTimeout(connectTimer);
+        req.off('close', onClientClose);
+      }
+
+      if (!fetchResult.ok) {
+        res.status(fetchResult.status).json({ error: fetchResult.error });
+        return;
+      }
+
+      const { response: upstream, finalUrl } = fetchResult;
+      const rawCt = (upstream.headers.get('content-type') || '').toLowerCase();
+
+      if (
+        (!upstream.ok && upstream.status !== 206) ||
+        rawCt.startsWith('text/html') ||
+        rawCt.startsWith('application/json') ||
+        rawCt.startsWith('text/plain') ||
+        rawCt.startsWith('application/xml')
+      ) {
+        const status = upstream.ok ? 502 : upstream.status;
+        if (wantDownload && !rawCt.startsWith('text/html') && !rawCt.startsWith('application/json') && isAllowedMediaProxyTarget(finalUrl)) {
+          res.redirect(302, finalUrl);
           return;
         }
-        res.status(upstream.status).json({ error: `Falha ao obter mídia (${upstream.status}).` });
+        res.status(status).json({ error: `Fonte de mídia indisponível (${upstream.status}).` });
         return;
       }
 
       let ct = upstream.headers.get('content-type') || 'application/octet-stream';
-      if (wantDownload) {
-        if (/\.mp4(\?|$)/i.test(target) || safeFilename.endsWith('.mp4')) {
+      if (ct.includes('octet-stream') || wantDownload) {
+        if (/\.mp4(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.mp4')) {
           ct = 'video/mp4';
-        } else if (/\.mp3(\?|$)/i.test(target) || safeFilename.endsWith('.mp3')) {
+        } else if (/\.m4a(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.m4a')) {
+          ct = 'audio/mp4';
+        } else if (/\.mp3(\?|$)/i.test(finalUrl) || safeFilename.toLowerCase().endsWith('.mp3')) {
           ct = 'audio/mpeg';
         }
       }
+
       const cl = upstream.headers.get('content-length');
       const cr = upstream.headers.get('content-range');
       const acceptRanges = upstream.headers.get('accept-ranges');
@@ -201,6 +259,8 @@ async function startServer() {
       res.status(upstream.status);
       res.setHeader('Content-Type', ct);
       res.setHeader('Cache-Control', 'public, max-age=1800');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Type');
       if (cl) res.setHeader('Content-Length', cl);
       if (cr) res.setHeader('Content-Range', cr);
       if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
@@ -223,13 +283,132 @@ async function startServer() {
       }
     } catch (err) {
       if (!res.headersSent) {
-        if (wantDownload) {
-          res.redirect(target);
-          return;
-        }
         res.status(502).json({ error: `Falha ao transferir mídia: ${String(err).slice(0, 140)}` });
       }
     }
+  });
+
+  // Safe HLS audio stream assembler (converts fMP4 HLS playlists into directly playable/downloadable M4A)
+  app.get('/api/media/hls-audio', async (req: Request, res: Response) => {
+    const target = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!target || !isAllowedMediaProxyTarget(target)) {
+      res.status(400).json({ error: 'Playlist de áudio inválida.' });
+      return;
+    }
+
+    const wantDownload = req.query.download === '1' || req.query.download === 'true';
+    const rawFilename = sanitizeDownloadFilename(
+      typeof req.query.filename === 'string' ? req.query.filename : 'loid-musica.m4a',
+      'loid-musica.m4a'
+    );
+    const safeFilename = /\.(?:m4a|mp4|mp3)$/i.test(rawFilename) ? rawFilename : `${rawFilename}.m4a`;
+
+    const assembled = await assembleHlsAudioStream(target);
+    if (!assembled.ok) {
+      res.status(assembled.status).json({ error: assembled.error });
+      return;
+    }
+
+    res.status(200);
+    res.setHeader('Content-Type', assembled.contentType);
+    res.setHeader('Content-Length', String(assembled.bytes.byteLength));
+    res.setHeader('Accept-Ranges', 'none');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (wantDownload) {
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    }
+    res.send(Buffer.from(assembled.bytes));
+  });
+
+  // Curated image & texture search backed by LOID Google / Bing / Wallpaper catalog APIs
+  app.get('/api/studio/images', async (req: Request, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const kind = req.query.kind === 'game' ? 'game' : 'site';
+    if (!q) {
+      res.status(400).json({ error: 'Informe um termo para buscar imagens.' });
+      return;
+    }
+    try {
+      const images = await searchLoidImagesAndTextures(q, kind);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ query: q, kind, images });
+    } catch (err) {
+      res.status(502).json({ error: `Erro ao buscar imagens: ${String(err).slice(0, 120)}` });
+    }
+  });
+
+  // Built-in site hosting on LOID's own domain (/s/:slug)
+  app.get('/api/sites', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const sites = listMemorySites().map(({ slug, title, createdAt, updatedAt }) => ({
+      slug,
+      title,
+      url: `/s/${slug}`,
+      createdAt,
+      updatedAt,
+    }));
+    res.json({ sites });
+  });
+
+  app.post('/api/sites', (req: Request, res: Response) => {
+    const body = req.body as { slug?: string; title?: string; html?: string };
+    const rawHtml = typeof body?.html === 'string' ? body.html.trim() : '';
+    if (!rawHtml || rawHtml.length > 2 * 1024 * 1024) {
+      res.status(400).json({ error: 'Código HTML inválido ou acima de 2 MB.' });
+      return;
+    }
+    const inferredTitle =
+      (typeof body?.title === 'string' && body.title.trim()) ||
+      extractSiteTitleFromHtml(rawHtml, 'Site LOID AI');
+    const slug = sanitizeSiteSlug(
+      typeof body?.slug === 'string' && body.slug.trim() ? body.slug : inferredTitle,
+      `site-${Date.now().toString(36)}`
+    );
+    const now = Date.now();
+    const existing = getMemorySite(slug);
+    const preparedHtml = prepareHostedSiteHtml(rawHtml, inferredTitle);
+    const saved = saveMemorySite({
+      slug,
+      title: inferredTitle,
+      html: preparedHtml,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    });
+    persistHostedSitesToDisk();
+    res.json({
+      ok: true,
+      site: {
+        slug: saved.slug,
+        title: saved.title,
+        url: `/s/${saved.slug}`,
+        createdAt: saved.createdAt,
+        updatedAt: saved.updatedAt,
+      },
+    });
+  });
+
+  app.delete('/api/sites/:slug', (req: Request, res: Response) => {
+    const deleted = deleteMemorySite(String(req.params.slug || ''));
+    if (deleted) persistHostedSitesToDisk();
+    res.json({ ok: deleted });
+  });
+
+  app.get('/s/:slug', (req: Request, res: Response) => {
+    const slug = sanitizeSiteSlug(String(req.params.slug || ''));
+    const site = getMemorySite(slug);
+    if (!site) {
+      res
+        .status(404)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .send(
+          `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Site não encontrado · LOID</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#08080C;color:#F3F2F4;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px;color:#E05267">Domínio /s/${slug} disponível</h1><p style="margin:0 0 16px;color:#9693A0">Nenhum site publicado neste endereço ainda. Crie e publique pelo LOID Studios.</p><a href="/" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#C83249;color:#fff;text-decoration:none;font-weight:600">Voltar ao LOID AI</a></div></body></html>`
+        );
+      return;
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(site.html);
   });
 
   const handleCatalog = (_req: Request, res: Response) => {
@@ -614,19 +793,19 @@ async function startServer() {
     res.end();
   });
 
-  if (!isProd) {
-    app.get('/api/dev-export/LOID_AI_ATUALIZADO.zip', (_req: Request, res: Response) => {
-      try {
-        const zipBuf = buildProjectZipBuffer(__dirname);
-        res.setHeader('Content-Type', 'application/zip');
-        res.setHeader('Content-Disposition', 'attachment; filename="LOID_AI_ATUALIZADO.zip"');
-        res.setHeader('Cache-Control', 'no-store');
-        res.send(zipBuf);
-      } catch (err) {
-        res.status(500).json({ error: `Erro ao gerar pacote: ${String(err).slice(0, 120)}` });
-      }
-    });
+  app.get('/api/dev-export/LOID_AI_ATUALIZADO.zip', (_req: Request, res: Response) => {
+    try {
+      const zipBuf = buildProjectZipBuffer(__dirname);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="LOID_AI_ATUALIZADO.zip"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(zipBuf);
+    } catch (err) {
+      res.status(500).json({ error: `Erro ao gerar pacote: ${String(err).slice(0, 120)}` });
+    }
+  });
 
+  if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: true },

@@ -88,11 +88,8 @@ export function ProjectsView({
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 loid-animate-in">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
-          <p className="text-[11px] font-semibold tracking-[0.16em] text-[#ff7c89]">
-            LOID WORKSPACE
-          </p>
-          <h2 className="mt-0.5 text-xl font-bold text-white sm:text-2xl">Projetos</h2>
-          <p className="mt-1 text-xs text-[#9591a0]">
+          <h2 className="text-xl font-bold text-[#F3F2F4] sm:text-2xl">Projetos</h2>
+          <p className="mt-1 text-xs text-[#9693A0]">
             Organize instruções, contextos dedicados e conversas por tema.
           </p>
         </div>
@@ -106,7 +103,7 @@ export function ProjectsView({
             setInstruction('');
             setCreating(true);
           }}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#f04455] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#ff5666]"
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#C83249] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#D84158]"
         >
           <Plus className="h-4 w-4" />
           <span>Novo projeto</span>
@@ -114,16 +111,16 @@ export function ProjectsView({
       </div>
 
       {(creating || editingId) && (
-        <div className="mt-5 rounded-2xl border border-[#f04455]/35 bg-[#13131c] p-4 sm:p-5">
+        <div className="loid-glass-elevated mt-5 rounded-2xl border-[#C83249]/40 p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-[#F3F2F4]">
               {editingId ? 'Editar projeto' : 'Criar novo projeto'}
             </h3>
             <button
               type="button"
               onClick={resetForm}
               aria-label="Cancelar"
-              className="grid h-8 w-8 place-items-center rounded-lg text-[#9b96a4] hover:bg-white/[0.06] hover:text-white"
+              className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-[#191923] hover:text-[#F3F2F4]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -131,7 +128,7 @@ export function ProjectsView({
 
           <div className="mt-3 space-y-3">
             <div>
-              <label htmlFor="proj-name" className="block text-xs font-medium text-[#dfdbe6]">
+              <label htmlFor="proj-name" className="block text-xs font-medium text-[#D8D8E0]">
                 Nome do projeto
               </label>
               <input
@@ -140,12 +137,12 @@ export function ProjectsView({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex.: App Delivery React, Roteiros de Filmes, Bot WhatsApp…"
-                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#0b0b10] px-3 text-sm text-white placeholder:text-[#6f6b78] focus:border-[#f04455] focus:outline-none"
+                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="proj-desc" className="block text-xs font-medium text-[#dfdbe6]">
+              <label htmlFor="proj-desc" className="block text-xs font-medium text-[#D8D8E0]">
                 Descrição curta
               </label>
               <input
@@ -154,12 +151,12 @@ export function ProjectsView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Resumo rápido do objetivo deste projeto"
-                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#0b0b10] px-3 text-sm text-white placeholder:text-[#6f6b78] focus:border-[#f04455] focus:outline-none"
+                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08080C] px-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="proj-instr" className="block text-xs font-medium text-[#dfdbe6]">
+              <label htmlFor="proj-instr" className="block text-xs font-medium text-[#D8D8E0]">
                 Instruções permanentes para o LOID neste projeto
               </label>
               <textarea
@@ -168,7 +165,7 @@ export function ProjectsView({
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
                 placeholder="Ex.: Sempre responda em TypeScript com Tailwind CSS e explique as decisões de arquitetura."
-                className="mt-1 w-full rounded-xl border border-white/[0.1] bg-[#0b0b10] p-3 text-sm text-white placeholder:text-[#6f6b78] focus:border-[#f04455] focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-white/[0.1] bg-[#08080C] p-3 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
               />
             </div>
 
@@ -176,7 +173,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={resetForm}
-                className="h-9 rounded-xl border border-white/[0.1] px-3.5 text-xs font-medium text-[#c5c1cc] hover:bg-white/[0.06]"
+                className="h-10 rounded-xl border border-white/[0.1] px-4 text-xs font-medium text-[#D8D8E0] hover:bg-[#191923]"
               >
                 Cancelar
               </button>
@@ -184,7 +181,7 @@ export function ProjectsView({
                 type="button"
                 disabled={!name.trim()}
                 onClick={handleSave}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f04455] px-4 text-xs font-semibold text-white hover:bg-[#ff5666] disabled:opacity-40"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C83249] px-4 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-40"
               >
                 <Check className="h-3.5 w-3.5" />
                 <span>{editingId ? 'Salvar alterações' : 'Criar projeto'}</span>
@@ -195,12 +192,12 @@ export function ProjectsView({
       )}
 
       {projects.length === 0 ? (
-        <div className="mt-8 flex flex-col items-center rounded-2xl border border-white/[0.08] bg-[#101017] px-6 py-12 text-center">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#f04455]/14 text-[#ff7381]">
+        <div className="loid-glass mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C83249]/15 text-[#E05267]">
             <FolderKanban className="h-6 w-6" />
           </span>
-          <h3 className="mt-4 text-base font-bold text-white">Nenhum projeto criado ainda</h3>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-[#9591a0]">
+          <h3 className="mt-4 text-base font-bold text-[#F3F2F4]">Nenhum projeto criado ainda</h3>
+          <p className="mt-1 max-w-md text-xs leading-relaxed text-[#9693A0]">
             Projetos mantêm regras próprias e agrupam suas conversas de código, filmes, pesquisas ou estudos no mesmo lugar.
           </p>
         </div>
@@ -212,25 +209,25 @@ export function ProjectsView({
             return (
               <div
                 key={proj.id}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${
+                className={`flex flex-col justify-between rounded-2xl p-4 transition-all ${
                   isActive
-                    ? 'border-[#f04455]/55 bg-[#18131a]'
-                    : 'border-white/[0.08] bg-[#111119] hover:border-white/[0.16]'
+                    ? 'loid-glass-elevated border-[#C83249]/60'
+                    : 'loid-glass hover:border-white/[0.18]'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="truncate text-sm font-bold text-white">{proj.name}</h3>
+                        <h3 className="truncate text-sm font-bold text-[#F3F2F4]">{proj.name}</h3>
                         {isActive && (
-                          <span className="rounded-md bg-[#f04455]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#ff939d]">
-                            Ativo
+                          <span className="shrink-0 text-[11px] font-semibold text-[#E05267]">
+                            · Ativo
                           </span>
                         )}
                       </div>
                       {proj.description && (
-                        <p className="mt-1 text-xs text-[#9b96a6]">{proj.description}</p>
+                        <p className="mt-1 text-xs text-[#9693A0]">{proj.description}</p>
                       )}
                     </div>
 
@@ -239,7 +236,7 @@ export function ProjectsView({
                         type="button"
                         onClick={() => handleStartEdit(proj)}
                         aria-label={`Editar ${proj.name}`}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-[#9591a0] hover:bg-white/[0.08] hover:text-white"
+                        className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-white/[0.07] hover:text-[#F3F2F4]"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -247,7 +244,7 @@ export function ProjectsView({
                         type="button"
                         onClick={() => handleDelete(proj.id)}
                         aria-label={`Excluir ${proj.name}`}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-[#9591a0] hover:bg-[#f04455]/15 hover:text-[#ff8591]"
+                        className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-[#C83249]/18 hover:text-[#E05267]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -255,14 +252,14 @@ export function ProjectsView({
                   </div>
 
                   {proj.instruction && (
-                    <p className="mt-2.5 line-clamp-2 rounded-xl border border-white/[0.06] bg-[#0a0a0f] px-3 py-2 text-[11px] text-[#b8b3c4]">
+                    <p className="mt-2.5 line-clamp-2 rounded-xl border border-white/[0.07] bg-[#08080C] px-3 py-2 text-[11px] text-[#D8D8E0]">
                       {proj.instruction}
                     </p>
                   )}
 
                   {linkedConvs.length > 0 && (
                     <div className="mt-3 space-y-1">
-                      <p className="text-[11px] font-medium text-[#7f7b8a]">
+                      <p className="text-[11px] font-medium text-[#9693A0]">
                         Chats recentes ({linkedConvs.length})
                       </p>
                       {linkedConvs.slice(0, 2).map((c) => (
@@ -270,7 +267,7 @@ export function ProjectsView({
                           key={c.id}
                           type="button"
                           onClick={() => onOpenConversation(c.id)}
-                          className="block w-full truncate rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-left text-xs text-[#d6d2df] hover:bg-white/[0.08]"
+                          className="block w-full truncate rounded-lg bg-[#08080C]/70 px-2.5 py-2 text-left text-xs text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]"
                         >
                           {c.title}
                         </button>
@@ -283,7 +280,7 @@ export function ProjectsView({
                   <button
                     type="button"
                     onClick={() => onStartChatInProject(proj.id)}
-                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#f04455] px-3 text-xs font-semibold text-white hover:bg-[#ff5666]"
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158]"
                   >
                     <MessageSquarePlus className="h-3.5 w-3.5" />
                     <span>Novo chat no projeto</span>
@@ -291,7 +288,7 @@ export function ProjectsView({
                   <button
                     type="button"
                     onClick={() => onSelectProject(isActive ? null : proj.id)}
-                    className="h-9 rounded-xl border border-white/[0.1] px-3 text-xs font-medium text-[#d6d2df] hover:bg-white/[0.06]"
+                    className="h-10 rounded-xl border border-white/[0.1] px-3.5 text-xs font-medium text-[#D8D8E0] hover:bg-[#191923]"
                   >
                     {isActive ? 'Desativar' : 'Ativar'}
                   </button>

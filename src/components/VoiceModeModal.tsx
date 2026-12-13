@@ -373,16 +373,16 @@ export function VoiceModeModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="voice-mode-title"
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#08080b]/96 px-4 py-6 backdrop-blur-md sm:px-8"
+      className="loid-safe-bottom fixed inset-0 z-50 flex flex-col justify-between bg-[#08080C]/98 px-4 py-5 backdrop-blur-md sm:px-8 sm:py-6"
     >
       <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           <LoidLogo size={28} />
           <div className="min-w-0">
-            <h2 id="voice-mode-title" className="truncate text-sm font-bold text-white">
+            <h2 id="voice-mode-title" className="truncate text-sm font-bold text-[#F3F2F4]">
               Modo de Voz do LOID
             </h2>
-            <p className="truncate text-xs text-[#9b96a4]">
+            <p className="truncate text-xs text-[#9693A0]">
               Whisper + {selectedModel} · Voz {settings.voiceName}
             </p>
           </div>
@@ -396,66 +396,66 @@ export function VoiceModeModal({
             onClose();
           }}
           aria-label="Encerrar modo de voz"
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.06] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12] whitespace-nowrap shrink-0"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#101017] px-3.5 text-xs font-semibold text-[#F3F2F4] transition-colors hover:bg-[#191923] whitespace-nowrap"
         >
-          <PhoneOff className="h-4 w-4 text-[#ff6f7d]" />
+          <PhoneOff className="h-4 w-4 text-[#E05267]" />
           <span>Encerrar</span>
         </button>
       </div>
 
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center py-6 text-center">
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center py-5 text-center">
         <div className="relative flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
           <div
             aria-hidden="true"
             style={{
               transform: `scale(${ringScale})`,
-              opacity: phase === 'speaking' || isRecordingTurn ? 0.62 : 0.22,
+              opacity: phase === 'speaking' || isRecordingTurn ? 0.58 : 0.2,
             }}
             className={`absolute inset-2 rounded-full transition-transform duration-100 ${
               phase === 'speaking' || isRecordingTurn
-                ? 'bg-[#f04455]/28 ring-2 ring-[#f04455]/65'
-                : 'bg-white/[0.07] ring-1 ring-white/25'
+                ? 'bg-[#C83249]/25 ring-2 ring-[#C83249]/65'
+                : 'bg-white/[0.06] ring-1 ring-white/20'
             }`}
           />
-          <div className="relative grid h-32 w-32 place-items-center rounded-full border border-white/[0.14] bg-[#121218] shadow-[0_20px_60px_rgba(240,68,85,0.22)]">
+          <div className="relative grid h-32 w-32 place-items-center rounded-full border border-white/[0.12] bg-[#101017] shadow-2xl">
             <LoidLogo size={72} />
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-white">
-          {phase === 'speaking' && <Volume2 className="h-4 w-4 text-[#ff6575]" />}
+        <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#F3F2F4]">
+          {phase === 'speaking' && <Volume2 className="h-4 w-4 text-[#E05267]" />}
           <span>{phaseLabel[phase]}</span>
         </div>
 
         {statusNotice && (
-          <p className="mt-1.5 max-w-md text-xs text-[#9c98a6]">{statusNotice}</p>
+          <p className="mt-1.5 max-w-md text-xs text-[#9693A0]">{statusNotice}</p>
         )}
 
         {errorMessage && (
-          <div className="mt-4 w-full rounded-xl border border-[#f04455]/40 bg-[#f04455]/10 px-4 py-3 text-xs leading-relaxed text-[#ffb8c0]">
+          <div className="mt-4 w-full rounded-xl border border-[#C83249]/40 bg-[#191116] px-4 py-3 text-xs leading-relaxed text-[#F3F2F4]">
             {errorMessage}
           </div>
         )}
 
         {(userCaption || assistantCaption) && (
-          <div className="mt-5 w-full space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#111117] p-4 text-left">
+          <div className="mt-5 w-full space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#101017] p-4 text-left">
             {userCaption && (
-              <p className="text-xs leading-relaxed text-[#b9b4c4]">
-                <span className="font-semibold text-white">Você:</span> {userCaption}
+              <p className="text-xs leading-relaxed text-[#D8D8E0]">
+                <span className="font-semibold text-[#F3F2F4]">Você:</span> {userCaption}
               </p>
             )}
             {assistantCaption && (
               <div className="space-y-2">
-                <p className="text-sm leading-relaxed text-[#f2eff6]">
-                  <span className="font-semibold text-[#ff6f7d]">LOID:</span> {assistantCaption}
+                <p className="text-sm leading-relaxed text-[#F3F2F4]">
+                  <span className="font-semibold text-[#E05267]">LOID:</span> {assistantCaption}
                 </p>
                 {lastAudioSrc && (
                   <button
                     type="button"
                     onClick={() => playReturnedAudio(lastAudioSrc, assistantCaption)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 text-xs font-medium text-white hover:bg-white/[0.1]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#191923] px-3 text-xs font-medium text-[#F3F2F4] hover:bg-white/[0.1]"
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-[#ff6f7d]" />
+                    <Volume2 className="h-3.5 w-3.5 text-[#E05267]" />
                     <span>Ouvir novamente</span>
                   </button>
                 )}
@@ -483,13 +483,13 @@ export function VoiceModeModal({
             value={fallbackText}
             onChange={(e) => setFallbackText(e.target.value)}
             placeholder="Ou digite uma frase para o LOID responder falando…"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-[#14141b] px-3.5 text-sm text-white placeholder:text-[#74707e] focus:border-[#f04455] focus:outline-none"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#101017] px-3.5 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!fallbackText.trim() || phase === 'thinking'}
             aria-label="Enviar fala em texto"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#f04455] text-white hover:bg-[#ff5666] disabled:opacity-45"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#C83249] text-white hover:bg-[#D84158] disabled:opacity-45"
           >
             <Send className="h-4 w-4" />
           </button>
@@ -501,13 +501,13 @@ export function VoiceModeModal({
           <button
             type="button"
             onClick={toggleMute}
-            className={`inline-flex h-12 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors whitespace-nowrap ${
               isMuted
-                ? 'border-[#f04455]/50 bg-[#f04455]/15 text-[#ffadb6]'
-                : 'border-white/[0.12] bg-[#16161f] text-white hover:bg-white/[0.1]'
+                ? 'border-[#C83249]/55 bg-[#C83249]/18 text-[#F3F2F4]'
+                : 'border-white/[0.1] bg-[#101017] text-[#F3F2F4] hover:bg-[#191923]'
             }`}
           >
-            {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#ff6d7b]" />}
+            {isMuted ? <MicOff className="h-4 w-4 text-[#E05267]" /> : <Mic className="h-4 w-4 text-[#E05267]" />}
             <span>{isMuted ? 'Ativar microfone' : 'Silenciar'}</span>
           </button>
         )}
@@ -523,10 +523,10 @@ export function VoiceModeModal({
                 startRecordingTurn();
               }
             }}
-            className={`inline-flex h-12 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 ${
+            className={`inline-flex h-12 shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition-colors whitespace-nowrap disabled:opacity-45 ${
               isRecordingTurn
-                ? 'bg-[#d92638] hover:bg-[#f04455]'
-                : 'bg-[#f04455] hover:bg-[#ff5666]'
+                ? 'bg-[#B0243A] hover:bg-[#C83249]'
+                : 'bg-[#C83249] hover:bg-[#D84158]'
             }`}
           >
             <Mic className="h-4 w-4" />
@@ -538,9 +538,9 @@ export function VoiceModeModal({
           <button
             type="button"
             onClick={() => initializeSession()}
-            className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.08] px-4 text-sm font-semibold text-white hover:bg-white/[0.14] whitespace-nowrap shrink-0"
+            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#101017] px-4 text-sm font-semibold text-[#F3F2F4] hover:bg-[#191923] whitespace-nowrap"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className="h-4 w-4 text-[#E05267]" />
             <span>Tentar microfone novamente</span>
           </button>
         )}

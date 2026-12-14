@@ -11,6 +11,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'firestore.rules',
   'index.html',
   'metadata.json',
+  'package-lock.json',
   'package.json',
   'server.ts',
   'tsconfig.json',
@@ -83,8 +84,10 @@ function collectProjectFiles(rootDir: string): Array<{ relPath: string; absPath:
     }
   }
 
+  const hasRootLock = collected.some((item) => item.relPath === 'package-lock.json');
   const lockTemplateAbs = path.resolve(resolvedRoot, 'server', 'package-lock.template.json');
   if (
+    !hasRootLock &&
     lockTemplateAbs.startsWith(resolvedRoot + path.sep) &&
     fs.existsSync(lockTemplateAbs) &&
     fs.statSync(lockTemplateAbs).isFile()

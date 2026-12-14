@@ -13,8 +13,15 @@ import {
   Rocket,
   Smartphone,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  buildPreviewSrcDoc,
+  getStoredPublishedSite,
+  notifySitesUpdated,
+  sanitizeClientSlug,
+  saveStoredPublishedSite,
+} from '../utils/siteStorage';
 
 interface WebsitePreviewCardProps {
   filename: string;
@@ -22,6 +29,7 @@ interface WebsitePreviewCardProps {
   compact?: boolean;
   onShowCode?: () => void;
   onOpenInStudio?: () => void;
+  onPublished?: (site: { slug: string; title: string; url: string }) => void;
 }
 
 function suggestSlugFromFilenameOrHtml(filename: string, code: string): string {
@@ -30,15 +38,19 @@ function suggestSlugFromFilenameOrHtml(filename: string, code: string): string {
     (titleMatch?.[1] && titleMatch[1].trim()) ||
     filename.replace(/\.(html?|txt)$/i, '').replace(/index/i, '') ||
     'meu-site';
-  const slug = raw
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 38);
+  const slug = sanitizeClientSlug(raw).slice(0, 38);
   return slug.length >= 2 ? slug : 'meu-site';
+}
+
+function extractTitleFromHtmlClient(code: string, fallback: string): string {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(code || '');
+  if (m?.[1]?.trim()) return m[1].replace(/\s+/g, ' ').trim().slice(0, 72);
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(code || '');
+  if (h1?.[1]) {
+    const clean = h1[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 72);
+    if (clean) return clean;
+  }
+  return fallback;
 }
 
 export function WebsitePreviewCard({
@@ -47,17 +59,33 @@ export function WebsitePreviewCard({
   compact = false,
   onShowCode,
   onOpenInStudio,
+  onPublished,
 }: WebsitePreviewCardProps) {
-  const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop'
+  );
   const [fullscreen, setFullscreen] = useState(false);
   const [slugInput, setSlugInput] = useState(() => suggestSlugFromFilenameOrHtml(filename, code));
   const [publishing, setPublishing] = useState(false);
-  const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
+  const [publishedUrl, setPublishedUrl] = useState<string | null>(() => {
+    const initialSlug = suggestSlugFromFilenameOrHtml(filename, code);
+    return getStoredPublishedSite(initialSlug)?.url || null;
+  });
+  const [publishNotice, setPublishNotice] = useState('');
   const [publishError, setPublishError] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+
+  const previewSrcDoc = useMemo(() => buildPreviewSrcDoc(code), [code]);
 
   useEffect(() => {
-    setSlugInput(suggestSlugFromFilenameOrHtml(filename, code));
+    const suggested = suggestSlugFromFilenameOrHtml(filename, code);
+    setSlugInput(suggested);
+    const stored = getStoredPublishedSite(suggested);
+    setPublishedUrl(stored ? stored.url : null);
+    setPublishNotice('');
+    setPublishError('');
+    setIframeLoaded(false);
   }, [filename, code]);
 
   useEffect(() => {
@@ -73,25 +101,47 @@ export function WebsitePreviewCard({
     if (publishing) return;
     setPublishing(true);
     setPublishError('');
+    setPublishNotice('');
+    const desiredSlug = sanitizeClientSlug(slugInput) || suggestSlugFromFilenameOrHtml(filename, code);
+    const inferredTitle = extractTitleFromHtmlClient(code, desiredSlug);
+
     try {
       const resp = await fetch('/api/sites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slug: slugInput.trim() || undefined,
+          slug: desiredSlug,
+          title: inferredTitle,
           html: code,
         }),
       });
       const json = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
-        site?: { slug: string; url: string };
+        site?: { slug: string; title?: string; url: string; createdAt?: number; updatedAt?: number };
       };
       if (!resp.ok || !json.ok || !json.site?.url) {
         setPublishError(json.error || 'Erro ao publicar site.');
       } else {
-        setSlugInput(json.site.slug);
-        setPublishedUrl(json.site.url);
+        const now = Date.now();
+        const finalSlug = json.site.slug;
+        const finalTitle = json.site.title || inferredTitle;
+        const finalUrl = json.site.url;
+
+        saveStoredPublishedSite({
+          slug: finalSlug,
+          title: finalTitle,
+          html: previewSrcDoc,
+          url: finalUrl,
+          createdAt: json.site.createdAt || now,
+          updatedAt: json.site.updatedAt || now,
+        });
+        notifySitesUpdated();
+
+        setSlugInput(finalSlug);
+        setPublishedUrl(finalUrl);
+        setPublishNotice('Publicado no domínio do LOID!');
+        onPublished?.({ slug: finalSlug, title: finalTitle, url: finalUrl });
       }
     } catch {
       setPublishError('Falha de conexão ao publicar.');
@@ -127,24 +177,24 @@ export function WebsitePreviewCard({
   };
 
   const renderBrowserToolbar = (isModal = false) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#101018]/90 px-2.5 py-2 sm:px-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0e0e16]/95 px-2.5 py-2 sm:px-3">
       {/* Domain Bar */}
-      <div className="flex w-full basis-full min-w-0 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#08080C]/90 px-2.5 py-1.5 text-xs sm:w-auto sm:basis-auto sm:flex-1">
+      <div className="flex w-full basis-full min-w-0 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#07070b] px-2.5 py-1 text-xs sm:w-auto sm:basis-auto sm:flex-1">
         <Globe className="h-3.5 w-3.5 shrink-0 text-[#E05267]" />
-        <span className="text-[#9693A0]">/s/</span>
+        <span className="shrink-0 font-mono text-[#9693A0]">/s/</span>
         <input
           type="text"
           aria-label="Domínio personalizado do site no LOID"
           value={slugInput}
           onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
           placeholder="meu-site"
-          className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[#F3F2F4] focus:outline-none"
+          className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs text-[#F3F2F4] focus:outline-none"
         />
         <button
           type="button"
           onClick={handlePublish}
           disabled={publishing}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[#C83249] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#D84158] disabled:opacity-50"
+          className="loid-liquid-accent inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
         >
           {publishing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Rocket className="h-3 w-3" />}
           <span>{publishedUrl ? 'Atualizar' : 'Publicar'}</span>
@@ -156,74 +206,82 @@ export function WebsitePreviewCard({
         <div
           role="group"
           aria-label="Tamanho da tela"
-          className="flex items-center rounded-lg border border-white/[0.1] bg-[#08080C] p-0.5"
+          className="loid-glass flex items-center rounded-lg p-0.5"
         >
           <button
             type="button"
             onClick={() => setViewportMode('mobile')}
             title="Pré-visualizar Celular"
             aria-label="Modo Celular"
-            className={`grid h-7 w-7 place-items-center rounded-md transition-colors ${
-              viewportMode === 'mobile' ? 'bg-[#C83249] text-white' : 'text-[#9693A0] hover:text-white'
+            aria-pressed={viewportMode === 'mobile'}
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
+              viewportMode === 'mobile' ? 'loid-liquid-accent text-white' : 'text-[#9693A0] hover:text-white'
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">Celular</span>
           </button>
           <button
             type="button"
             onClick={() => setViewportMode('desktop')}
             title="Pré-visualizar Computador"
             aria-label="Modo Computador"
-            className={`grid h-7 w-7 place-items-center rounded-md transition-colors ${
-              viewportMode === 'desktop' ? 'bg-[#C83249] text-white' : 'text-[#9693A0] hover:text-white'
+            aria-pressed={viewportMode === 'desktop'}
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
+              viewportMode === 'desktop' ? 'loid-liquid-accent text-white' : 'text-[#9693A0] hover:text-white'
             }`}
           >
             <Monitor className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">PC</span>
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          title="Baixar HTML"
-          aria-label="Baixar HTML"
-          className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.1] bg-[#191923] text-[#D8D8E0] hover:text-white"
-        >
-          <Download className="h-3.5 w-3.5" />
-        </button>
-
-        {onShowCode && (
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={onShowCode}
-            title="Ver código"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#191923] px-2 text-[11px] font-medium text-[#D8D8E0] hover:text-white"
+            onClick={handleDownload}
+            title="Baixar HTML"
+            aria-label="Baixar HTML"
+            className="loid-liquid-btn grid h-8 w-8 place-items-center rounded-lg text-[#D8D8E0] hover:text-white"
           >
-            <Code2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Código</span>
+            <Download className="h-3.5 w-3.5" />
           </button>
-        )}
 
-        {onOpenInStudio && !isModal && (
+          {onShowCode && (
+            <button
+              type="button"
+              onClick={onShowCode}
+              title="Ver código"
+              aria-label="Ver código HTML"
+              className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#D8D8E0] hover:text-white"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              <span>Código</span>
+            </button>
+          )}
+
+          {onOpenInStudio && !isModal && (
+            <button
+              type="button"
+              onClick={onOpenInStudio}
+              title="Abrir no LOID Studios"
+              className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#D8D8E0] hover:text-white"
+            >
+              <Pencil className="h-3.5 w-3.5 text-[#E05267]" />
+              <span>Studio</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onOpenInStudio}
-            title="Abrir no LOID Studios"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#191923] px-2 text-[11px] font-medium text-[#D8D8E0] hover:text-white"
+            onClick={() => setFullscreen((v) => !v)}
+            aria-label={isModal ? 'Sair da tela cheia' : 'Abrir preview em tela cheia'}
+            className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#F3F2F4]"
           >
-            <Pencil className="h-3.5 w-3.5 text-[#E05267]" />
-            <span className="hidden sm:inline">Studio</span>
+            {isModal ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span>{isModal ? 'Fechar' : 'Tela cheia'}</span>
           </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setFullscreen((v) => !v)}
-          aria-label={isModal ? 'Sair da tela cheia' : 'Tela cheia'}
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#191923] px-2 text-[11px] font-medium text-[#F3F2F4] hover:border-[#C83249]/50"
-        >
-          {isModal ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-        </button>
+        </div>
       </div>
     </div>
   );
@@ -232,23 +290,27 @@ export function WebsitePreviewCard({
     <>
       {publishedUrl && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs">
-          <span className="truncate font-mono text-emerald-300">
-            Online no LOID: <strong className="text-white">{publishedUrl}</strong>
-          </span>
+          <div className="flex min-w-0 items-center gap-2 truncate">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <span className="truncate font-mono text-emerald-300">
+              {publishNotice ? `${publishNotice} ` : 'Online no LOID: '}
+              <strong className="text-white">{publishedUrl}</strong>
+            </span>
+          </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleCopyPublishedUrl}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.12] bg-[#08080C]/80 px-2 text-[11px] text-[#F3F2F4]"
+              className="loid-liquid-btn inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] text-[#F3F2F4]"
             >
               {copiedUrl ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              <span>{copiedUrl ? 'Copiado' : 'Copiar URL'}</span>
+              <span>{copiedUrl ? 'Copiado' : 'Copiar'}</span>
             </button>
             <a
               href={publishedUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-7 items-center gap-1 rounded-md bg-[#C83249] px-2.5 text-[11px] font-semibold text-white hover:bg-[#D84158]"
+              className="loid-liquid-accent inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold text-white"
             >
               <ExternalLink className="h-3 w-3" />
               <span>Abrir Site</span>
@@ -267,15 +329,28 @@ export function WebsitePreviewCard({
   const renderIframeBody = (heightClass: string) => (
     <div className={`flex justify-center overflow-hidden bg-[#06060A] p-2 sm:p-3 ${heightClass}`}>
       <div
-        className={`h-full overflow-hidden rounded-xl border border-white/[0.1] bg-white shadow-2xl transition-all duration-300 ${
-          viewportMode === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
+        className={`relative h-full overflow-hidden bg-[#09090d] shadow-2xl transition-[width] duration-300 ${
+          viewportMode === 'mobile'
+            ? 'w-[min(390px,100%)] rounded-2xl border border-white/[0.14]'
+            : 'w-full rounded-xl border border-white/[0.1]'
         }`}
       >
+        {!iframeLoaded && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#09090d]">
+            <div className="flex items-center gap-2 text-xs text-[#9693A0]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#E05267]" />
+              <span>Preparando visualização…</span>
+            </div>
+          </div>
+        )}
         <iframe
           title={`Site Preview · ${filename}`}
           sandbox="allow-scripts allow-forms allow-modals"
-          srcDoc={code}
-          className="h-full w-full border-0 bg-white"
+          srcDoc={previewSrcDoc}
+          onLoad={() => setIframeLoaded(true)}
+          className={`h-full w-full border-0 bg-[#09090d] transition-opacity duration-200 ${
+            iframeLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       </div>
     </div>
@@ -283,10 +358,10 @@ export function WebsitePreviewCard({
 
   return (
     <>
-      <div className="overflow-hidden rounded-b-xl bg-[#08080C]">
+      <div className="flex h-full flex-col overflow-hidden rounded-xl bg-[#08080C]">
         {renderBrowserToolbar(false)}
         {renderLiveStatusBanner()}
-        {renderIframeBody(compact ? 'h-[320px]' : 'h-[min(60dvh,460px)]')}
+        {renderIframeBody(compact ? 'h-[340px]' : 'min-h-[440px] flex-1 h-[min(68dvh,600px)]')}
       </div>
 
       {fullscreen &&

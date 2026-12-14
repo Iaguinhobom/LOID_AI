@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { ObitoTechCatalogResponse, ObitoTechEndpointSpec } from '../types/chat';
+import type { LoidApiEndpointSpec, LoidCatalogResponse } from '../types/chat';
 import { LoidSelect } from './LoidSelect';
 
 interface ApiHubModalProps {
@@ -87,12 +87,12 @@ function collectMediaUrls(obj: unknown, depth = 0): {
 }
 
 export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModalProps) {
-  const [catalog, setCatalog] = useState<ObitoTechCatalogResponse | null>(null);
+  const [catalog, setCatalog] = useState<LoidCatalogResponse | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeSource, setActiveSource] = useState<'all' | 'omegatech' | 'obitotech'>('all');
+  const [activeSource, setActiveSource] = useState<'all' | 'core' | 'neural'>('all');
   const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [selectedEndpoint, setSelectedEndpoint] = useState<ObitoTechEndpointSpec | null>(null);
+  const [selectedEndpoint, setSelectedEndpoint] = useState<LoidApiEndpointSpec | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState<RunOutputState | null>(null);
@@ -102,7 +102,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
     setLoadingCatalog(true);
     fetch('/api/catalog', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: ObitoTechCatalogResponse | null) => {
+      .then((data: LoidCatalogResponse | null) => {
         if (data && Array.isArray(data.endpoints)) {
           setCatalog(data);
           const first = data.endpoints[0];
@@ -123,7 +123,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
   const sourceScopedEndpoints = useMemo(() => {
     if (!catalog) return [];
     if (activeSource === 'all') return catalog.endpoints;
-    return catalog.endpoints.filter((e) => (e.source || 'obitotech') === activeSource);
+    return catalog.endpoints.filter((e) => (e.source || 'neural') === activeSource);
   }, [catalog, activeSource]);
 
   const categories = useMemo(() => {
@@ -151,18 +151,18 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
     });
   }, [sourceScopedEndpoints, activeCategory, searchQuery]);
 
-  const omegaCount = useMemo(
-    () => catalog?.endpoints.filter((e) => e.source === 'omegatech').length ?? 0,
+  const coreCount = useMemo(
+    () => catalog?.endpoints.filter((e) => e.source === 'core').length ?? 0,
     [catalog]
   );
-  const obitoCount = useMemo(
-    () => catalog?.endpoints.filter((e) => (e.source || 'obitotech') === 'obitotech').length ?? 0,
+  const neuralCount = useMemo(
+    () => catalog?.endpoints.filter((e) => (e.source || 'neural') === 'neural').length ?? 0,
     [catalog]
   );
 
   if (!isOpen) return null;
 
-  const handleSelectEndpoint = (ep: ObitoTechEndpointSpec) => {
+  const handleSelectEndpoint = (ep: LoidApiEndpointSpec) => {
     setSelectedEndpoint(ep);
     setOutput(null);
     const defaults: Record<string, string> = {};
@@ -250,7 +250,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
             </span>
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-[#9693A0]">
-                Catálogo Unificado · OmegaTech &amp; ObitoTech
+                Catálogo Unificado · LOID Core &amp; Neural
               </p>
               <h2 id="apihub-title" className="truncate text-base font-bold text-[#F3F2F4] sm:text-lg">
                 Central de APIs ({catalog?.endpoints.length ?? '590+'})
@@ -284,14 +284,14 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
             <div className="flex max-w-full shrink-0 items-center overflow-x-auto rounded-xl border border-white/[0.08] bg-[#08080C] p-0.5">
               {[
                 { id: 'all', label: `Todas (${catalog?.endpoints.length ?? 0})` },
-                { id: 'omegatech', label: `OmegaTech (${omegaCount})` },
-                { id: 'obitotech', label: `ObitoTech (${obitoCount})` },
+                { id: 'core', label: `Core (${coreCount})` },
+                { id: 'neural', label: `Neural (${neuralCount})` },
               ].map((src) => (
                 <button
                   key={src.id}
                   type="button"
                   onClick={() => {
-                    setActiveSource(src.id as 'all' | 'omegatech' | 'obitotech');
+                    setActiveSource(src.id as 'all' | 'core' | 'neural');
                     setActiveCategory('all');
                   }}
                   className={`min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
@@ -357,7 +357,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                     selectedEndpoint?.source === ep.source;
                   return (
                     <button
-                      key={`${ep.source || 'obitotech'}:${ep.method}:${ep.path}`}
+                      key={`${ep.source || 'neural'}:${ep.method}:${ep.path}`}
                       type="button"
                       onClick={() => handleSelectEndpoint(ep)}
                       className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
@@ -369,7 +369,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-xs font-semibold">{ep.name}</span>
                         <span className="shrink-0 font-mono text-[10px] text-[#E05267]">
-                          {ep.method} · {ep.source === 'omegatech' ? 'OT' : 'OB'}
+                          {ep.method} · {ep.source === 'core' ? 'CORE' : 'NEURAL'}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate font-mono text-[11px] text-[#9693A0]">
@@ -397,7 +397,7 @@ export function ApiHubModal({ isOpen, onClose, onSendResultToChat }: ApiHubModal
                       <span className="font-semibold text-[#E05267]">{selectedEndpoint.method}</span>
                       <span className="text-white/25">·</span>
                       <span className="text-[#9693A0]">
-                        {selectedEndpoint.source === 'omegatech' ? 'OmegaTech' : 'ObitoTech'}
+                        {selectedEndpoint.source === 'core' ? 'LOID Core' : 'LOID Neural'}
                       </span>
                       <span className="text-white/25">·</span>
                       <code className="break-all text-[#D8D8E0]">{selectedEndpoint.path}</code>

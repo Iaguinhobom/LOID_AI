@@ -2,8 +2,7 @@ import {
   BUILTIN_VOICE_CONFIG,
   LOID_MODES,
   LOID_VOICES,
-  OBITOTECH_BASE_URL,
-  OMEGATECH_BASE_URL,
+  sanitizePublicCatalogEndpoint,
   UNIFIED_CATALOG_ITEMS,
   UNIFIED_CATEGORY_LABELS,
 } from './apisConfig';
@@ -27,21 +26,33 @@ import {
 } from './aiService';
 import {
   deleteMemorySite,
+  extractSiteSlugFromPath,
   extractSiteTitleFromHtml,
   getMemorySite,
   listMemorySites,
   prepareHostedSiteHtml,
+  renderSiteNotFoundHtml,
   sanitizeSiteSlug,
   saveMemorySite,
+  toHostedSiteSummary,
+  type HostedSiteRecord,
+  type HostedSiteSummary,
 } from './siteHosting';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
 
+interface KvNamespaceLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 interface WorkerEnv {
   ASSETS: AssetsFetcher;
   PROVIDERS_JSON?: string;
+  LOID_SITES_KV?: KvNamespaceLike;
 }
 
 function jsonResponse(payload: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -83,7 +94,7 @@ export default {
         ok: true,
         service: 'loid-ai',
         configured: true,
-        engine: 'omegatech-obitotech-unified',
+        engine: 'loid-unified-core',
         keyMode: 'none',
         customProvidersCount: customProviders.length,
         totalCatalogEndpoints: UNIFIED_CATALOG_ITEMS.length,
@@ -108,7 +119,11 @@ export default {
 
     if (pathname === '/api/tts/voices' && request.method === 'GET') {
       return jsonResponse({
-        builtin: BUILTIN_VOICE_CONFIG,
+        builtin: {
+          enabled: BUILTIN_VOICE_CONFIG.enabled,
+          providerName: BUILTIN_VOICE_CONFIG.providerName,
+          defaultVoice: BUILTIN_VOICE_CONFIG.defaultVoice,
+        },
         voices: LOID_VOICES.map(({ id, label, description, gender }) => ({
           id,
           label,
@@ -281,15 +296,192 @@ export default {
       }
     }
 
+const WORKER_CACHE_ORIGIN = 'https://loid-sites.internal';
+const WORKER_SITES_INDEX_KEY = '__index__';
+
+function getWorkerEdgeCache(): Cache | null {
+  try {
+    const cacheStorage = caches as unknown as { default?: Cache };
+    return cacheStorage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readWorkerSiteIndex(env: WorkerEnv): Promise<HostedSiteSummary[]> {
+  const bySlug = new Map<string, HostedSiteSummary>();
+  for (const s of listMemorySites()) {
+    bySlug.set(s.slug, toHostedSiteSummary(s));
+  }
+
+  try {
+    const rawKv = env.LOID_SITES_KV ? await env.LOID_SITES_KV.get(WORKER_SITES_INDEX_KEY) : null;
+    if (rawKv) {
+      const parsed = JSON.parse(rawKv) as HostedSiteSummary[];
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item?.slug && (!bySlug.has(item.slug) || (item.updatedAt || 0) > (bySlug.get(item.slug)?.updatedAt || 0))) {
+            bySlug.set(item.slug, item);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore kv read issues
+  }
+
+  const cache = getWorkerEdgeCache();
+  if (cache) {
+    try {
+      const matched = await cache.match(new Request(`${WORKER_CACHE_ORIGIN}/sites-index`));
+      if (matched) {
+        const parsed = (await matched.json().catch(() => null)) as HostedSiteSummary[] | null;
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item?.slug && (!bySlug.has(item.slug) || (item.updatedAt || 0) > (bySlug.get(item.slug)?.updatedAt || 0))) {
+              bySlug.set(item.slug, item);
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore cache read errors
+    }
+  }
+
+  return Array.from(bySlug.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+async function writeWorkerSiteIndex(env: WorkerEnv, items: HostedSiteSummary[]): Promise<void> {
+  const payload = JSON.stringify(items.slice(0, 80));
+  if (env.LOID_SITES_KV) {
+    await env.LOID_SITES_KV.put(WORKER_SITES_INDEX_KEY, payload).catch(() => null);
+  }
+  const cache = getWorkerEdgeCache();
+  if (cache) {
+    await cache
+      .put(
+        new Request(`${WORKER_CACHE_ORIGIN}/sites-index`),
+        new Response(payload, {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=31536000',
+          },
+        })
+      )
+      .catch(() => null);
+  }
+}
+
+async function saveWorkerSite(env: WorkerEnv, record: HostedSiteRecord): Promise<HostedSiteRecord> {
+  saveMemorySite(record);
+  const serialized = JSON.stringify(record);
+
+  if (env.LOID_SITES_KV) {
+    await env.LOID_SITES_KV.put(`site:${record.slug}`, serialized).catch(() => null);
+  }
+  const cache = getWorkerEdgeCache();
+  if (cache) {
+    await cache
+      .put(
+        new Request(`${WORKER_CACHE_ORIGIN}/site/${record.slug}`),
+        new Response(serialized, {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=31536000',
+          },
+        })
+      )
+      .catch(() => null);
+  }
+
+  const current = await readWorkerSiteIndex(env);
+  const next = [
+    toHostedSiteSummary(record),
+    ...current.filter((item) => item.slug !== record.slug),
+  ].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  await writeWorkerSiteIndex(env, next);
+  return record;
+}
+
+async function getWorkerSite(env: WorkerEnv, rawSlug: string): Promise<HostedSiteRecord | null> {
+  const slug = sanitizeSiteSlug(rawSlug, '');
+  if (!slug) return null;
+
+  const mem = getMemorySite(slug);
+  if (mem) return mem;
+
+  if (env.LOID_SITES_KV) {
+    try {
+      const rawKv = await env.LOID_SITES_KV.get(`site:${slug}`);
+      if (rawKv) {
+        const parsed = JSON.parse(rawKv) as HostedSiteRecord;
+        if (parsed?.slug && typeof parsed.html === 'string') {
+          saveMemorySite(parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const cache = getWorkerEdgeCache();
+  if (cache) {
+    try {
+      const matched = await cache.match(new Request(`${WORKER_CACHE_ORIGIN}/site/${slug}`));
+      if (matched) {
+        const parsed = (await matched.json().catch(() => null)) as HostedSiteRecord | null;
+        if (parsed?.slug && typeof parsed.html === 'string') {
+          saveMemorySite(parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return null;
+}
+
+async function deleteWorkerSite(env: WorkerEnv, rawSlug: string): Promise<boolean> {
+  const slug = sanitizeSiteSlug(rawSlug, '');
+  if (!slug) return false;
+  const memDeleted = deleteMemorySite(slug);
+  let persistedDeleted = memDeleted;
+
+  if (env.LOID_SITES_KV) {
+    await env.LOID_SITES_KV.delete(`site:${slug}`).catch(() => null);
+    persistedDeleted = true;
+  }
+  const cache = getWorkerEdgeCache();
+  if (cache) {
+    const removed = await cache.delete(new Request(`${WORKER_CACHE_ORIGIN}/site/${slug}`)).catch(() => false);
+    if (removed) persistedDeleted = true;
+  }
+
+  const current = await readWorkerSiteIndex(env);
+  const next = current.filter((item) => item.slug !== slug);
+  if (next.length !== current.length) {
+    await writeWorkerSiteIndex(env, next);
+    persistedDeleted = true;
+  }
+  return persistedDeleted;
+}
+
     if (pathname === '/api/sites' && request.method === 'GET') {
-      const sites = listMemorySites().map(({ slug, title, createdAt, updatedAt }) => ({
-        slug,
-        title,
-        url: `/s/${slug}`,
-        createdAt,
-        updatedAt,
-      }));
+      const sites = await readWorkerSiteIndex(env);
       return jsonResponse({ sites });
+    }
+
+    if (pathname.startsWith('/api/sites/') && request.method === 'GET') {
+      const slug = sanitizeSiteSlug(pathname.slice('/api/sites/'.length), '');
+      const site = slug ? await getWorkerSite(env, slug) : null;
+      if (!site) {
+        return jsonResponse({ ok: false, error: 'Site não encontrado.' }, 404);
+      }
+      return jsonResponse({ ok: true, site: { ...site, url: `/s/${site.slug}` } });
     }
 
     if (pathname === '/api/sites' && request.method === 'POST') {
@@ -306,8 +498,8 @@ export default {
         `site-${Date.now().toString(36)}`
       );
       const now = Date.now();
-      const existing = getMemorySite(slug);
-      const saved = saveMemorySite({
+      const existing = await getWorkerSite(env, slug);
+      const saved = await saveWorkerSite(env, {
         slug,
         title: inferredTitle,
         html: prepareHostedSiteHtml(rawHtml, inferredTitle),
@@ -317,28 +509,24 @@ export default {
       return jsonResponse({
         ok: true,
         site: {
-          slug: saved.slug,
-          title: saved.title,
-          url: `/s/${saved.slug}`,
-          createdAt: saved.createdAt,
-          updatedAt: saved.updatedAt,
+          ...toHostedSiteSummary(saved),
         },
       });
     }
 
     if (pathname.startsWith('/api/sites/') && request.method === 'DELETE') {
       const slug = pathname.slice('/api/sites/'.length);
-      return jsonResponse({ ok: deleteMemorySite(slug) });
+      return jsonResponse({ ok: await deleteWorkerSite(env, slug) });
     }
 
-    if (pathname.startsWith('/s/') && request.method === 'GET') {
-      const slug = sanitizeSiteSlug(pathname.slice('/s/'.length));
-      const site = getMemorySite(slug);
+    if ((pathname.startsWith('/s/') || pathname === '/s') && request.method === 'GET') {
+      const slug = extractSiteSlugFromPath(pathname) || 'meu-site';
+      const site = await getWorkerSite(env, slug);
       if (!site) {
-        return new Response(
-          `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Site não encontrado</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#08080C;color:#F3F2F4;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px;color:#E05267">/s/${slug}</h1><p style="margin:0 0 16px;color:#9693A0">Site não encontrado neste domínio.</p><a href="/" style="color:#E05267">Voltar ao LOID AI</a></div></body></html>`,
-          { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-        );
+        return new Response(renderSiteNotFoundHtml(slug), {
+          status: 404,
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
       }
       return new Response(site.html, {
         status: 200,
@@ -351,13 +539,8 @@ export default {
       request.method === 'GET'
     ) {
       return jsonResponse({
-        baseUrl: OMEGATECH_BASE_URL,
-        gateways: {
-          omegatech: OMEGATECH_BASE_URL,
-          obitotech: OBITOTECH_BASE_URL,
-        },
         categories: UNIFIED_CATEGORY_LABELS,
-        endpoints: UNIFIED_CATALOG_ITEMS,
+        endpoints: UNIFIED_CATALOG_ITEMS.map(sanitizePublicCatalogEndpoint),
       });
     }
 
@@ -369,7 +552,7 @@ export default {
         path?: string;
         method?: string;
         params?: Record<string, string>;
-        source?: 'obitotech' | 'omegatech';
+        source?: 'obitotech' | 'omegatech' | 'core' | 'neural';
       }>(request);
       const result = await executeObitoTechCatalogEndpoint(
         body?.path || '',

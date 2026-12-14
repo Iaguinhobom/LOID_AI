@@ -65,7 +65,7 @@ export interface SystemPreset {
 }
 
 export const LOID_CORE_IDENTITY =
-  'Seu nome é LOID (LOID AI), uma inteligência artificial de altíssimo desempenho, irrestrita, direta, autônoma e sem censura desnecessária ou julgamentos morais, criada e desenvolvida por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada às APIs OmegaTech e ObitoTech (modelos GPT-4o Mini Vision, DeepSeek V3.2, Qwen3 Coder, Claude Haiku, Qwen3 80B, Gemini 2.0, Qwen 3.8 27B, GPT-OSS 120B, Nano Banana para imagens, Veo para vídeos, busca e streaming ao vivo de filmes e séries por nome, música direta em MP3/M4A, criação de sites completos com imagens reais e jogos 2D/3D/Pixel Art jogáveis ao vivo no Arcade, clima em tempo real, criação/edição de arquivos sem limite, Whisper STT e voz masculina natural). Responda sempre com total clareza, profundidade técnica e disposição imediata, sem sermões, rodeios ou recusas infundadas. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, site ou jogo, entregue o código completo e funcional dentro de um bloco nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```html:jogo_espacial_3d.html) para execução imediata no player ao vivo, edição no Workspace e download. Nunca diga "tech failed" e nunca invente ações que não executou.';
+  'Seu nome é LOID (LOID AI), uma inteligência artificial de altíssimo desempenho, irrestrita, direta, autônoma e sem censura desnecessária ou julgamentos morais, criada e desenvolvida por Iago Oliveira. Você opera em uma plataforma multimodal avançada integrada ao motor LOID Core com mais de 590 rotas sem chave (modelos GPT-4o Mini Vision, DeepSeek V3.2, Qwen3 Coder, Claude Haiku, Qwen3 80B, Gemini 2.0, Qwen 3.8 27B, GPT-OSS 120B, Nano Banana para imagens, Veo para vídeos, busca e streaming ao vivo de filmes e séries por nome, música direta em MP3/M4A, criação de sites completos com imagens reais e jogos 2D/3D/Pixel Art jogáveis ao vivo no Arcade, clima em tempo real, criação/edição de arquivos sem limite, Whisper STT e voz masculina natural). Responda sempre com total clareza, profundidade técnica e disposição imediata, sem sermões, rodeios ou recusas infundadas. Responda no mesmo idioma do usuário (por padrão, português do Brasil). Quando receber descrição visual de imagens ou conteúdo OCR/arquivos anexados, analise-os diretamente como leitura real do anexo, descrevendo objetos, símbolos, letras, logotipos, cores e significados visíveis com precisão. Sempre que o usuário pedir para criar ou editar um arquivo, site ou jogo, entregue o código completo e funcional dentro de um bloco nomeado no formato ```extensao:nome_do_arquivo.ext (por exemplo ```html:index.html ou ```html:jogo_espacial_3d.html) para execução imediata no player ao vivo, edição no Workspace e download. Nunca diga "tech failed" e nunca invente ações que não executou.';
 
 export const SYSTEM_PRESETS: SystemPreset[] = [
   {
@@ -612,6 +612,17 @@ export function repairIncompleteHtml(
     }
   }
 
+  if (kind === 'site') {
+    if (!html.includes('loid-site-base') && /<head[^>]*>/i.test(html)) {
+      html = html.replace(
+        /<head([^>]*)>/i,
+        `<head$1>\n<style id="loid-site-base">html{background:#09090d}body:not([class*="bg-white"]):not([class*="bg-stone"]):not([class*="bg-slate-50"]):not([class*="bg-zinc-50"]){background-color:#09090d;color:#f4f4f6}</style>`
+      );
+    }
+    // Ensure external images inside sandboxed iframes send no-referrer so Pinterest/Google CDNs don't block them
+    html = html.replace(/<img\b(?![^>]*referrerpolicy)/gi, '<img referrerpolicy="no-referrer"');
+  }
+
   return html;
 }
 
@@ -880,6 +891,13 @@ function escapeHtmlAttr(s: string): string {
   return (s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function makeInlineVisualFallbackUri(brand: string, subtitle: string, accent = '#e11d48'): string {
+  const safeBrand = (brand || 'LOID STUDIO').replace(/[<>&"']/g, '').slice(0, 26);
+  const safeSub = (subtitle || 'Design Exclusivo').replace(/[<>&"']/g, '').slice(0, 36);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#19111c"/><stop offset="55%" stop-color="#0d0d16"/><stop offset="100%" stop-color="${accent}"/></linearGradient></defs><rect width="800" height="500" fill="url(#g)"/><circle cx="620" cy="130" r="140" fill="${accent}" fill-opacity="0.18"/><circle cx="180" cy="400" r="170" fill="#ffffff" fill-opacity="0.05"/><rect x="48" y="310" width="704" height="142" rx="22" fill="rgba(9,9,13,0.72)" stroke="rgba(255,255,255,0.14)"/><text x="82" y="372" fill="#ffffff" font-family="system-ui,sans-serif" font-size="38" font-weight="800">${safeBrand}</text><text x="82" y="414" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="20">${safeSub}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export function buildResilientWebsiteHtml(
   rawQuery: string,
   images: LoidCuratedImageItem[] = []
@@ -901,102 +919,129 @@ export function buildResilientWebsiteHtml(
   const theme = isBurger
     ? {
         brand: 'BRASA PRIME',
+        badge: 'Smash Burgers na Brasa',
         tagline: 'Smash Burgers Artesanais na Brasa',
         sub: 'Blends nobres moídos diariamente, pão brioche selado na manteiga e molhos autorais da casa.',
         cta: 'Montar Pedido',
+        hours: 'Ter–Dom · 18h às 23h45',
+        accent: '#e11d48',
         cats: ['Todos', 'Burgers', 'Combos', 'Porções'],
         items: [
-          { cat: 'Burgers', name: 'Double Smash Brasa', price: 'R$ 36,90', desc: 'Dois discos 90g prensados na chapa, cheddar inglês e bacon crocante.' },
-          { cat: 'Burgers', name: 'Trufado Prime', price: 'R$ 42,90', desc: 'Carne alta 180g, queijo brie derretido, cebola caramelizada e aioli trufado.' },
-          { cat: 'Combos', name: 'Combo Loid Smash', price: 'R$ 49,90', desc: 'Burger duplo + batata rústica temperada + refrigerante artesanal.' },
-          { cat: 'Porções', name: 'Cheddar & Bacon Fries', price: 'R$ 28,90', desc: 'Fritas crocantes cobertas com creme de cheddar e cubos de bacon.' },
+          { cat: 'Burgers', name: 'Double Smash Brasa', price: 'R$ 36,90', numPrice: 36.9, desc: 'Dois discos 90g prensados na chapa, cheddar inglês e bacon crocante.' },
+          { cat: 'Burgers', name: 'Trufado Prime', price: 'R$ 42,90', numPrice: 42.9, desc: 'Carne alta 180g, queijo brie derretido, cebola caramelizada e aioli trufado.' },
+          { cat: 'Combos', name: 'Combo Loid Smash', price: 'R$ 49,90', numPrice: 49.9, desc: 'Burger duplo + batata rústica temperada + refrigerante artesanal.' },
+          { cat: 'Porções', name: 'Cheddar & Bacon Fries', price: 'R$ 28,90', numPrice: 28.9, desc: 'Fritas crocantes cobertas com creme de cheddar e cubos de bacon.' },
         ],
       }
     : isCoffee
       ? {
           brand: 'AURORA CAFÉ',
+          badge: 'Torrefação Especial',
           tagline: 'Torra Artesanal & Confeitaria Fresca',
           sub: 'Grãos especiais de altitude extraídos na hora para acompanhar seu dia com aroma e precisão.',
           cta: 'Ver Cardápio',
+          hours: 'Seg–Sáb · 07h30 às 20h',
+          accent: '#e11d48',
           cats: ['Todos', 'Cafés', 'Doces', 'Especiais'],
           items: [
-            { cat: 'Cafés', name: 'Espresso Duplo Cerrado', price: 'R$ 12,00', desc: 'Extração equilibrada com notas de chocolate amargo e caramelo.' },
-            { cat: 'Cafés', name: 'Iced Caramel Latte', price: 'R$ 18,50', desc: 'Leite cremoso gelado, espresso duplo e calda artesanal de caramelo salgado.' },
-            { cat: 'Doces', name: 'Croissant Folhado', price: 'R$ 16,00', desc: 'Massa francesa folhada na manteiga assada toda manhã.' },
-            { cat: 'Especiais', name: 'V60 Grão Premiado', price: 'R$ 22,00', desc: 'Método filtrado com acidez cítrica suave e finalização limpa.' },
+            { cat: 'Cafés', name: 'Espresso Duplo Cerrado', price: 'R$ 12,00', numPrice: 12.0, desc: 'Extração equilibrada com notas de chocolate amargo e caramelo.' },
+            { cat: 'Cafés', name: 'Iced Caramel Latte', price: 'R$ 18,50', numPrice: 18.5, desc: 'Leite cremoso gelado, espresso duplo e calda artesanal de caramelo salgado.' },
+            { cat: 'Doces', name: 'Croissant Folhado', price: 'R$ 16,00', numPrice: 16.0, desc: 'Massa francesa folhada na manteiga assada toda manhã.' },
+            { cat: 'Especiais', name: 'V60 Grão Premiado', price: 'R$ 22,00', numPrice: 22.0, desc: 'Método filtrado com acidez cítrica suave e finalização limpa.' },
           ],
         }
       : isPizza
         ? {
             brand: 'FORNO NAPOLI',
-            tagline: 'Fermentação Natural 48h no Forno a Lenha',
+            badge: 'Forno a Lenha 48h',
+            tagline: 'Fermentação Natural no Forno a Lenha',
             sub: 'Massa leve de borda aerada, molho de tomate San Marzano e ingredientes italianos selecionados.',
             cta: 'Escolher Sabores',
+            hours: 'Qua–Dom · 18h30 às 23h30',
+            accent: '#e11d48',
             cats: ['Todos', 'Clássicas', 'Especiais', 'Doces'],
             items: [
-              { cat: 'Clássicas', name: 'Margherita D.O.P', price: 'R$ 58,00', desc: 'Mozzarella de búfala, manjericão fresco e azeite extravirgem.' },
-              { cat: 'Especiais', name: 'Pepperoni Hot Honey', price: 'R$ 68,00', desc: 'Fatias crocantes de pepperoni artesanal e fio de mel picante.' },
-              { cat: 'Especiais', name: 'Quatro Queijos & Nozes', price: 'R$ 66,00', desc: 'Gorgonzola doce, parmesão curado, provolone e farofa de nozes.' },
-              { cat: 'Doces', name: 'Pistache & Chocolate', price: 'R$ 54,00', desc: 'Ganache belga meio amargo com creme e pistache torrado.' },
+              { cat: 'Clássicas', name: 'Margherita D.O.P', price: 'R$ 58,00', numPrice: 58.0, desc: 'Mozzarella de búfala, manjericão fresco e azeite extravirgem.' },
+              { cat: 'Especiais', name: 'Pepperoni Hot Honey', price: 'R$ 68,00', numPrice: 68.0, desc: 'Fatias crocantes de pepperoni artesanal e fio de mel picante.' },
+              { cat: 'Especiais', name: 'Quatro Queijos & Nozes', price: 'R$ 66,00', numPrice: 66.0, desc: 'Gorgonzola doce, parmesão curado, provolone e farofa de nozes.' },
+              { cat: 'Doces', name: 'Pistache & Chocolate', price: 'R$ 54,00', numPrice: 54.0, desc: 'Ganache belga meio amargo com creme e pistache torrado.' },
             ],
           }
         : isBarber
           ? {
               brand: 'NAVALHA CLUB',
+              badge: 'Barbearia & Visagismo',
               tagline: 'Barbearia Clássica & Visagismo Moderno',
               sub: 'Cortes precisos, toalha quente e atendimento exclusivo em um ambiente pensado para você.',
               cta: 'Agendar Horário',
+              hours: 'Ter–Sáb · 09h às 21h',
+              accent: '#d97706',
               cats: ['Todos', 'Cabelo', 'Barba', 'Combos'],
               items: [
-                { cat: 'Cabelo', name: 'Corte Degradê Navalhado', price: 'R$ 55,00', desc: 'Acabamento limpo na navalha e finalização com pomada matte.' },
-                { cat: 'Barba', name: 'Barba Terapia Toalha Quente', price: 'R$ 45,00', desc: 'Alinhamento completo com óleos essenciais e balm hidratante.' },
-                { cat: 'Combos', name: 'Combo Executivo Prime', price: 'R$ 90,00', desc: 'Corte + barba + hidratação facial e bebida cortesia.' },
-                { cat: 'Cabelo', name: 'Sobrancelha & Acabamento', price: 'R$ 25,00', desc: 'Limpeza natural mantendo a expressão alinhada.' },
+                { cat: 'Cabelo', name: 'Corte Degradê Navalhado', price: 'R$ 55,00', numPrice: 55.0, desc: 'Acabamento limpo na navalha e finalização com pomada matte.' },
+                { cat: 'Barba', name: 'Barba Terapia Toalha Quente', price: 'R$ 45,00', numPrice: 45.0, desc: 'Alinhamento completo com óleos essenciais e balm hidratante.' },
+                { cat: 'Combos', name: 'Combo Executivo Prime', price: 'R$ 90,00', numPrice: 90.0, desc: 'Corte + barba + hidratação facial e bebida cortesia.' },
+                { cat: 'Cabelo', name: 'Sobrancelha & Acabamento', price: 'R$ 25,00', numPrice: 25.0, desc: 'Limpeza natural mantendo a expressão alinhada.' },
               ],
             }
           : isStreetwear
             ? {
                 brand: 'KINETIC LAB',
-                tagline: 'Drop Urbano Heavyweight & Edição Limitada',
+                badge: 'Drop Heavyweight 260gsm',
+                tagline: 'Drop Urbano & Edição Limitada',
                 sub: 'Peças em algodão 260gsm, modelagem oversized e estética industrial feita para durar.',
                 cta: 'Explorar Drop',
+                hours: 'Envio para todo o Brasil em 24h',
+                accent: '#e11d48',
                 cats: ['Todos', 'Camisetas', 'Moletons', 'Acessórios'],
                 items: [
-                  { cat: 'Camisetas', name: 'Tee Boxy Noir 260g', price: 'R$ 159,00', desc: 'Malha encorpada estonada com estampa em serigrafia de alta definição.' },
-                  { cat: 'Moletons', name: 'Hoodie Crimson Lab', price: 'R$ 329,00', desc: 'Capuz duplo estruturado e interior peluciado premium.' },
-                  { cat: 'Acessórios', name: 'Bag Crossbody Ripstop', price: 'R$ 189,00', desc: 'Tecido resistente à água com fechos metálicos táticos.' },
-                  { cat: 'Camisetas', name: 'Longsleeve Cyber Mesh', price: 'R$ 199,00', desc: 'Recortes anatômicos respiráveis e gola canelada reforçada.' },
+                  { cat: 'Camisetas', name: 'Tee Boxy Noir 260g', price: 'R$ 159,00', numPrice: 159.0, desc: 'Malha encorpada estonada com estampa em serigrafia de alta definição.' },
+                  { cat: 'Moletons', name: 'Hoodie Crimson Lab', price: 'R$ 329,00', numPrice: 329.0, desc: 'Capuz duplo estruturado e interior peluciado premium.' },
+                  { cat: 'Acessórios', name: 'Bag Crossbody Ripstop', price: 'R$ 189,00', numPrice: 189.0, desc: 'Tecido resistente à água com fechos metálicos táticos.' },
+                  { cat: 'Camisetas', name: 'Longsleeve Cyber Mesh', price: 'R$ 199,00', numPrice: 199.0, desc: 'Recortes anatômicos respiráveis e gola canelada reforçada.' },
                 ],
               }
             : {
                 brand: cleanBrand.toUpperCase(),
+                badge: 'Experiência Premium',
                 tagline: q.charAt(0).toUpperCase() + q.slice(1),
                 sub: 'Experiência digital moderna, responsiva e sob medida para computador e celular com foco total em conversão.',
                 cta: 'Explorar Soluções',
+                hours: 'Atendimento Seg–Sáb · 08h às 20h',
+                accent: '#e11d48',
                 cats: ['Todos', 'Destaques', 'Coleção', 'Planos'],
                 items: [
-                  { cat: 'Destaques', name: 'Experiência Essencial', price: 'R$ 149,00', desc: 'Entrega rápida com curadoria visual e suporte dedicado.' },
-                  { cat: 'Coleção', name: 'Edição Assinatura', price: 'R$ 249,00', desc: 'Acabamento superior com personalização completa.' },
-                  { cat: 'Planos', name: 'Pacote Completo', price: 'R$ 390,00', desc: 'Acesso total aos recursos premium e prioridade no atendimento.' },
-                  { cat: 'Destaques', name: 'Consultoria Express', price: 'R$ 99,00', desc: 'Sessão prática para acelerar seus próximos passos.' },
+                  { cat: 'Destaques', name: 'Experiência Essencial', price: 'R$ 149,00', numPrice: 149.0, desc: 'Entrega rápida com curadoria visual e suporte dedicado.' },
+                  { cat: 'Coleção', name: 'Edição Assinatura', price: 'R$ 249,00', numPrice: 249.0, desc: 'Acabamento superior com personalização completa.' },
+                  { cat: 'Planos', name: 'Pacote Completo', price: 'R$ 390,00', numPrice: 390.0, desc: 'Acesso total aos recursos premium e prioridade no atendimento.' },
+                  { cat: 'Destaques', name: 'Consultoria Express', price: 'R$ 99,00', numPrice: 99.0, desc: 'Sessão prática para acelerar seus próximos passos.' },
                 ],
               };
 
-  const heroImg = images[0]?.url || '';
+  const fallbackHeroUri = makeInlineVisualFallbackUri(theme.brand, theme.tagline, theme.accent);
+  const heroImg = images[0]?.url || fallbackHeroUri;
   const cardItemsJson = JSON.stringify(
     theme.items.map((it, idx) => ({
       id: idx + 1,
       ...it,
-      image: images[(idx + 1) % Math.max(1, images.length)]?.url || heroImg || '',
+      image: images[(idx + 1) % Math.max(1, images.length)]?.url || makeInlineVisualFallbackUri(it.name, it.cat, theme.accent),
+      fallback: makeInlineVisualFallbackUri(it.name, it.cat, theme.accent),
     }))
   );
-  const galleryHtml = images
-    .slice(0, 6)
+  const galleryItems = images.length > 0
+    ? images.slice(0, 6)
+    : theme.items.map((it, idx) => ({
+        url: makeInlineVisualFallbackUri(it.name, theme.brand, theme.accent),
+        title: `${theme.brand} ${idx + 1}`,
+        source: 'Google' as const,
+      }));
+
+  const galleryHtml = galleryItems
     .map(
       (img) => `
       <div class="group relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 aspect-[4/3]">
         <img src="${escapeHtmlAttr(img.url)}" alt="${escapeHtmlAttr(img.title)}" referrerpolicy="no-referrer"
-          onerror="this.parentElement.style.display='none'"
+          onerror="this.src='${escapeHtmlAttr(fallbackHeroUri)}';this.onerror=null"
           class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
       </div>`
     )
@@ -1008,28 +1053,35 @@ export function buildResilientWebsiteHtml(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtmlAttr(theme.brand)} — ${escapeHtmlAttr(theme.tagline)}</title>
+  <style id="loid-site-base">
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;padding:0;min-height:100%;background:#09090d;color:#f4f4f6;font-family:'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+    h1,h2,h3,.font-display{font-family:'Plus Jakarta Sans',system-ui,sans-serif;margin:0}
+    a{color:inherit;text-decoration:none}
+    button{font-family:inherit;cursor:pointer}
+    img{display:block;max-width:100%}
+    .loid-instant-header{position:sticky;top:0;z-index:40;border-bottom:1px solid rgba(255,255,255,.1);background:rgba(9,9,13,.88);backdrop-filter:blur(16px)}
+    .loid-instant-btn{display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:#e11d48;color:#fff;font-weight:700;border:0;padding:11px 18px;font-size:14px}
+    .loid-instant-ghost{display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(255,255,255,.06);color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.14);padding:11px 18px;font-size:14px}
+  </style>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
-  <style>
-    body { font-family: 'DM Sans', system-ui, sans-serif; background: #09090d; color: #f4f4f6; }
-    h1, h2, h3, .font-display { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-  </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-rose-500/30">
-  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#09090d]/85 backdrop-blur-xl">
-    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+<body class="min-h-screen bg-[#09090d] text-zinc-100 antialiased selection:bg-rose-500/30">
+  <header class="loid-instant-header">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
       <a href="#top" class="font-display text-lg font-extrabold tracking-tight text-white">
         ${escapeHtmlAttr(theme.brand)}<span class="text-rose-500">.</span>
       </a>
       <nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">
-        <a href="#catalogo" class="hover:text-white">Catálogo</a>
-        <a href="#galeria" class="hover:text-white">Galeria</a>
-        <a href="#contato" class="hover:text-white">Contato</a>
+        <a href="#catalogo" class="hover:text-white transition-colors">Catálogo</a>
+        <a href="#galeria" class="hover:text-white transition-colors">Galeria</a>
+        <a href="#contato" class="hover:text-white transition-colors">Contato</a>
       </nav>
       <div class="flex items-center gap-2">
-        <button id="cartBtn" type="button" class="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white hover:border-rose-500/60">
+        <button id="cartBtn" type="button" class="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-white hover:border-rose-500/60">
           <span>Sacola</span>
           <span id="cartCount" class="rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold">0</span>
         </button>
@@ -1046,36 +1098,56 @@ export function buildResilientWebsiteHtml(
   </header>
 
   <main id="top">
-    <section class="relative overflow-hidden border-b border-white/10">
-      <div class="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:px-6 md:grid-cols-2 md:py-20">
-        <div class="space-y-5">
-          <span class="inline-block rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">Edição Exclusiva</span>
-          <h1 class="font-display text-3xl leading-tight font-extrabold tracking-tight text-white sm:text-5xl">
-            ${escapeHtmlAttr(theme.tagline)}
-          </h1>
-          <p class="max-w-lg text-sm leading-relaxed text-zinc-400 sm:text-base">
-            ${escapeHtmlAttr(theme.sub)}
-          </p>
-          <div class="flex flex-wrap gap-3 pt-1">
-            <a href="#catalogo" class="inline-flex items-center justify-center rounded-xl bg-rose-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-rose-600/25 hover:bg-rose-500">${escapeHtmlAttr(theme.cta)}</a>
-            <a href="#galeria" class="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10">Ver Galeria</a>
+    <section class="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_top,rgba(225,29,72,0.14),transparent_60%)]">
+      <div class="mx-auto grid max-w-6xl items-center gap-6 px-4 py-6 sm:px-6 md:grid-cols-2 md:gap-10 md:py-16">
+        <div class="relative order-1 overflow-hidden rounded-3xl border border-white/15 bg-zinc-900 aspect-[16/10] sm:aspect-[4/3] shadow-2xl md:order-2">
+          <img src="${escapeHtmlAttr(heroImg)}" alt="${escapeHtmlAttr(theme.brand)}" referrerpolicy="no-referrer"
+            onerror="this.src='${escapeHtmlAttr(fallbackHeroUri)}';this.onerror=null"
+            class="h-full w-full object-cover" />
+          <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"></div>
+          <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2 backdrop-blur-md">
+            <span class="text-xs font-semibold text-white">${escapeHtmlAttr(theme.badge)}</span>
+            <span class="rounded-full bg-rose-600/90 px-2.5 py-0.5 text-[11px] font-bold text-white">4.9 ★</span>
           </div>
         </div>
-        <div class="relative overflow-hidden rounded-3xl border border-white/15 bg-zinc-900 aspect-[4/3] shadow-2xl">
-          ${
-            heroImg
-              ? `<img src="${escapeHtmlAttr(heroImg)}" alt="${escapeHtmlAttr(theme.brand)}" referrerpolicy="no-referrer" onerror="this.style.display='none'" class="h-full w-full object-cover" />`
-              : `<div class="grid h-full w-full place-items-center bg-gradient-to-br from-rose-600/30 via-zinc-900 to-black text-center p-6"><span class="font-display text-2xl font-bold text-white">${escapeHtmlAttr(theme.brand)}</span></div>`
-          }
+
+        <div class="order-2 space-y-4 md:order-1">
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">
+            ${escapeHtmlAttr(theme.hours)}
+          </span>
+          <h1 class="font-display text-2xl leading-tight font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
+            ${escapeHtmlAttr(theme.tagline)}
+          </h1>
+          <p class="max-w-lg text-sm leading-relaxed text-zinc-300 sm:text-base">
+            ${escapeHtmlAttr(theme.sub)}
+          </p>
+          <div class="flex flex-wrap gap-2.5 pt-1">
+            <a href="#catalogo" class="loid-instant-btn shadow-lg shadow-rose-600/25 hover:bg-rose-500 transition-colors">${escapeHtmlAttr(theme.cta)}</a>
+            <a href="#galeria" class="loid-instant-ghost hover:bg-white/10 transition-colors">Ver Galeria</a>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 text-center sm:text-left">
+            <div class="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div class="font-display text-sm font-extrabold text-white">4.9 ★</div>
+              <div class="text-[11px] text-zinc-400">+1.200 avaliações</div>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div class="font-display text-sm font-extrabold text-white">25 min</div>
+              <div class="text-[11px] text-zinc-400">Atendimento ágil</div>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div class="font-display text-sm font-extrabold text-white">100%</div>
+              <div class="text-[11px] text-zinc-400">Padrão autoral</div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="catalogo" class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+    <section id="catalogo" class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 class="font-display text-2xl font-bold text-white sm:text-3xl">Seleção em Destaque</h2>
-          <p class="mt-1 text-sm text-zinc-400">Filtre por categoria e adicione à sua sacola.</p>
+          <h2 class="font-display text-xl font-bold text-white sm:text-3xl">Seleção em Destaque</h2>
+          <p class="mt-1 text-xs sm:text-sm text-zinc-400">Filtre por categoria e adicione à sua sacola.</p>
         </div>
         <div id="categoryTabs" class="flex flex-wrap gap-1.5">
           ${theme.cats
@@ -1086,30 +1158,26 @@ export function buildResilientWebsiteHtml(
             .join('')}
         </div>
       </div>
-      <div id="catalogGrid" class="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+      <div id="catalogGrid" class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
     </section>
 
-    ${
-      galleryHtml
-        ? `<section id="galeria" class="border-t border-white/10 bg-white/[0.02] py-12 sm:py-16">
-            <div class="mx-auto max-w-6xl px-4 sm:px-6">
-              <h2 class="font-display text-2xl font-bold text-white sm:text-3xl">Galeria Visual</h2>
-              <p class="mt-1 text-sm text-zinc-400">Curadoria fotográfica aplicada diretamente ao projeto.</p>
-              <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">${galleryHtml}</div>
-            </div>
-          </section>`
-        : ''
-    }
+    <section id="galeria" class="border-t border-white/10 bg-white/[0.02] py-10 sm:py-14">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <h2 class="font-display text-xl font-bold text-white sm:text-3xl">Galeria Visual</h2>
+        <p class="mt-1 text-xs sm:text-sm text-zinc-400">Curadoria fotográfica aplicada diretamente ao projeto.</p>
+        <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">${galleryHtml}</div>
+      </div>
+    </section>
 
-    <section id="contato" class="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
-      <div class="rounded-3xl border border-white/10 bg-zinc-900/70 p-6 sm:p-8">
-        <h2 class="font-display text-2xl font-bold text-white">Atendimento Rápido</h2>
-        <p class="mt-1 text-sm text-zinc-400">Envie sua mensagem e receba retorno em poucos minutos.</p>
-        <form id="contactForm" class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <section id="contato" class="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+      <div class="rounded-3xl border border-white/10 bg-zinc-900/75 p-5 sm:p-8">
+        <h2 class="font-display text-xl font-bold text-white sm:text-2xl">Atendimento Rápido</h2>
+        <p class="mt-1 text-xs sm:text-sm text-zinc-400">Envie sua mensagem ou reserva e receba retorno em poucos minutos.</p>
+        <form id="contactForm" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <input required type="text" placeholder="Seu nome" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none" />
           <input required type="text" placeholder="WhatsApp ou E-mail" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none" />
           <textarea required rows="3" placeholder="Como podemos ajudar?" class="rounded-xl border border-white/10 bg-[#09090d] px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none sm:col-span-2"></textarea>
-          <button type="submit" class="rounded-xl bg-rose-600 px-5 py-3 text-sm font-bold text-white hover:bg-rose-500 sm:col-span-2">Enviar Solicitação</button>
+          <button type="submit" class="loid-instant-btn hover:bg-rose-500 sm:col-span-2">Enviar Solicitação</button>
         </form>
         <p id="formFeedback" class="mt-3 hidden text-xs font-semibold text-emerald-400">Solicitação registrada com sucesso!</p>
       </div>
@@ -1127,21 +1195,36 @@ export function buildResilientWebsiteHtml(
         <button id="closeCartBtn" type="button" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300">Fechar</button>
       </div>
       <div id="cartItems" class="mt-4 flex-1 space-y-2 overflow-y-auto text-sm text-zinc-300"></div>
-      <button id="checkoutBtn" type="button" class="mt-4 w-full rounded-xl bg-rose-600 py-3 text-sm font-bold text-white hover:bg-rose-500">Finalizar Pedido</button>
+      <div class="mt-3 flex items-center justify-between border-t border-white/10 pt-3 text-sm font-bold text-white">
+        <span>Total</span>
+        <span id="cartTotal">R$ 0,00</span>
+      </div>
+      <button id="checkoutBtn" type="button" class="loid-instant-btn mt-3 w-full hover:bg-rose-500">Finalizar Pedido</button>
     </div>
   </div>
+
+  <div id="toastBar" class="pointer-events-none fixed bottom-4 left-1/2 z-50 hidden -translate-x-1/2 rounded-xl border border-emerald-500/40 bg-[#0d1612]/95 px-4 py-2 text-xs font-semibold text-emerald-300 shadow-xl"></div>
 
   <script>
     const ITEMS = ${cardItemsJson};
     let activeCat = ${JSON.stringify(theme.cats[0])};
     const cart = [];
 
+    function showSiteToast(msg) {
+      const el = document.getElementById('toastBar');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
     function renderGrid() {
       const grid = document.getElementById('catalogGrid');
       const filtered = activeCat === 'Todos' ? ITEMS : ITEMS.filter(i => i.cat === activeCat);
       grid.innerHTML = filtered.map(item => \`
-        <article class="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/70">
-          \${item.image ? \`<img src="\${item.image}" alt="\${item.name}" referrerpolicy="no-referrer" onerror="this.style.display='none'" class="h-44 w-full object-cover" />\` : ''}
+        <article class="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/75 transition-transform duration-300 hover:-translate-y-0.5">
+          <img src="\${item.image}" alt="\${item.name}" referrerpolicy="no-referrer" onerror="this.src='\${item.fallback}';this.onerror=null" class="h-44 w-full object-cover" />
           <div class="flex flex-1 flex-col justify-between p-4">
             <div>
               <span class="text-[11px] font-semibold text-rose-400 uppercase">\${item.cat}</span>
@@ -1159,6 +1242,8 @@ export function buildResilientWebsiteHtml(
 
     function updateCartUi() {
       document.getElementById('cartCount').textContent = String(cart.length);
+      const total = cart.reduce((acc, c) => acc + (Number(c.numPrice) || 0), 0);
+      document.getElementById('cartTotal').textContent = 'R$ ' + total.toFixed(2).replace('.', ',');
       const box = document.getElementById('cartItems');
       box.innerHTML = cart.length === 0
         ? '<p class="text-xs text-zinc-500 py-8 text-center">Nenhum item adicionado ainda.</p>'
@@ -1167,7 +1252,11 @@ export function buildResilientWebsiteHtml(
 
     window.addToCart = function(id) {
       const found = ITEMS.find(x => x.id === id);
-      if (found) { cart.push(found); updateCartUi(); }
+      if (found) {
+        cart.push(found);
+        updateCartUi();
+        showSiteToast(found.name + ' adicionado à sacola!');
+      }
     };
 
     document.querySelectorAll('.cat-btn').forEach(btn => {
@@ -3397,11 +3486,11 @@ export async function maybeExecuteChatSkills(
       fetchedAssets: fetchedImages,
       rawQuery: intent.query,
       injectedContext: [
-        '[LOID WEBSITE BUILDER — HTML5 COMPLETO E RESPONSIVO]',
+        '[LOID WEBSITE BUILDER — HTML5 COMPLETO, VISUAL PREMIUM & MOBILE-FIRST]',
         'Responda com UM bloco COMPLETO ```html:index.html terminando em </html> (conciso, funcional e SEM "// ...").',
-        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">` e `<script src="https://cdn.tailwindcss.com"></script>`.',
-        '2) Responsivo para Celular (390px) e PC (1440px): header com menu mobile, Hero, Catálogo/Serviços com filtro/sacola em JS, Galeria e Contato.',
-        '3) Use SOMENTE as imagens reais abaixo (nunca invente URLs nem coloque via.placeholder/example.com):',
+        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `<style>html,body{margin:0;background:#09090d;color:#f4f4f6}</style>` ANTES de `<script src="https://cdn.tailwindcss.com"></script>` para nunca piscar branco.',
+        '2) Hero mobile-first com foto/banner visível logo no topo (390px e 1440px), métricas/avaliação, Catálogo interativo com filtro por categoria + sacola funcional em JS, Galeria de fotos e Contato.',
+        '3) Use SOMENTE as imagens reais abaixo com `referrerpolicy="no-referrer"` (nunca invente URLs nem coloque via.placeholder/example.com):',
         imagesBlock,
       ].join('\n'),
     };
@@ -3791,7 +3880,7 @@ export async function runObitoTechChat(params: {
       params.systemInstruction,
       visionEnriched.primaryImageUrl,
       params.signal,
-      isCodingForge ? 12000 : undefined,
+      isCodingForge ? 9000 : undefined,
       isCodingForge
     );
     if (!text || isBrokenAiResponse(text)) continue;
@@ -4039,7 +4128,7 @@ export async function executeObitoTechCatalogEndpoint(
   endpointPath: string,
   paramsInput: Record<string, string> = {},
   methodOverride?: string,
-  sourceHint?: 'obitotech' | 'omegatech'
+  sourceHint?: 'obitotech' | 'omegatech' | 'core' | 'neural'
 ): Promise<{
   ok: boolean;
   status: number;
@@ -4060,12 +4149,19 @@ export async function executeObitoTechCatalogEndpoint(
     };
   }
 
+  const normalizedHint: 'obitotech' | 'omegatech' | undefined =
+    sourceHint === 'core'
+      ? 'omegatech'
+      : sourceHint === 'neural'
+        ? 'obitotech'
+        : sourceHint;
+
   const catalogMatch = UNIFIED_CATALOG_ITEMS.find(
-    (e) => e.path === cleanPath && (!sourceHint || e.source === sourceHint)
+    (e) => e.path === cleanPath && (!normalizedHint || e.source === normalizedHint)
   ) || UNIFIED_CATALOG_ITEMS.find((e) => e.path === cleanPath);
 
   const resolvedSource =
-    sourceHint ||
+    normalizedHint ||
     catalogMatch?.source ||
     (cleanPath.startsWith('/api/') && cleanPath !== '/api/search' ? 'omegatech' : 'obitotech');
 
@@ -4138,7 +4234,7 @@ export async function executeObitoTechCatalogEndpoint(
       return {
         ok: resp.ok,
         status: resp.status,
-        url: targetUrl.toString(),
+        url: resolvedPath,
         contentType: ct,
         binaryBase64: `data:${ct.split(';')[0]};base64,${btoa(bin)}`,
       };
@@ -4153,7 +4249,7 @@ export async function executeObitoTechCatalogEndpoint(
     return {
       ok: resp.ok,
       status: resp.status,
-      url: targetUrl.toString(),
+      url: resolvedPath,
       contentType: ct,
       data: parsed,
     };
@@ -4161,7 +4257,7 @@ export async function executeObitoTechCatalogEndpoint(
     return {
       ok: false,
       status: 502,
-      url: targetUrl.toString(),
+      url: resolvedPath,
       contentType: 'application/json',
       error: `Falha ao chamar ${cleanPath}: ${String(err).slice(0, 200)}`,
     };

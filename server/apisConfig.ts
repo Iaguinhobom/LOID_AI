@@ -75,7 +75,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'omega-gpt-4o-mini',
     name: 'GPT-4o Mini Vision',
     model: 'gpt-4o-mini',
-    providerLabel: 'OmegaTech · Vision',
+    providerLabel: 'LOID · Vision',
     badge: 'Padrão',
     description: 'Leitura visual real de imagens, objetos, símbolos e letras, além de respostas rápidas.',
     kind: 'omega-vision',
@@ -88,7 +88,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'omega-deepseek',
     name: 'DeepSeek V3.2',
     model: 'deepseek-v3.2',
-    providerLabel: 'OmegaTech · DeepSeek',
+    providerLabel: 'LOID · DeepSeek',
     badge: 'Código & Lógica',
     description: 'Excelente para programação, criação/edição de arquivos e raciocínio analítico.',
     kind: 'omega-chat',
@@ -99,9 +99,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
   },
   {
     id: 'omega-claude',
-    name: 'Claude Haiku (OmegaTech)',
+    name: 'Claude Haiku',
     model: 'claude',
-    providerLabel: 'OmegaTech · AI',
+    providerLabel: 'LOID · Neural',
     badge: 'Claude',
     description: 'Escrita natural, refatoração elegante e excelente compreensão de contexto.',
     kind: 'omega-chat',
@@ -115,9 +115,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'omega-qwen3-80b',
     name: 'Qwen3 80B',
     model: 'qwen',
-    providerLabel: 'OmegaTech · AI',
+    providerLabel: 'LOID · Core',
     badge: '80B',
-    description: 'Modelo Qwen3 de alta capacidade via OmegaTech com excelente fluência em português.',
+    description: 'Modelo Qwen3 de alta capacidade com excelente fluência em português.',
     kind: 'omega-chat',
     endpoint: `${OMEGATECH_BASE_URL}/api/ai/Qwen-Claude-Haiku?model=qwen`,
     queryParam: 'message',
@@ -129,7 +129,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'omega-qwen3-coder',
     name: 'Qwen3 Coder (Jogos & Código)',
     model: 'qwen3-coder',
-    providerLabel: 'OmegaTech · Coder',
+    providerLabel: 'LOID · Coder',
     badge: 'Jogos & Code',
     description: 'Motor especializado em jogos 2D/3D/Pixel Art, Three.js, Canvas e aplicações web completas.',
     kind: 'omega-chat',
@@ -140,11 +140,11 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
   },
   {
     id: 'omega-gemini2',
-    name: 'Gemini 2.0 (OmegaTech)',
+    name: 'Gemini 2.0',
     model: 'gemini-2.0',
-    providerLabel: 'OmegaTech · Gemini',
+    providerLabel: 'LOID · Gemini',
     badge: 'Gemini',
-    description: 'Modelo Gemini ágil para raciocínio multimodal, criatividade e engenharia rápida.',
+    description: 'Modelo ágil para raciocínio multimodal, criatividade e engenharia rápida.',
     kind: 'omega-chat',
     endpoint: `${OMEGATECH_BASE_URL}/api/ai/Gemini2?action=chat`,
     queryParam: 'message',
@@ -155,9 +155,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'qwen3.8-27b',
     name: 'Qwen 3.8 27B',
     model: 'qwen/qwen3.8-27b',
-    providerLabel: 'ObitoTech · Groq',
+    providerLabel: 'LOID · Turbo',
     badge: 'Ultra Rápido',
-    description: 'Respostas instantâneas via Groq com ótima fluência em português e código.',
+    description: 'Respostas instantâneas com ótima fluência em português e código.',
     kind: 'get-prompt',
     endpoint: `${OBITOTECH_BASE_URL}/ai/qwen`,
     queryParam: 'q',
@@ -169,9 +169,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'gpt-oss-120b',
     name: 'GPT-OSS 120B',
     model: 'openai/gpt-oss-120b',
-    providerLabel: 'ObitoTech · Groq',
+    providerLabel: 'LOID · Turbo',
     badge: '120B',
-    description: 'Modelo aberto de 120B parâmetros no Groq para tarefas exigentes.',
+    description: 'Modelo aberto de 120B parâmetros para tarefas exigentes.',
     kind: 'get-prompt',
     endpoint: `${OBITOTECH_BASE_URL}/ai/groq/gpt-oss-120b`,
     queryParam: 'q',
@@ -183,9 +183,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'gpt-oss-20b',
     name: 'GPT-OSS 20B',
     model: 'openai/gpt-oss-20b',
-    providerLabel: 'ObitoTech · Groq',
+    providerLabel: 'LOID · Turbo',
     badge: 'Leve',
-    description: 'Modelo ágil de 20B parâmetros no Groq para respostas rápidas.',
+    description: 'Modelo ágil de 20B parâmetros para respostas rápidas.',
     kind: 'get-prompt',
     endpoint: `${OBITOTECH_BASE_URL}/ai/groq`,
     queryParam: 'q',
@@ -197,9 +197,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'gpt-5.4-mini',
     name: 'GPT-5.4 Mini',
     model: 'gpt-5.4-mini',
-    providerLabel: 'ObitoTech · Duck.ai',
+    providerLabel: 'LOID · Core',
     badge: 'GPT-5.4',
-    description: 'Modelo Duck.ai para conversas gerais e código (com failover automático).',
+    description: 'Modelo avançado para conversas gerais e código com failover automático.',
     kind: 'duck-openai',
     endpoint: `${OBITOTECH_BASE_URL}/v1/duck/chat/completions`,
     fallbackGetEndpoint: `${OBITOTECH_BASE_URL}/ai/gpt`,
@@ -211,7 +211,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'gpt-6-luna',
     name: 'GPT-6 Luna (o3)',
     model: 'gpt-6-luna',
-    providerLabel: 'ObitoTech · Duck.ai',
+    providerLabel: 'LOID · Raciocínio',
     badge: 'Raciocínio',
     description: 'Modelo de raciocínio lógico, arquitetura e matemática complexa.',
     kind: 'duck-openai',
@@ -225,9 +225,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'claude-haiku-5-5',
     name: 'Claude Haiku 4.5',
     model: 'claude-haiku-5-5',
-    providerLabel: 'ObitoTech · Duck.ai',
+    providerLabel: 'LOID · Neural',
     badge: 'Claude 4.5',
-    description: 'Claude via Duck.ai com troca silenciosa automática em caso de sobrecarga.',
+    description: 'Claude com troca silenciosa automática em caso de sobrecarga.',
     kind: 'duck-openai',
     endpoint: `${OBITOTECH_BASE_URL}/v1/duck/chat/completions`,
     fallbackGetEndpoint: `${OBITOTECH_BASE_URL}/ai/claude`,
@@ -239,7 +239,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'tinfoil/gpt-oss-120b',
     name: 'Llama / Tinfoil 120B',
     model: 'tinfoil/gpt-oss-120b',
-    providerLabel: 'ObitoTech · Duck.ai',
+    providerLabel: 'LOID · Privado',
     badge: 'Privado',
     description: 'Execução via Tinfoil 120B para conversas gerais e raciocínio aberto.',
     kind: 'duck-openai',
@@ -253,7 +253,7 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'mistral-small-2603',
     name: 'Mistral Small',
     model: 'mistral-small-2603',
-    providerLabel: 'ObitoTech · Duck.ai',
+    providerLabel: 'LOID · Core',
     badge: 'Mistral',
     description: 'Modelo europeu direto, ótimo para instruções objetivas e código limpo.',
     kind: 'duck-openai',
@@ -267,9 +267,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'tinfoil/gemma4-31b',
     name: 'Gemma 4 31B',
     model: 'tinfoil/gemma4-31b',
-    providerLabel: 'ObitoTech · Tinfoil',
+    providerLabel: 'LOID · Privado',
     badge: '31B',
-    description: 'Gemma 4 31B rodando sem chave via Duck.ai / Tinfoil.',
+    description: 'Gemma 4 31B rodando sem chave com foco em privacidade.',
     kind: 'duck-openai',
     endpoint: `${OBITOTECH_BASE_URL}/v1/duck/chat/completions`,
     supportsVision: true,
@@ -279,9 +279,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'compound',
     name: 'Compound 120B',
     model: 'compound-120b',
-    providerLabel: 'ObitoTech · Groq',
+    providerLabel: 'LOID · Pesquisa',
     badge: 'Pesquisa',
-    description: 'Rota Compound alimentada pelo GPT-OSS 120B no Groq.',
+    description: 'Rota Compound alimentada por 120B parâmetros para respostas completas.',
     kind: 'get-prompt',
     endpoint: `${OBITOTECH_BASE_URL}/ai/compound`,
     queryParam: 'q',
@@ -292,9 +292,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'nano-banana',
     name: 'Nano Banana (Imagem)',
     model: 'nano_banana_pro',
-    providerLabel: 'OmegaTech · Nano Banana',
+    providerLabel: 'LOID · Nano Banana',
     badge: 'Imagem IA',
-    description: 'Geração de imagens em alta definição com Nano Banana (sem Pollinations).',
+    description: 'Geração de imagens em alta definição com Nano Banana.',
     kind: 'imagine',
     endpoint: `${OMEGATECH_BASE_URL}/api/ai/nano-banana-pro`,
     queryParam: 'prompt',
@@ -305,9 +305,9 @@ export const BUILTIN_AI_MODELS: BuiltinAiModelSpec[] = [
     id: 'veo3-video',
     name: 'Veo (Vídeo IA)',
     model: 'veo3',
-    providerLabel: 'OmegaTech · Veo',
+    providerLabel: 'LOID · Veo',
     badge: 'Vídeo IA',
-    description: 'Gera vídeos MP4 com IA via Veo / OmegaTech Cinema a partir da sua descrição.',
+    description: 'Gera vídeos MP4 com IA via Veo Cinema a partir da sua descrição.',
     kind: 'video',
     endpoint: `${OMEGATECH_BASE_URL}/api/ai/veo3`,
     queryParam: 'prompt',
@@ -329,7 +329,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'confident-male',
     label: 'LOID Masculino (Firme)',
-    description: 'Voz masculina padrão, confiante e clara (OmegaTech Neural)',
+    description: 'Voz masculina padrão, confiante e clara (LOID Neural)',
     provider: 'omegatech-tts2',
     upstreamVoice: 'CONFIDENT MALE',
     gender: 'male',
@@ -337,7 +337,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'serious-male',
     label: 'LOID Masculino (Sério)',
-    description: 'Tom masculino mais profundo e direto (OmegaTech Neural)',
+    description: 'Tom masculino mais profundo e direto (LOID Neural)',
     provider: 'omegatech-tts2',
     upstreamVoice: 'SERIOUS MALE',
     gender: 'male',
@@ -353,7 +353,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'daniel',
     label: 'Daniel (Masculino)',
-    description: 'Voz masculina firme e natural (ObitoTech Orpheus)',
+    description: 'Voz masculina firme e natural (LOID Orpheus)',
     provider: 'obitotech-tts',
     upstreamVoice: 'daniel',
     gender: 'male',
@@ -361,7 +361,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'troy',
     label: 'Troy (Masculino Grave)',
-    description: 'Timbre grave, calmo e assertivo (ObitoTech Orpheus)',
+    description: 'Timbre grave, calmo e assertivo (LOID Orpheus)',
     provider: 'obitotech-tts',
     upstreamVoice: 'troy',
     gender: 'male',
@@ -369,7 +369,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'austin',
     label: 'Austin (Masculino Ágil)',
-    description: 'Ritmo ágil e conversacional (ObitoTech Orpheus)',
+    description: 'Ritmo ágil e conversacional (LOID Orpheus)',
     provider: 'obitotech-tts',
     upstreamVoice: 'austin',
     gender: 'male',
@@ -377,7 +377,7 @@ export const LOID_VOICES: LoidVoiceOption[] = [
   {
     id: 'pt',
     label: 'Brasil Clássico (PT)',
-    description: 'Voz clássica em português brasileiro (ObitoTech)',
+    description: 'Voz clássica em português brasileiro (LOID Core)',
     provider: 'obitotech-tts',
     upstreamVoice: 'pt',
     gender: 'neutral',
@@ -397,7 +397,7 @@ export interface BuiltinVoiceConfig {
 
 export const BUILTIN_VOICE_CONFIG: BuiltinVoiceConfig = {
   enabled: true,
-  providerName: 'OmegaTech + ObitoTech Voz Masculina',
+  providerName: 'LOID Voz Masculina',
   sttEndpoint: `${OBITOTECH_BASE_URL}/ai/whisper`,
   sttModel: 'whisper-large-v3-turbo',
   ttsEndpoint: `${OBITOTECH_BASE_URL}/ai/tts`,
@@ -443,5 +443,46 @@ export const UNIFIED_CATALOG_ITEMS: UnifiedCatalogItem[] = [
     source: 'omegatech' as const,
   })),
 ];
+
+export interface PublicCatalogEndpoint {
+  cat: string;
+  name: string;
+  path: string;
+  method: string;
+  desc: string;
+  params: Array<{
+    n: string;
+    t: string;
+    r: boolean;
+    d: string;
+    e?: string[];
+    h: string;
+  }>;
+  source: 'core' | 'neural';
+}
+
+function scrubVendorText(text: string): string {
+  return text
+    .replace(/https?:\/\/[^\s"'`]*?(?:omega|obito|dixonomega|devs\.surf)[^\s"'`]*/gi, 'https://loid.ai')
+    .replace(/\b(?:omegatech|obitotech)\s*(?:api|neural|core)?\b/gi, 'LOID API')
+    .replace(/\((?:omega|obito)[^)]*\)/gi, '(LOID)')
+    .replace(/(?:omega|obito)[a-z0-9_-]*/gi, 'loid')
+    .replace(/via\s+LOID API/gi, 'via LOID Core');
+}
+
+export function sanitizePublicCatalogEndpoint(item: UnifiedCatalogItem): PublicCatalogEndpoint {
+  return {
+    cat: item.cat,
+    name: scrubVendorText(item.name),
+    path: item.path,
+    method: item.method,
+    desc: scrubVendorText(item.desc),
+    params: (item.params || []).map((p) => ({
+      ...p,
+      h: scrubVendorText(p.h || ''),
+    })),
+    source: item.source === 'omegatech' ? 'core' : 'neural',
+  };
+}
 
 export { OBITOTECH_CATALOG_ITEMS, OMEGATECH_CATALOG_ITEMS };

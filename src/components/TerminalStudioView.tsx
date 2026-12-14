@@ -15,10 +15,19 @@ import {
   TerminalSquare,
   Trash2,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import type { WorkspaceFile } from '../types/chat';
-import { inferLanguageFromFilename, makeId } from '../utils/chatLogic';
+import { makeId, inferLanguageFromFilename } from '../utils/chatLogic';
 import { isPlayableGameArtifact } from '../utils/gameArcade';
+import {
+  deleteStoredPublishedSite,
+  getStoredPublishedSite,
+  getStoredPublishedSites,
+  mergePublishedSiteLists,
+  SITES_UPDATED_EVENT,
+  type MergedPublishedSiteItem,
+} from '../utils/siteStorage';
 import { GameArcadePlayer } from './GameArcadePlayer';
 import { WebsitePreviewCard } from './WebsitePreviewCard';
 
@@ -35,12 +44,7 @@ interface StudioApiImage {
   source: string;
 }
 
-interface HostedSiteItem {
-  slug: string;
-  title: string;
-  url: string;
-  updatedAt: number;
-}
+type HostedSiteItem = MergedPublishedSiteItem;
 
 interface TerminalStudioViewProps {
   files: WorkspaceFile[];
@@ -107,21 +111,31 @@ export function TerminalStudioView({
     null;
 
   const refreshPublishedSites = async () => {
+    const localSites = getStoredPublishedSites();
+    setPublishedSites((prev) => mergePublishedSiteLists(prev, localSites));
     try {
       const r = await fetch('/api/sites', { cache: 'no-store' });
       if (!r.ok) return;
       const j = (await r.json().catch(() => null)) as { sites?: HostedSiteItem[] } | null;
       if (Array.isArray(j?.sites)) {
-        setPublishedSites(j.sites);
+        setPublishedSites(mergePublishedSiteLists(j.sites, localSites));
       }
     } catch {
-      // ignore
+      // ignore network fallback; localSites already shown
     }
   };
 
   useEffect(() => {
     refreshPublishedSites();
   }, [subMode]);
+
+  useEffect(() => {
+    const onSitesUpdated = () => {
+      refreshPublishedSites();
+    };
+    window.addEventListener(SITES_UPDATED_EVENT, onSitesUpdated);
+    return () => window.removeEventListener(SITES_UPDATED_EVENT, onSitesUpdated);
+  }, []);
 
   const pushLog = (input: string, output: string, isError = false) => {
     setLogs((prev) => [...prev.slice(-24), { id: makeId('tlog'), input, output, isError }]);
@@ -227,7 +241,8 @@ export function TerminalStudioView({
           };
           onSaveFiles([fresh, ...files.slice(0, 29)]);
           onSelectFile(fresh.id);
-          setSiteStatus('Site pronto! Visualize em Celular/PC abaixo ou clique em Publicar no domínio do LOID.');
+          setMobileSiteFormOpen(false);
+          setSiteStatus('Site pronto! Visualize abaixo ou clique em Publicar para ativar o domínio /s/.');
         } else {
           setSiteStatus('Não foi possível montar o HTML agora. Tente novamente.');
         }
@@ -275,6 +290,7 @@ export function TerminalStudioView({
           };
           onSaveFiles([fresh, ...files.slice(0, 29)]);
           onSelectFile(fresh.id);
+          setMobileGameFormOpen(false);
           setGameStatus('Jogo pronto! Toque em INICIAR ou abra em Tela Cheia.');
         } else {
           setGameStatus('Resposta incompleta ao gerar jogo. Tente novamente.');
@@ -428,8 +444,45 @@ export function TerminalStudioView({
   };
 
   const handleDeletePublishedSite = async (slug: string) => {
+    deleteStoredPublishedSite(slug);
+    setPublishedSites((prev) => prev.filter((item) => item.slug !== slug));
     await fetch(`/api/sites/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => null);
     refreshPublishedSites();
+  };
+
+  const handleOpenPublishedSiteInPreview = async (siteItem: HostedSiteItem) => {
+    let html = siteItem.html || getStoredPublishedSite(siteItem.slug)?.html || '';
+    if (!html) {
+      try {
+        const r = await fetch(`/api/sites/${encodeURIComponent(siteItem.slug)}`, { cache: 'no-store' });
+        const j = (await r.json().catch(() => null)) as { ok?: boolean; site?: { html?: string } } | null;
+        if (j?.ok && j.site?.html) {
+          html = j.site.html;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!html) {
+      setSiteStatus(`Não foi possível carregar o código de /s/${siteItem.slug}. Clique em Abrir para ver no navegador.`);
+      return;
+    }
+    const existing = files.find((f) => f.name === `${siteItem.slug}.html` || f.content === html);
+    if (existing) {
+      onSelectFile(existing.id);
+    } else {
+      const loaded: WorkspaceFile = {
+        id: makeId('wfile'),
+        name: `${siteItem.slug}.html`,
+        language: 'html',
+        content: html,
+        updatedAt: Date.now(),
+        source: 'loid',
+      };
+      onSaveFiles([loaded, ...files.slice(0, 29)]);
+      onSelectFile(loaded.id);
+    }
+    setMobileSiteFormOpen(false);
   };
 
   const isHtmlPreviewable =
@@ -455,7 +508,7 @@ export function TerminalStudioView({
         <div
           role="tablist"
           aria-label="Seções do LOID Studios"
-          className="grid w-full grid-cols-4 gap-1 rounded-xl border border-white/[0.08] bg-[#08080C]/80 p-1 sm:inline-flex sm:w-auto"
+          className="loid-glass grid w-full grid-cols-4 gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto"
         >
           {(
             [
@@ -474,14 +527,21 @@ export function TerminalStudioView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubMode(t.id)}
-                className={`inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors sm:px-3 sm:text-xs ${
-                  active ? 'bg-[#C83249] text-white shadow-sm' : 'text-[#9693A0] hover:text-[#F3F2F4]'
+                className={`relative inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors sm:px-3 sm:text-xs ${
+                  active ? 'text-white' : 'text-[#9693A0] hover:text-[#F3F2F4]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{t.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="loid-studio-subtab-pill"
+                    transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                    className="loid-liquid-accent pointer-events-none absolute inset-0 rounded-lg"
+                  />
+                )}
+                <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                <span className="relative z-10 truncate">{t.label}</span>
                 {typeof t.badge === 'number' && t.badge > 0 && (
-                  <span className={`hidden sm:inline text-[10px] opacity-85`}>({t.badge})</span>
+                  <span className="relative z-10 hidden sm:inline text-[10px] opacity-85">({t.badge})</span>
                 )}
               </button>
             );
@@ -489,76 +549,89 @@ export function TerminalStudioView({
         </div>
       </div>
 
-      {/* TAB 1: SITES & DOMÍNIO */}
-      {subMode === 'sites' && (
-        <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="flex flex-col gap-3">
+      <AnimatePresence mode="wait" initial={false}>
+        {/* TAB 1: SITES & DOMÍNIO */}
+        {subMode === 'sites' && (
+          <motion.div
+            key="studio-sites"
+            initial={{ opacity: 0, y: 8, scale: 0.992 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.992 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto lg:grid lg:grid-cols-[360px_minmax(0,1fr)]"
+          >
             {activeSiteFile && (
               <button
                 type="button"
                 onClick={() => setMobileSiteFormOpen((v) => !v)}
-                className="loid-glass flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-semibold text-[#F3F2F4] lg:hidden"
+                className="loid-liquid-btn order-0 flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#F3F2F4] lg:hidden"
               >
-                <span>{mobileSiteFormOpen ? 'Ocultar gerador e ver site' : 'Editar ideia ou criar outro site'}</span>
+                <span>{mobileSiteFormOpen ? 'Ocultar formulário e ver site' : 'Criar novo site / Editar ideia'}</span>
                 <span className="text-[11px] text-[#E05267]">{mobileSiteFormOpen ? 'Recolher' : 'Abrir'}</span>
               </button>
             )}
-            <div className={`loid-glass rounded-2xl p-3.5 ${!mobileSiteFormOpen && activeSiteFile ? 'hidden lg:block' : ''}`}>
-              <label htmlFor="studio-site-prompt" className="block text-xs font-semibold text-[#F3F2F4]">
-                Descreva o site para o LOID construir
-              </label>
-              <textarea
-                id="studio-site-prompt"
-                rows={3}
-                value={sitePrompt}
-                onChange={(e) => setSitePrompt(e.target.value)}
-                placeholder="Ex.: Landing page de barbearia moderna em preto e dourado com agendamento e galeria de fotos..."
-                className="mt-2 w-full resize-none rounded-xl border border-white/[0.1] bg-[#08080C]/90 p-2.5 text-xs leading-relaxed text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
-              />
 
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {[
-                  { label: 'Cafeteria Artesanal', q: 'site moderno de cafeteria artesanal com galeria de cafés e menu interativo' },
-                  { label: 'Loja Streetwear', q: 'e-commerce de loja streetwear moderna com catálogo de produtos e carrinho' },
-                  { label: 'Portfólio Dev', q: 'portfólio profissional escuro de desenvolvedor com projetos e contato' },
-                ].map((preset) => (
+            <div
+              className={`flex flex-col gap-3 ${
+                activeSiteFile && !mobileSiteFormOpen ? 'order-2 lg:order-1' : 'order-1 lg:order-1'
+              }`}
+            >
+              <div className={`loid-glass rounded-2xl p-3.5 ${!mobileSiteFormOpen && activeSiteFile ? 'hidden lg:block' : ''}`}>
+                <label htmlFor="studio-site-prompt" className="block text-xs font-semibold text-[#F3F2F4]">
+                  Descreva o site para o LOID construir
+                </label>
+                <textarea
+                  id="studio-site-prompt"
+                  rows={3}
+                  value={sitePrompt}
+                  onChange={(e) => setSitePrompt(e.target.value)}
+                  placeholder="Ex.: Landing page de barbearia moderna em preto e dourado com agendamento e galeria de fotos..."
+                  className="mt-2 w-full resize-none rounded-xl border border-white/[0.1] bg-[#08080C]/90 p-2.5 text-xs leading-relaxed text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
+                />
+
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Cafeteria Artesanal', q: 'site moderno de cafeteria artesanal com galeria de cafés e menu interativo' },
+                    { label: 'Loja Streetwear', q: 'e-commerce de loja streetwear moderna com catálogo de produtos e carrinho' },
+                    { label: 'Portfólio Dev', q: 'portfólio profissional escuro de desenvolvedor com projetos e contato' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setSitePrompt(preset.q)}
+                      className="loid-liquid-btn rounded-lg px-2.5 py-1 text-[11px] text-[#D8D8E0] hover:text-white"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
                   <button
-                    key={preset.label}
                     type="button"
-                    onClick={() => setSitePrompt(preset.q)}
-                    className="rounded-lg border border-white/[0.1] bg-[#191923] px-2.5 py-1 text-[11px] text-[#D8D8E0] hover:border-[#C83249]/50 hover:text-white"
+                    disabled={!sitePrompt.trim() || siteGenerating}
+                    onClick={() => handleBuildSite()}
+                    className="loid-liquid-accent inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-45"
                   >
-                    {preset.label}
+                    {siteGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
+                    <span>{siteGenerating ? 'Forjando site…' : 'Gerar Site com APIs'}</span>
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    disabled={!sitePrompt.trim() || searchingImages}
+                    onClick={() => handleFetchStudioAssets(sitePrompt, 'site')}
+                    title="Pré-buscar imagens Google/Bing"
+                    className="loid-liquid-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-white disabled:opacity-45"
+                  >
+                    {searchingImages ? <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" /> : <Search className="h-3.5 w-3.5 text-[#E05267]" />}
+                    <span>Imagens</span>
+                  </button>
+                </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!sitePrompt.trim() || siteGenerating}
-                  onClick={() => handleBuildSite()}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-45"
-                >
-                  {siteGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
-                  <span>{siteGenerating ? 'Forjando site…' : 'Gerar Site com APIs'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!sitePrompt.trim() || searchingImages}
-                  onClick={() => handleFetchStudioAssets(sitePrompt, 'site')}
-                  title="Pré-buscar imagens Google/Bing"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.12] bg-[#191923] px-3 text-xs font-medium text-[#D8D8E0] hover:border-[#C83249]/50"
-                >
-                  {searchingImages ? <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" /> : <Search className="h-3.5 w-3.5 text-[#E05267]" />}
-                  <span>Imagens</span>
-                </button>
+                {siteStatus && (
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-[#E05267]">{siteStatus}</p>
+                )}
               </div>
-
-              {siteStatus && (
-                <p className="mt-2.5 text-[11px] leading-relaxed text-[#E05267]">{siteStatus}</p>
-              )}
-            </div>
 
             {/* Live Image API Strip */}
             {siteImages.length > 0 && (
@@ -598,35 +671,50 @@ export function TerminalStudioView({
                 <p className="mb-2 text-[11px] font-semibold text-[#D8D8E0]">
                   Sites publicados no domínio do LOID ({publishedSites.length})
                 </p>
-                <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                <div className="max-h-52 space-y-1.5 overflow-y-auto">
                   {publishedSites.map((s) => (
                     <div
                       key={s.slug}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08080C]/80 px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08080C]/85 px-2.5 py-2 text-xs"
                     >
-                      <a
-                        href={s.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-w-0 flex-1 truncate font-mono text-[#E05267] hover:underline"
-                      >
-                        {s.url}
-                      </a>
-                      <div className="flex items-center gap-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[11px] font-semibold text-[#F3F2F4]">{s.title || s.slug}</p>
                         <a
                           href={s.url}
                           target="_blank"
                           rel="noopener noreferrer"
+                          className="block truncate font-mono text-[11px] text-[#E05267] hover:underline"
+                        >
+                          {s.url}
+                        </a>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPublishedSiteInPreview(s)}
+                          title={`Visualizar ${s.url} no Studio`}
+                          aria-label={`Visualizar ${s.url}`}
+                          className="loid-liquid-btn inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] text-[#F3F2F4]"
+                        >
+                          <Eye className="h-3 w-3 text-[#E05267]" />
+                          <span className="hidden sm:inline">Ver</span>
+                        </button>
+                        <a
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Abrir ${s.url} em nova aba`}
                           aria-label={`Abrir ${s.url}`}
-                          className="grid h-7 w-7 place-items-center rounded-md text-[#D8D8E0] hover:bg-white/[0.08]"
+                          className="loid-liquid-accent inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-white"
                         >
                           <ExternalLink className="h-3 w-3" />
+                          <span>Abrir</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => handleDeletePublishedSite(s.slug)}
                           aria-label={`Remover ${s.slug}`}
-                          className="grid h-7 w-7 place-items-center rounded-md text-[#9693A0] hover:text-[#E05267]"
+                          className="loid-liquid-btn grid h-7 w-7 place-items-center rounded-md text-[#9693A0] hover:text-[#E05267]"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -638,8 +726,12 @@ export function TerminalStudioView({
             )}
           </div>
 
-          {/* Live Website Preview Pane */}
-          <div className="loid-glass-elevated flex min-h-[380px] flex-col overflow-hidden rounded-2xl">
+          {/* Live Website Preview Pane — prioritized on mobile when a site exists */}
+          <div
+            className={`loid-glass-elevated flex min-h-[460px] flex-col overflow-hidden rounded-2xl ${
+              activeSiteFile && !mobileSiteFormOpen ? 'order-1 lg:order-2' : 'order-2 lg:order-2'
+            }`}
+          >
             {activeSiteFile ? (
               <WebsitePreviewCard
                 filename={activeSiteFile.name}
@@ -649,6 +741,7 @@ export function TerminalStudioView({
                   setShowPreview(false);
                   setSubMode('editor');
                 }}
+                onPublished={() => refreshPublishedSites()}
               />
             ) : (
               <div className="m-auto flex max-w-sm flex-col items-center p-6 text-center">
@@ -657,31 +750,42 @@ export function TerminalStudioView({
                   Seu site roda ao vivo aqui e no domínio /s/
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#9693A0]">
-                  Escolha um modelo ou descreva seu site à esquerda. O LOID busca imagens reais nas APIs Google/Bing e publica com um clique.
+                  Escolha um modelo ou descreva seu site. O LOID busca imagens reais nas APIs Google/Bing e publica com um clique.
                 </p>
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* TAB 2: GAME FORGE */}
       {subMode === 'games' && (
-        <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="flex flex-col gap-3">
-            {activeGameFile && (
-              <button
-                type="button"
-                onClick={() => setMobileGameFormOpen((v) => !v)}
-                className="loid-glass flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-semibold text-[#F3F2F4] lg:hidden"
-              >
-                <span>{mobileGameFormOpen ? 'Ocultar painel e jogar' : 'Criar novo jogo'}</span>
-                <span className="text-[11px] text-[#E05267]">{mobileGameFormOpen ? 'Recolher' : 'Abrir'}</span>
-              </button>
-            )}
+        <motion.div
+          key="studio-games"
+          initial={{ opacity: 0, y: 8, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.992 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto lg:grid lg:grid-cols-[360px_minmax(0,1fr)]"
+        >
+          {activeGameFile && (
+            <button
+              type="button"
+              onClick={() => setMobileGameFormOpen((v) => !v)}
+              className="loid-liquid-btn order-0 flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#F3F2F4] lg:hidden"
+            >
+              <span>{mobileGameFormOpen ? 'Ocultar painel e jogar' : 'Criar novo jogo'}</span>
+              <span className="text-[11px] text-[#E05267]">{mobileGameFormOpen ? 'Recolher' : 'Abrir'}</span>
+            </button>
+          )}
+          <div
+            className={`flex flex-col gap-3 ${
+              activeGameFile && !mobileGameFormOpen ? 'order-2 lg:order-1' : 'order-1 lg:order-1'
+            }`}
+          >
             <div className={`loid-glass rounded-2xl p-3.5 ${!mobileGameFormOpen && activeGameFile ? 'hidden lg:block' : ''}`}>
               <span className="block text-xs font-semibold text-[#F3F2F4]">Motor do Jogo</span>
-              <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#08080C] p-1">
+              <div className="loid-glass mt-2 grid grid-cols-3 gap-1 rounded-xl p-1">
                 {(['2D Arcade', '3D Three.js', 'Pixel Art'] as const).map((style) => (
                   <button
                     key={style}
@@ -689,7 +793,7 @@ export function TerminalStudioView({
                     onClick={() => setGameStyle(style)}
                     className={`rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
                       gameStyle === style
-                        ? 'bg-[#C83249] text-white'
+                        ? 'loid-liquid-accent text-white'
                         : 'text-[#9693A0] hover:text-[#F3F2F4]'
                     }`}
                   >
@@ -720,7 +824,7 @@ export function TerminalStudioView({
                     key={preset.label}
                     type="button"
                     onClick={() => setGamePrompt(preset.q)}
-                    className="rounded-lg border border-white/[0.1] bg-[#191923] px-2.5 py-1 text-[11px] text-[#D8D8E0] hover:border-[#C83249]/50"
+                    className="loid-liquid-btn rounded-lg px-2.5 py-1 text-[11px] text-[#D8D8E0] hover:text-white"
                   >
                     {preset.label}
                   </button>
@@ -731,7 +835,7 @@ export function TerminalStudioView({
                 type="button"
                 disabled={!gamePrompt.trim() || gameGenerating}
                 onClick={() => handleForgeGame()}
-                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-45"
+                className="loid-liquid-accent mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-45"
               >
                 {gameGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Gamepad2 className="h-3.5 w-3.5" />}
                 <span>{gameGenerating ? 'Forjando jogo + texturas…' : 'Criar Jogo Jogável'}</span>
@@ -772,7 +876,11 @@ export function TerminalStudioView({
             )}
           </div>
 
-          <div className="loid-glass-elevated flex min-h-[380px] flex-col overflow-hidden rounded-2xl">
+          <div
+            className={`loid-glass-elevated flex min-h-[420px] flex-col overflow-hidden rounded-2xl ${
+              activeGameFile && !mobileGameFormOpen ? 'order-1 lg:order-2' : 'order-2 lg:order-2'
+            }`}
+          >
             {activeGameFile ? (
               <GameArcadePlayer
                 filename={activeGameFile.name}
@@ -793,12 +901,19 @@ export function TerminalStudioView({
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* TAB 3: TERMINAL */}
       {subMode === 'terminal' && (
-        <div className="loid-glass-elevated mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+        <motion.div
+          key="studio-terminal"
+          initial={{ opacity: 0, y: 8, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.992 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="loid-glass-elevated mt-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl"
+        >
           <div className="flex-1 space-y-3 overflow-y-auto bg-[#06060A]/80 p-4 font-mono text-xs leading-relaxed">
             {logs.map((entry) => (
               <div key={entry.id} className="space-y-1">
@@ -823,7 +938,7 @@ export function TerminalStudioView({
             )}
           </div>
 
-          <div className="flex items-center gap-2 border-t border-white/[0.08] bg-[#101018] px-3 py-2.5">
+          <div className="flex items-center gap-2 border-t border-white/[0.08] bg-[#101018]/90 px-3 py-2.5">
             <span className="font-mono text-xs font-bold text-[#E05267]">loid&gt;</span>
             <input
               type="text"
@@ -839,18 +954,25 @@ export function TerminalStudioView({
               onClick={handleRunCommand}
               disabled={!cmdInput.trim() || runningCmd}
               aria-label="Executar comando"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-40"
+              className="loid-liquid-accent inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white disabled:opacity-40"
             >
               <Play className="h-3 w-3 fill-current" />
               <span>Rodar</span>
             </button>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* TAB 4: EDITOR & PUBLICADOS */}
       {subMode === 'editor' && (
-        <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[230px_minmax(0,1fr)]">
+        <motion.div
+          key="studio-editor"
+          initial={{ opacity: 0, y: 8, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.992 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[230px_minmax(0,1fr)]"
+        >
           <div className="loid-glass flex max-h-48 flex-col rounded-2xl p-3 md:max-h-none">
             <div className="flex items-center gap-1.5">
               <input
@@ -868,7 +990,7 @@ export function TerminalStudioView({
                 type="button"
                 onClick={handleCreateFile}
                 aria-label="Criar arquivo"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#C83249] text-white hover:bg-[#D84158]"
+                className="loid-liquid-accent grid h-9 w-9 shrink-0 place-items-center rounded-lg text-white"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
               </button>
@@ -880,7 +1002,7 @@ export function TerminalStudioView({
                   key={f.id}
                   className={`flex items-center justify-between rounded-lg px-2 py-1.5 text-xs ${
                     activeFile?.id === f.id
-                      ? 'bg-[#C83249]/22 text-[#F3F2F4]'
+                      ? 'loid-liquid-btn text-[#F3F2F4]'
                       : 'text-[#D8D8E0] hover:bg-white/[0.06]'
                   }`}
                 >
@@ -920,7 +1042,7 @@ export function TerminalStudioView({
                       <button
                         type="button"
                         onClick={() => setShowPreview((p) => !p)}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs text-[#F3F2F4] hover:bg-[#191923]"
+                        className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs text-[#F3F2F4]"
                       >
                         <Eye className="h-3.5 w-3.5 text-[#E05267]" />
                         <span>{showPreview ? 'Código' : 'Preview'}</span>
@@ -929,9 +1051,9 @@ export function TerminalStudioView({
                     <button
                       type="button"
                       onClick={handleDownloadFile}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs text-[#F3F2F4] hover:bg-[#191923]"
+                      className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs text-[#F3F2F4]"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5 text-[#E05267]" />
                       <span>Baixar</span>
                     </button>
                   </div>
@@ -979,7 +1101,7 @@ export function TerminalStudioView({
                       onAskLoidToEdit(activeFile, editPrompt.trim());
                       setEditPrompt('');
                     }}
-                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-40"
+                    className="loid-liquid-accent inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white disabled:opacity-40"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Editar com IA</span>
@@ -993,8 +1115,9 @@ export function TerminalStudioView({
               </p>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

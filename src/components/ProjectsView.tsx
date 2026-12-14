@@ -1,4 +1,5 @@
 import { FolderKanban, MessageSquarePlus, Pencil, Plus, Trash2, Check, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import type { Conversation, ProjectItem } from '../types/chat';
 import { makeId } from '../utils/chatLogic';
@@ -103,15 +104,23 @@ export function ProjectsView({
             setInstruction('');
             setCreating(true);
           }}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#C83249] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#D84158]"
+          className="loid-liquid-accent inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white"
         >
           <Plus className="h-4 w-4" />
           <span>Novo projeto</span>
         </button>
       </div>
 
+      <AnimatePresence initial={false}>
       {(creating || editingId) && (
-        <div className="loid-glass-elevated mt-5 rounded-2xl border-[#C83249]/40 p-4 sm:p-5">
+        <motion.div
+          key="project-editor-card"
+          initial={{ opacity: 0, y: -10, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8, scale: 0.985 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="loid-glass-elevated mt-5 rounded-2xl border-[#C83249]/40 p-4 sm:p-5"
+        >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#F3F2F4]">
               {editingId ? 'Editar projeto' : 'Criar novo projeto'}
@@ -120,7 +129,7 @@ export function ProjectsView({
               type="button"
               onClick={resetForm}
               aria-label="Cancelar"
-              className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-[#191923] hover:text-[#F3F2F4]"
+              className="loid-liquid-btn grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:text-[#F3F2F4]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -173,7 +182,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={resetForm}
-                className="h-10 rounded-xl border border-white/[0.1] px-4 text-xs font-medium text-[#D8D8E0] hover:bg-[#191923]"
+                className="loid-liquid-btn h-10 rounded-xl px-4 text-xs font-medium text-[#D8D8E0] hover:text-white"
               >
                 Cancelar
               </button>
@@ -181,15 +190,16 @@ export function ProjectsView({
                 type="button"
                 disabled={!name.trim()}
                 onClick={handleSave}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C83249] px-4 text-xs font-semibold text-white hover:bg-[#D84158] disabled:opacity-40"
+                className="loid-liquid-accent inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-40"
               >
                 <Check className="h-3.5 w-3.5" />
                 <span>{editingId ? 'Salvar alterações' : 'Criar projeto'}</span>
               </button>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {projects.length === 0 ? (
         <div className="loid-glass mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
@@ -236,7 +246,7 @@ export function ProjectsView({
                         type="button"
                         onClick={() => handleStartEdit(proj)}
                         aria-label={`Editar ${proj.name}`}
-                        className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-white/[0.07] hover:text-[#F3F2F4]"
+                        className="loid-liquid-btn grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:text-[#F3F2F4]"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -244,7 +254,7 @@ export function ProjectsView({
                         type="button"
                         onClick={() => handleDelete(proj.id)}
                         aria-label={`Excluir ${proj.name}`}
-                        className="grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:bg-[#C83249]/18 hover:text-[#E05267]"
+                        className="loid-liquid-btn grid h-9 w-9 place-items-center rounded-lg text-[#9693A0] hover:text-[#E05267]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -267,7 +277,7 @@ export function ProjectsView({
                           key={c.id}
                           type="button"
                           onClick={() => onOpenConversation(c.id)}
-                          className="block w-full truncate rounded-lg bg-[#08080C]/70 px-2.5 py-2 text-left text-xs text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]"
+                          className="loid-liquid-btn block w-full truncate rounded-lg px-2.5 py-2 text-left text-xs text-[#D8D8E0] hover:text-[#F3F2F4]"
                         >
                           {c.title}
                         </button>
@@ -280,7 +290,7 @@ export function ProjectsView({
                   <button
                     type="button"
                     onClick={() => onStartChatInProject(proj.id)}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158]"
+                    className="loid-liquid-accent inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white"
                   >
                     <MessageSquarePlus className="h-3.5 w-3.5" />
                     <span>Novo chat no projeto</span>
@@ -288,7 +298,7 @@ export function ProjectsView({
                   <button
                     type="button"
                     onClick={() => onSelectProject(isActive ? null : proj.id)}
-                    className="h-10 rounded-xl border border-white/[0.1] px-3.5 text-xs font-medium text-[#D8D8E0] hover:bg-[#191923]"
+                    className="loid-liquid-btn h-10 rounded-xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-white"
                   >
                     {isActive ? 'Desativar' : 'Ativar'}
                   </button>

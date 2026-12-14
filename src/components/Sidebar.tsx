@@ -7,10 +7,12 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { Conversation } from '../types/chat';
+import type { LoidAuthSession } from '../utils/authSession';
 import { filterConversations } from '../utils/chatLogic';
 import { LoidLogo } from './LoidLogo';
 
@@ -20,6 +22,7 @@ interface SidebarProps {
   isOpenMobile: boolean;
   totalCatalogEndpoints?: number;
   workspaceFilesCount?: number;
+  authSession?: LoidAuthSession | null;
   onCloseMobile: () => void;
   onNewChat: () => void;
   onSelectConversation: (id: string) => void;
@@ -29,6 +32,7 @@ interface SidebarProps {
   onOpenApiHub: () => void;
   onOpenFileWorkspace: () => void;
   onOpenSettings: () => void;
+  onOpenAuth?: () => void;
 }
 
 export function Sidebar({
@@ -37,6 +41,7 @@ export function Sidebar({
   isOpenMobile,
   totalCatalogEndpoints,
   workspaceFilesCount = 0,
+  authSession,
   onCloseMobile,
   onNewChat,
   onSelectConversation,
@@ -46,6 +51,7 @@ export function Sidebar({
   onOpenApiHub,
   onOpenFileWorkspace,
   onOpenSettings,
+  onOpenAuth,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -158,13 +164,13 @@ export function Sidebar({
             onNewChat();
             onCloseMobile();
           }}
-          className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#C83249] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#D84158] focus-visible:outline-2 focus-visible:outline-[#F3F2F4]"
+          className="loid-liquid-accent flex min-h-[44px] w-full items-center justify-between rounded-xl px-3.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-[#F3F2F4]"
         >
           <span className="flex items-center gap-2 whitespace-nowrap">
             <Plus className="h-4 w-4" />
             <span>Nova conversa</span>
           </span>
-          <kbd className="rounded border border-white/20 bg-black/20 px-1.5 py-0.5 text-[11px] text-white/90">
+          <kbd className="rounded border border-white/20 bg-black/25 px-1.5 py-0.5 text-[11px] text-white/90">
             ⌘K
           </kbd>
         </button>
@@ -264,13 +270,49 @@ export function Sidebar({
         </div>
 
         <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenAuth();
+                onCloseMobile();
+              }}
+              className="loid-liquid-btn flex min-h-[42px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <UserCheck className="h-4 w-4 shrink-0 text-[#E05267]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                    {authSession?.displayName || 'Entrar / Conta'}
+                  </span>
+                  <span className="block truncate text-[10px] text-[#9693A0]">
+                    {authSession
+                      ? `${
+                          authSession.method === 'google'
+                            ? 'Google'
+                            : authSession.method === 'email'
+                              ? 'E-mail'
+                              : authSession.method === 'phone'
+                                ? 'Telefone'
+                                : 'Convidado'
+                        } · ${authSession.identifier}`
+                      : 'Google, E-mail, Telefone ou Convidado'}
+                  </span>
+                </span>
+              </span>
+              <span className="shrink-0 rounded-lg border border-white/15 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[#D8D8E0]">
+                {authSession ? 'Trocar' : 'Entrar'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
               onOpenFileWorkspace();
               onCloseMobile();
             }}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#08080C] px-3 py-2 text-left transition-colors hover:border-white/[0.16] hover:bg-[#191923] focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <FileCode2 className="h-4 w-4 shrink-0 text-[#D8D8E0]" />
@@ -283,7 +325,7 @@ export function Sidebar({
                 </span>
               </span>
             </span>
-            <kbd className="rounded border border-white/[0.1] bg-[#101017] px-1.5 py-0.5 text-[10px] text-[#9693A0]">
+            <kbd className="rounded border border-white/[0.12] bg-black/35 px-1.5 py-0.5 text-[10px] text-[#9693A0]">
               ⌘E
             </kbd>
           </button>
@@ -294,7 +336,7 @@ export function Sidebar({
               onOpenApiHub();
               onCloseMobile();
             }}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#C83249]/30 bg-[#C83249]/10 px-3 py-2 text-left transition-colors hover:bg-[#C83249]/18 focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl border-[#C83249]/35 bg-[#C83249]/12 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <Compass className="h-4 w-4 shrink-0 text-[#E05267]" />
@@ -315,7 +357,7 @@ export function Sidebar({
               onOpenSettings();
               onCloseMobile();
             }}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#08080C] px-3 py-2 text-left transition-colors hover:border-white/[0.16] hover:bg-[#191923] focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <LoidLogo size={20} className="shrink-0" />

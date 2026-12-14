@@ -105,7 +105,7 @@ export async function readGenericAttachmentFile(
   const ext = getExtension(file.name);
   const mime = (file.type || '').toLowerCase();
 
-  // Audio file -> transcribe via ObitoTech Whisper (/api/whisper)
+  // Audio file -> transcribe via LOID Whisper (/api/whisper)
   if (mime.startsWith('audio/') || AUDIO_EXTENSIONS.has(ext)) {
     try {
       const audioBase64 = await blobToBase64Data(file);

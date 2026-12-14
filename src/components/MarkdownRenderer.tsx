@@ -14,12 +14,18 @@ import {
   Music,
   Pencil,
   Play,
+  ShieldCheck,
   ZoomIn,
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { LightboxImage } from '../types/chat';
 import { isPlayableGameArtifact, isWebsiteHtmlArtifact } from '../utils/gameArcade';
-import { parseMarkdownBlocks, tokenizeInline, type VideoEmbedServer } from '../utils/markdown';
+import {
+  parseMarkdownBlocks,
+  tokenizeInline,
+  VIDEO_EMBED_SANDBOX,
+  type VideoEmbedServer,
+} from '../utils/markdown';
 import { GameArcadePlayer } from './GameArcadePlayer';
 import { WebsitePreviewCard } from './WebsitePreviewCard';
 
@@ -557,6 +563,7 @@ function VideoDeliveryCard({
               key={currentEmbed}
               title={`Player ${title}`}
               src={currentEmbed}
+              sandbox={VIDEO_EMBED_SANDBOX}
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               allowFullScreen
               referrerPolicy="no-referrer"
@@ -574,22 +581,17 @@ function VideoDeliveryCard({
                   className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     selectedServerIdx === idx
                       ? 'bg-[#C83249] text-white'
-                      : 'border border-white/[0.1] bg-[#191923] text-[#D8D8E0] hover:text-white'
+                      : 'loid-liquid-btn text-[#D8D8E0] hover:text-white'
                   }`}
                 >
                   {srv.label}
                 </button>
               ))}
             </div>
-            <a
-              href={currentEmbed}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#14141E] px-2.5 py-1 text-[11px] font-medium text-[#D8D8E0] transition-colors hover:text-white"
-            >
-              <ExternalLink className="h-3 w-3 text-[#E05267]" />
-              <span>Abrir aba</span>
-            </a>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#9693A0]">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Pop-ups bloqueados</span>
+            </span>
           </div>
         </div>
       ) : activeSrc && !videoFailed ? (

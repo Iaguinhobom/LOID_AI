@@ -9,12 +9,14 @@ import {
   Download,
   Info,
   Loader2,
+  LogOut,
   Mic,
   Search,
   Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
@@ -31,6 +33,7 @@ import type {
   VoiceId,
   VoiceOption,
 } from '../types/chat';
+import type { LoidAuthSession } from '../utils/authSession';
 import { LoidSelect } from './LoidSelect';
 
 interface SettingsModalProps {
@@ -47,6 +50,9 @@ interface SettingsModalProps {
   onExportActive: () => void;
   onClearAllHistory: () => void;
   onOpenApiHub: () => void;
+  authSession?: LoidAuthSession | null;
+  onOpenAuth?: () => void;
+  onSignOut?: () => void;
 }
 
 type SettingsSection =
@@ -99,7 +105,7 @@ const MENU_ROWS: MenuRowItem[] = [
     id: 'privacy',
     title: 'Privacidade & Central de APIs',
     subtitle: 'Failover silencioso e catálogo sem chave',
-    keywords: 'privacidade apis omegatech obitotech failover seguranca',
+    keywords: 'privacidade apis core neural failover seguranca rotas',
     icon: ShieldCheck,
   },
 ];
@@ -118,6 +124,9 @@ export function SettingsModal({
   onExportActive,
   onClearAllHistory,
   onOpenApiHub,
+  authSession,
+  onOpenAuth,
+  onSignOut,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>('root');
   const [searchQuery, setSearchQuery] = useState('');
@@ -207,7 +216,7 @@ export function SettingsModal({
             type="button"
             onClick={() => (section === 'root' ? handleClose() : setSection('root'))}
             aria-label={section === 'root' ? 'Voltar e fechar configurações' : 'Voltar ao menu'}
-            className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#F3F2F4] transition-colors hover:bg-[#191923]"
+            className="loid-liquid-btn grid h-11 w-11 place-items-center rounded-xl text-[#F3F2F4]"
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </button>
@@ -220,7 +229,7 @@ export function SettingsModal({
             type="button"
             onClick={handleClose}
             aria-label="Fechar configurações"
-            className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#101017] text-[#D8D8E0] transition-colors hover:bg-[#191923] hover:text-[#F3F2F4]"
+            className="loid-liquid-btn grid h-11 w-11 place-items-center rounded-xl text-[#D8D8E0] hover:text-[#F3F2F4]"
           >
             {section === 'root' ? <Info className="h-4.5 w-4.5" /> : <X className="h-4.5 w-4.5" />}
           </button>
@@ -366,6 +375,51 @@ export function SettingsModal({
                 />
               </div>
 
+              {(onOpenAuth || onSignOut) && (
+                <div className="loid-glass rounded-2xl p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#F3F2F4]">Conta Conectada</p>
+                      <p className="mt-0.5 truncate text-xs text-[#9693A0]">
+                        {authSession
+                          ? `${
+                              authSession.method === 'google'
+                                ? 'Google'
+                                : authSession.method === 'email'
+                                  ? 'E-mail'
+                                  : authSession.method === 'phone'
+                                    ? 'Telefone'
+                                    : 'Convidado'
+                            } · ${authSession.identifier}`
+                          : 'Nenhuma conta vinculada'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {onOpenAuth && (
+                      <button
+                        type="button"
+                        onClick={onOpenAuth}
+                        className="loid-liquid-btn inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F3F2F4]"
+                      >
+                        <UserCheck className="h-3.5 w-3.5 text-[#E05267]" />
+                        <span>{authSession ? 'Alterar conta / método' : 'Fazer login'}</span>
+                      </button>
+                    )}
+                    {authSession && onSignOut && (
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="loid-liquid-btn inline-flex h-10 items-center gap-1.5 rounded-xl border-[#C83249]/35 px-3.5 text-xs font-medium text-[#FFB4BF]"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sair</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="loid-glass rounded-2xl p-4">
                 <p className="text-sm font-semibold text-[#F3F2F4]">Sobre o LOID AI</p>
                 <p className="mt-1 text-xs leading-relaxed text-[#9693A0]">
@@ -467,7 +521,7 @@ export function SettingsModal({
                       onClick={() => handleTestVoice(voice.id)}
                       disabled={testingVoiceId !== null}
                       aria-label={`Testar voz ${voice.label}`}
-                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#191923] disabled:opacity-50"
+                      className="loid-liquid-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#F3F2F4] disabled:opacity-50"
                     >
                       {testingVoiceId === voice.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" />
@@ -484,7 +538,7 @@ export function SettingsModal({
 
           {section === 'storage' && (
             <div className="space-y-3">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+              <div className="loid-glass rounded-2xl p-4">
                 <h3 className="text-sm font-semibold text-[#F3F2F4]">Exportar conversa</h3>
                 <p className="mt-1 text-xs text-[#9693A0]">
                   Baixe o histórico da conversa ativa em Markdown (.md).
@@ -493,14 +547,14 @@ export function SettingsModal({
                   type="button"
                   disabled={!hasActiveConversation}
                   onClick={onExportActive}
-                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#08080C] px-3.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#191923] disabled:opacity-40"
+                  className="loid-liquid-btn mt-3 inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-[#F3F2F4] disabled:opacity-40"
                 >
                   <Download className="h-3.5 w-3.5 text-[#E05267]" />
                   <span>Exportar conversa (.md)</span>
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4">
+              <div className="loid-glass rounded-2xl p-4">
                 <h3 className="text-sm font-semibold text-[#F3F2F4]">Limpar conversas</h3>
                 <p className="mt-1 text-xs text-[#9693A0]">
                   Apaga as conversas salvas localmente neste navegador.
@@ -509,7 +563,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={() => setConfirmClear(true)}
-                    className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border border-[#C83249]/40 bg-[#C83249]/14 px-3.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#C83249]/24"
+                    className="loid-liquid-btn mt-3 inline-flex h-10 items-center gap-2 rounded-xl border-[#C83249]/40 px-3.5 text-xs font-medium text-[#F3F2F4]"
                   >
                     <Trash2 className="h-3.5 w-3.5 text-[#E05267]" />
                     <span>Apagar todo o histórico</span>
@@ -522,14 +576,14 @@ export function SettingsModal({
                         onClearAllHistory();
                         setConfirmClear(false);
                       }}
-                      className="h-10 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
+                      className="loid-liquid-accent h-10 rounded-xl px-3.5 text-xs font-semibold text-white"
                     >
                       Confirmar exclusão
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="h-10 rounded-xl border border-white/[0.1] px-3.5 text-xs text-[#D8D8E0] hover:bg-[#191923]"
+                      className="loid-liquid-btn h-10 rounded-xl px-3.5 text-xs text-[#D8D8E0]"
                     >
                       Cancelar
                     </button>
@@ -555,8 +609,8 @@ export function SettingsModal({
                 <p className="text-sm font-semibold text-[#F3F2F4]">APIs Sem Chave Integradas</p>
                 <p className="mt-1 text-xs text-[#9693A0]">
                   {health?.totalCatalogEndpoints
-                    ? `${health.totalCatalogEndpoints} rotas OmegaTech & ObitoTech prontas para uso.`
-                    : '590+ rotas OmegaTech & ObitoTech prontas para uso.'}
+                    ? `${health.totalCatalogEndpoints} rotas integradas do LOID prontas para uso.`
+                    : '590+ rotas integradas do LOID prontas para uso.'}
                 </p>
                 <button
                   type="button"
@@ -564,7 +618,7 @@ export function SettingsModal({
                     handleClose();
                     onOpenApiHub();
                   }}
-                  className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-[#C83249] px-3.5 text-xs font-semibold text-white hover:bg-[#D84158]"
+                  className="loid-liquid-accent mt-3 inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-white"
                 >
                   <Compass className="h-3.5 w-3.5" />
                   <span>Abrir Central de APIs</span>

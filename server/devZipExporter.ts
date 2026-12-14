@@ -5,6 +5,10 @@ import zlib from 'node:zlib';
 const ALLOWED_ROOT_FILES = new Set([
   '.env.example',
   '.gitignore',
+  'eslint.config.mjs',
+  'firebase-applet-config.json',
+  'firebase-blueprint.json',
+  'firestore.rules',
   'index.html',
   'metadata.json',
   'package.json',

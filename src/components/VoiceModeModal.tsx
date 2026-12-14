@@ -222,7 +222,7 @@ export function VoiceModeModal({
 
   const startTurnListening = useCallback(async (stream: MediaStream) => {
     setPhase('listening');
-    setStatusNotice('Voz ObitoTech ativa (Whisper STT + Chat + TTS sem chave).');
+    setStatusNotice('Voz LOID Neural ativa (Whisper STT + Chat + TTS sem chave).');
     try {
       const audioCtx = new AudioContext();
       inputCtxRef.current = audioCtx;

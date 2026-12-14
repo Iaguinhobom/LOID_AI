@@ -3,6 +3,13 @@ export interface VideoEmbedServer {
   url: string;
 }
 
+/**
+ * Strict sandbox for movie/series embed players:
+ * allows playback & fullscreen scripts/forms while blocking popups, popunders,
+ * and top-level redirects to Google or ad networks on click.
+ */
+export const VIDEO_EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-presentation';
+
 export type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'code'; language: string; code: string }

@@ -1,7 +1,9 @@
 import { Code2, Download, ExternalLink, Film, Gamepad2, Image as ImageIcon, Layers, Loader2, Music, Play } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import type { ArtifactItem, LightboxImage } from '../types/chat';
 import { isPlayableGameArtifact } from '../utils/gameArcade';
+import { VIDEO_EMBED_SANDBOX } from '../utils/markdown';
 import { GameArcadePlayer } from './GameArcadePlayer';
 
 interface ArtifactsViewProps {
@@ -146,20 +148,30 @@ export function ArtifactsView({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setFilter(t.id)}
-            className={`h-9 rounded-xl px-3 text-xs font-medium transition-colors ${
-              filter === t.id
-                ? 'bg-[#C83249] text-white'
-                : 'loid-glass text-[#D8D8E0] hover:border-white/[0.16] hover:text-[#F3F2F4]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        {tabs.map((t) => {
+          const active = filter === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setFilter(t.id)}
+              className={`relative h-9 rounded-xl px-3 text-xs font-medium transition-colors ${
+                active
+                  ? 'text-white'
+                  : 'loid-liquid-btn text-[#D8D8E0] hover:text-[#F3F2F4]'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="loid-artifact-filter-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  className="loid-liquid-accent pointer-events-none absolute inset-0 rounded-xl"
+                />
+              )}
+              <span className="relative z-10">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {visible.length === 0 ? (
@@ -242,7 +254,8 @@ export function ArtifactsView({
                       <iframe
                         src={art.url}
                         title={art.title}
-                        allow="autoplay; fullscreen"
+                        sandbox={VIDEO_EMBED_SANDBOX}
+                        allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                         allowFullScreen
                         referrerPolicy="no-referrer"
                         className="mt-3 h-36 w-full rounded-xl border border-white/[0.08] bg-black"
@@ -282,7 +295,7 @@ export function ArtifactsView({
                     <button
                       type="button"
                       onClick={() => setActiveGameId((cur) => (cur === art.id ? null : art.id))}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#C83249] px-2.5 text-xs font-semibold text-white hover:bg-[#D84158]"
+                      className="loid-liquid-accent inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-white"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>{isPlayingInline ? 'Fechar Jogo' : 'Jogar'}</span>
@@ -297,8 +310,8 @@ export function ArtifactsView({
                       }
                       className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold ${
                         isGame
-                          ? 'border border-white/[0.1] bg-[#08080C] text-[#F3F2F4] hover:bg-[#191923]'
-                          : 'bg-[#C83249] text-white hover:bg-[#D84158]'
+                          ? 'loid-liquid-btn text-[#F3F2F4]'
+                          : 'loid-liquid-accent text-white'
                       }`}
                     >
                       <Code2 className="h-3.5 w-3.5" />
@@ -311,7 +324,7 @@ export function ArtifactsView({
                       type="button"
                       disabled={downloadingId === art.id}
                       onClick={() => handleVerifiedDownload(art)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#08080C] px-2.5 text-xs font-medium text-[#F3F2F4] hover:bg-[#191923] disabled:opacity-50"
+                      className="loid-liquid-btn inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[#F3F2F4] disabled:opacity-50"
                     >
                       {downloadingId === art.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" />
@@ -327,7 +340,7 @@ export function ArtifactsView({
                       type="button"
                       onClick={() => onOpenConversation(art.conversationId!)}
                       aria-label="Abrir conversa de origem"
-                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/[0.1] px-2.5 text-xs text-[#D8D8E0] hover:bg-[#191923] hover:text-[#F3F2F4]"
+                      className="loid-liquid-btn inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs text-[#D8D8E0] hover:text-[#F3F2F4]"
                     >
                       <ExternalLink className="h-3 w-3" />
                       <span>Chat</span>

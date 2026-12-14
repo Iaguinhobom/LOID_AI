@@ -16,7 +16,22 @@ import {
   serializeConversationsWithQuotaFallback,
   validateImageFileMeta,
 } from './chatLogic';
-import { parseMarkdownBlocks, tokenizeInline, isSafeHttpUrl } from './markdown';
+import { parseMarkdownBlocks, tokenizeInline, isSafeHttpUrl, VIDEO_EMBED_SANDBOX } from './markdown';
+import {
+  createEmailAuthSession,
+  createGoogleAuthSession,
+  createGuestAuthSession,
+  createPhoneAuthSession,
+  formatPhoneDisplay,
+  loginLocalPasswordAccount,
+  parseStoredAuthSession,
+  parseStoredLocalEmailAccounts,
+  registerLocalPasswordAccount,
+  shouldBypassAuthGate,
+  validateEmailAuthInput,
+  validateEmailPasswordInput,
+  validatePhoneAuthInput,
+} from './authSession';
 import {
   detectGameDimensionTag,
   injectArcadeBridgeHtml,
@@ -42,6 +57,7 @@ import {
   isEmbeddableIframeResponse,
   isValidGameForgeResponse,
   isValidWebsiteBuilderResponse,
+  LOID_CORE_IDENTITY,
   normalizeGameForgeResponse,
   normalizeWebsiteBuilderResponse,
   parseCustomProviders,
@@ -53,10 +69,18 @@ import {
   validateAndNormalizeMessages,
 } from '../../server/aiService';
 import {
+  extractSiteSlugFromPath,
   extractSiteTitleFromHtml,
   prepareHostedSiteHtml,
+  renderSiteNotFoundHtml,
   sanitizeSiteSlug,
 } from '../../server/siteHosting';
+import {
+  buildPreviewSrcDoc,
+  mergePublishedSiteLists,
+  parseStoredPublishedSites,
+  sanitizeClientSlug,
+} from './siteStorage';
 import {
   BUILTIN_AI_MODELS,
   BUILTIN_VOICE_CONFIG,
@@ -64,6 +88,7 @@ import {
   LOID_VOICES,
   OBITOTECH_CATALOG_ITEMS,
   OMEGATECH_CATALOG_ITEMS,
+  sanitizePublicCatalogEndpoint,
   UNIFIED_CATALOG_ITEMS,
 } from '../../server/apisConfig';
 import {
@@ -72,7 +97,7 @@ import {
   pcm16Base64ToFloat32,
 } from './voiceAudio';
 
-test('Unified OmegaTech + ObitoTech catalog, Nano Banana, Veo, and male voices are configured without Pollinations or NSFW', () => {
+test('Unified LOID Core + Neural catalog, Nano Banana, Veo, and male voices are configured without Pollinations or NSFW', () => {
   assert.ok(OBITOTECH_CATALOG_ITEMS.length >= 120);
   assert.ok(OMEGATECH_CATALOG_ITEMS.length >= 450);
   assert.ok(UNIFIED_CATALOG_ITEMS.length >= 580);
@@ -297,7 +322,7 @@ test('validateAndNormalizeMessages enriches messages with vision, OCR images, an
   }
 });
 
-test('extractObitoTechReply handles Duck OpenAI, OmegaTech answer, ignores echoed message, and validates Game Forge + embeds', () => {
+test('extractObitoTechReply handles Duck OpenAI and Core answer formats, ignores echoed message, and validates Game Forge + embeds', () => {
   assert.equal(
     extractObitoTechReply({ choices: [{ message: { content: 'Resposta Duck' } }] }),
     'Resposta Duck'
@@ -307,8 +332,8 @@ test('extractObitoTechReply handles Duck OpenAI, OmegaTech answer, ignores echoe
     'Oi! Tudo bem?'
   );
   assert.equal(
-    extractObitoTechReply({ success: true, answer: 'Visão OmegaTech OK' }),
-    'Visão OmegaTech OK'
+    extractObitoTechReply({ success: true, answer: 'Visão Core OK' }),
+    'Visão Core OK'
   );
   assert.equal(
     extractObitoTechReply({ success: true, message: 'Prompt ecoado do usuario', answer: '' }),
@@ -688,7 +713,7 @@ test('resilient website and game builders produce valid HTML5 for sites and 2D/3
   assert.equal(hasValidInlineScripts(siteHtml), true);
 });
 
-test('OmegaTech -=-n-- newline unescaping and JS syntax validation block corrupted HTML/JS output', () => {
+test('Core -=-n-- newline unescaping and JS syntax validation block corrupted HTML/JS output', () => {
   const escaped = {
     success: true,
     answer: '```html:index.html-=-n--<!DOCTYPE html>-=-n--<html><body><script>const x = 1;</script></body></html>-=-n--```',
@@ -706,3 +731,211 @@ test('OmegaTech -=-n-- newline unescaping and JS syntax validation block corrupt
   assert.equal(hasValidInlineScripts(truncatedJsSite), false);
   assert.equal(isValidWebsiteBuilderResponse(truncatedJsSite), false);
 });
+
+test('site hosting path parsing, client storage merge, and anti-flash preview helpers work reliably', () => {
+  assert.equal(extractSiteSlugFromPath('/s/aurora-cafe'), 'aurora-cafe');
+  assert.equal(extractSiteSlugFromPath('/s/Cafeteria%20Aurora/'), 'cafeteria-aurora');
+  assert.equal(extractSiteSlugFromPath('/api/sites'), null);
+  assert.equal(sanitizeClientSlug('Aurora Café 2026!'), 'aurora-cafe-2026');
+
+  const notFound = renderSiteNotFoundHtml('aurora-cafe');
+  assert.match(notFound, /\/s\/aurora-cafe/);
+  assert.match(notFound, /Voltar ao LOID Studios/);
+
+  const rawSite = '<!DOCTYPE html><html><head><title>Teste</title></head><body><h1>Oi</h1></body></html>';
+  const prepared = prepareHostedSiteHtml(rawSite, 'Teste');
+  assert.match(prepared, /loid-site-base/);
+
+  const srcDoc = buildPreviewSrcDoc(rawSite);
+  assert.match(srcDoc, /loid-preview-anti-flash/);
+
+  const parsedLocal = parseStoredPublishedSites(
+    JSON.stringify([
+      {
+        slug: 'aurora-cafe',
+        title: 'Aurora Local',
+        html: '<h1>Aurora</h1>',
+        url: '/s/aurora-cafe',
+        createdAt: 10,
+        updatedAt: 20,
+      },
+    ])
+  );
+  assert.equal(parsedLocal.length, 1);
+
+  const merged = mergePublishedSiteLists(
+    [
+      {
+        slug: 'aurora-cafe',
+        title: 'Aurora Server',
+        url: '/s/aurora-cafe',
+        updatedAt: 30,
+      },
+      {
+        slug: 'brasa-prime',
+        title: 'Brasa Prime',
+        url: '/s/brasa-prime',
+        updatedAt: 25,
+      },
+    ],
+    parsedLocal
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].slug, 'aurora-cafe');
+  assert.equal(merged[0].title, 'Aurora Server');
+  assert.equal(merged[0].html, '<h1>Aurora</h1>');
+
+  const coffeeSite = buildResilientWebsiteHtml('site cafeteria artesanal', []);
+  assert.match(coffeeSite, /loid-site-base/);
+  assert.match(coffeeSite, /data:image\/svg\+xml/);
+  assert.equal(hasValidInlineScripts(coffeeSite), true);
+});
+
+test('authSession validates email, phone, guest sessions, localStorage parsing, and autostart bypass', () => {
+  const badEmail = validateEmailAuthInput('invalido');
+  assert.equal(badEmail.ok, false);
+
+  const okEmail = createEmailAuthSession('Iago.Oliveira@Example.COM', 'Iago Oliveira');
+  assert.equal(okEmail.ok, true);
+  if (okEmail.ok) {
+    assert.equal(okEmail.session.method, 'email');
+    assert.equal(okEmail.session.identifier, 'iago.oliveira@example.com');
+    assert.equal(okEmail.session.displayName, 'Iago Oliveira');
+  }
+
+  const badPhone = validatePhoneAuthInput('12345');
+  assert.equal(badPhone.ok, false);
+  assert.equal(formatPhoneDisplay('11987654321'), '(11) 98765-4321');
+
+  const okPhone = createPhoneAuthSession('(11) 98765-4321', '');
+  assert.equal(okPhone.ok, true);
+  if (okPhone.ok) {
+    assert.equal(okPhone.session.method, 'phone');
+    assert.equal(okPhone.session.identifier, '(11) 98765-4321');
+    assert.equal(okPhone.session.displayName, 'LOID 4321');
+  }
+
+  const guest = createGuestAuthSession('');
+  assert.equal(guest.method, 'guest');
+  assert.equal(guest.displayName, 'Convidado');
+
+  const reparsed = parseStoredAuthSession(JSON.stringify(guest));
+  assert.ok(reparsed);
+  assert.equal(reparsed?.method, 'guest');
+  assert.equal(parseStoredAuthSession('{bad-json'), null);
+  assert.equal(parseStoredAuthSession(JSON.stringify({ method: 'unknown', displayName: 'x' })), null);
+
+  assert.equal(shouldBypassAuthGate('?autostart=1'), true);
+  assert.equal(shouldBypassAuthGate('?foo=bar'), false);
+});
+
+test('Google auth session and Email+Password salted PBKDF2 registration & verification work securely', async () => {
+  const googleSession = createGoogleAuthSession({
+    uid: 'uid_google_123',
+    email: 'Iago@Gmail.com',
+    displayName: 'Iago Oliveira',
+    photoUrl: 'https://lh3.googleusercontent.com/photo.jpg',
+  });
+  assert.equal(googleSession.method, 'google');
+  assert.equal(googleSession.uid, 'uid_google_123');
+  assert.equal(googleSession.identifier, 'iago@gmail.com');
+
+  const reparsedGoogle = parseStoredAuthSession(JSON.stringify(googleSession));
+  assert.equal(reparsedGoogle?.method, 'google');
+  assert.equal(reparsedGoogle?.uid, 'uid_google_123');
+
+  const shortPwd = validateEmailPasswordInput({
+    email: 'user@loid.ai',
+    password: '123',
+    mode: 'login',
+  });
+  assert.equal(shortPwd.ok, false);
+
+  const mismatchPwd = validateEmailPasswordInput({
+    email: 'user@loid.ai',
+    password: 'secret123',
+    confirmPassword: 'other456',
+    mode: 'register',
+  });
+  assert.equal(mismatchPwd.ok, false);
+
+  const missingLogin = await loginLocalPasswordAccount([], {
+    email: 'user@loid.ai',
+    password: 'secret123',
+  });
+  assert.equal(missingLogin.ok, false);
+
+  const reg = await registerLocalPasswordAccount([], {
+    email: 'Iago@Loid.ai',
+    password: 'secret123',
+    confirmPassword: 'secret123',
+    name: 'Iago',
+  });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+
+  const reparsedAccounts = parseStoredLocalEmailAccounts(JSON.stringify(reg.nextAccounts));
+  assert.equal(reparsedAccounts.length, 1);
+
+  const dup = await registerLocalPasswordAccount(reparsedAccounts, {
+    email: 'iago@loid.ai',
+    password: 'secret123',
+    confirmPassword: 'secret123',
+  });
+  assert.equal(dup.ok, false);
+
+  const wrongPwdLogin = await loginLocalPasswordAccount(reparsedAccounts, {
+    email: 'iago@loid.ai',
+    password: 'wrong_password',
+  });
+  assert.equal(wrongPwdLogin.ok, false);
+
+  const okLogin = await loginLocalPasswordAccount(reparsedAccounts, {
+    email: 'iago@loid.ai',
+    password: 'secret123',
+  });
+  assert.equal(okLogin.ok, true);
+  if (okLogin.ok) {
+    assert.equal(okLogin.session.method, 'email');
+    assert.equal(okLogin.session.identifier, 'iago@loid.ai');
+    assert.equal(okLogin.session.displayName, 'Iago');
+  }
+});
+
+test('VIDEO_EMBED_SANDBOX blocks popups and top-frame redirects while allowing playback scripts', () => {
+  assert.match(VIDEO_EMBED_SANDBOX, /allow-scripts/);
+  assert.match(VIDEO_EMBED_SANDBOX, /allow-same-origin/);
+  assert.equal(VIDEO_EMBED_SANDBOX.includes('allow-popups'), false);
+  assert.equal(VIDEO_EMBED_SANDBOX.includes('allow-popups-to-escape-sandbox'), false);
+  assert.equal(VIDEO_EMBED_SANDBOX.includes('allow-top-navigation'), false);
+});
+
+test('Public models, voices, system prompt, and sanitized catalog expose zero ObitoTech or OmegaTech labels', () => {
+  const forbidden = /obito|omega/i;
+
+  assert.equal(forbidden.test(LOID_CORE_IDENTITY), false);
+  assert.equal(forbidden.test(BUILTIN_VOICE_CONFIG.providerName), false);
+
+  for (const m of BUILTIN_AI_MODELS) {
+    assert.equal(forbidden.test(m.name), false, `Model name leaked vendor: ${m.name}`);
+    assert.equal(forbidden.test(m.providerLabel), false, `Provider label leaked vendor: ${m.providerLabel}`);
+    assert.equal(forbidden.test(m.description), false, `Description leaked vendor: ${m.description}`);
+  }
+
+  for (const v of LOID_VOICES) {
+    assert.equal(forbidden.test(v.label), false, `Voice label leaked vendor: ${v.label}`);
+    assert.equal(forbidden.test(v.description), false, `Voice desc leaked vendor: ${v.description}`);
+  }
+
+  const sanitized = UNIFIED_CATALOG_ITEMS.map(sanitizePublicCatalogEndpoint);
+  assert.equal(sanitized.length, UNIFIED_CATALOG_ITEMS.length);
+  for (const ep of sanitized) {
+    assert.ok(ep.source === 'core' || ep.source === 'neural');
+    assert.equal(forbidden.test(ep.name), false, `Catalog name leaked vendor: ${ep.name}`);
+    assert.equal(forbidden.test(ep.desc), false, `Catalog desc leaked vendor: ${ep.desc}`);
+    for (const p of ep.params) {
+      assert.equal(forbidden.test(p.h), false, `Catalog param hint leaked vendor: ${p.h}`);
+    }
+  }
+});
+

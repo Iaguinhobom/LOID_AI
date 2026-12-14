@@ -5,17 +5,21 @@ import {
   Menu,
   MessageSquare,
   Mic,
+  Plus,
   Search,
-  SlidersHorizontal,
   Sparkles,
   TerminalSquare,
 } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiHubModal } from './components/ApiHubModal';
 import { ArtifactsView } from './components/ArtifactsView';
+import { AuthGateModal } from './components/AuthGateModal';
 import { CommandPalette } from './components/CommandPalette';
 import { Composer } from './components/Composer';
 import { FileWorkspaceModal } from './components/FileWorkspaceModal';
+import { HostedSiteViewer } from './components/HostedSiteViewer';
 import { ImageLightbox } from './components/ImageLightbox';
 import { LoidSelect } from './components/LoidSelect';
 import { MessageList } from './components/MessageList';
@@ -25,6 +29,18 @@ import { Sidebar } from './components/Sidebar';
 import { TerminalStudioView } from './components/TerminalStudioView';
 import { VoiceModeModal } from './components/VoiceModeModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { auth, syncUserProfileToFirestore } from './firebase';
+import {
+  AUTH_SESSION_STORAGE_KEY,
+  createEmailAuthSession,
+  createGoogleAuthSession,
+  createGuestAuthSession,
+  parseStoredAuthSession,
+  shouldBypassAuthGate,
+  type LoidAuthSession,
+} from './utils/authSession';
+import { signOutFirebaseSession } from './utils/firebaseAuth';
+import { sanitizeClientSlug } from './utils/siteStorage';
 import type {
   AppSettings,
   AppViewTab,
@@ -69,7 +85,7 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'omega-gpt-4o-mini',
     name: 'GPT-4o Mini Vision',
     model: 'gpt-4o-mini',
-    providerLabel: 'OmegaTech · Vision',
+    providerLabel: 'LOID · Vision',
     badge: 'Padrão',
     description: 'Leitura visual real de imagens, objetos, símbolos e letras, além de respostas rápidas.',
     supportsVision: true,
@@ -80,7 +96,7 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'omega-deepseek',
     name: 'DeepSeek V3.2',
     model: 'deepseek-v3.2',
-    providerLabel: 'OmegaTech · DeepSeek',
+    providerLabel: 'LOID · DeepSeek',
     badge: 'Código & Lógica',
     description: 'Excelente para programação, criação/edição de arquivos e raciocínio analítico.',
     supportsVision: true,
@@ -89,9 +105,9 @@ const FALLBACK_MODELS: LoidModelOption[] = [
   },
   {
     id: 'omega-claude',
-    name: 'Claude Haiku (OmegaTech)',
+    name: 'Claude Haiku',
     model: 'claude',
-    providerLabel: 'OmegaTech · AI',
+    providerLabel: 'LOID · Neural',
     badge: 'Claude',
     description: 'Escrita natural, refatoração elegante e excelente compreensão de contexto.',
     supportsVision: true,
@@ -102,9 +118,9 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'omega-qwen3-80b',
     name: 'Qwen3 80B',
     model: 'qwen',
-    providerLabel: 'OmegaTech · AI',
+    providerLabel: 'LOID · Core',
     badge: '80B',
-    description: 'Modelo Qwen3 de alta capacidade via OmegaTech.',
+    description: 'Modelo Qwen3 de alta capacidade com excelente fluência em português.',
     supportsVision: true,
     supportsFileReading: true,
     source: 'builtin',
@@ -113,7 +129,7 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'omega-qwen3-coder',
     name: 'Qwen3 Coder (Jogos & Código)',
     model: 'qwen3-coder',
-    providerLabel: 'OmegaTech · Coder',
+    providerLabel: 'LOID · Coder',
     badge: 'Game Forge',
     description: 'Motor especializado em jogos HTML5 2D/3D/Pixel Art, Canvas, Three.js e software complexo.',
     supportsVision: true,
@@ -122,9 +138,9 @@ const FALLBACK_MODELS: LoidModelOption[] = [
   },
   {
     id: 'omega-gemini2',
-    name: 'Gemini 2.0 (OmegaTech)',
+    name: 'Gemini 2.0',
     model: 'gemini2',
-    providerLabel: 'OmegaTech · AI',
+    providerLabel: 'LOID · Gemini',
     badge: 'Gemini 2.0',
     description: 'Versátil para arquitetura de sistemas, jogos interativos e respostas avançadas.',
     supportsVision: true,
@@ -135,7 +151,7 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'nano-banana',
     name: 'Nano Banana (Imagem)',
     model: 'nano-banana-pro',
-    providerLabel: 'OmegaTech · Nano Banana',
+    providerLabel: 'LOID · Nano Banana',
     badge: 'Imagens',
     description: 'Geração de imagens em alta definição com Nano Banana Pro.',
     supportsVision: false,
@@ -146,7 +162,7 @@ const FALLBACK_MODELS: LoidModelOption[] = [
     id: 'veo3-video',
     name: 'Veo (Vídeo IA)',
     model: 'veo-ai',
-    providerLabel: 'OmegaTech · Veo',
+    providerLabel: 'LOID · Veo',
     badge: 'Vídeos',
     description: 'Geração de vídeos MP4 com som direto de comandos de texto.',
     supportsVision: false,
@@ -197,13 +213,13 @@ const FALLBACK_PRESETS: PresetOption[] = [
 ];
 
 const FALLBACK_VOICES: VoiceOption[] = [
-  { id: 'confident-male', label: 'LOID Masculino (Firme)', description: 'Voz masculina padrão (OmegaTech Neural)', gender: 'male' },
-  { id: 'serious-male', label: 'LOID Masculino (Sério)', description: 'Tom masculino mais profundo (OmegaTech Neural)', gender: 'male' },
+  { id: 'confident-male', label: 'LOID Masculino (Firme)', description: 'Voz masculina padrão (LOID Neural)', gender: 'male' },
+  { id: 'serious-male', label: 'LOID Masculino (Sério)', description: 'Tom masculino mais profundo (LOID Neural)', gender: 'male' },
   { id: 'normal-male', label: 'LOID Masculino (Natural)', description: 'Voz masculina equilibrada', gender: 'male' },
-  { id: 'daniel', label: 'Daniel (Masculino)', description: 'Voz masculina firme e natural (ObitoTech)', gender: 'male' },
-  { id: 'troy', label: 'Troy (Masculino Grave)', description: 'Timbre grave, calmo e assertivo', gender: 'male' },
-  { id: 'austin', label: 'Austin (Masculino Ágil)', description: 'Ritmo ágil e conversacional', gender: 'male' },
-  { id: 'pt', label: 'Brasil Clássico (PT)', description: 'Voz clássica em português brasileiro', gender: 'neutral' },
+  { id: 'daniel', label: 'Daniel (Masculino)', description: 'Voz masculina firme e natural (LOID Orpheus)', gender: 'male' },
+  { id: 'troy', label: 'Troy (Masculino Grave)', description: 'Timbre grave, calmo e assertivo (LOID Orpheus)', gender: 'male' },
+  { id: 'austin', label: 'Austin (Masculino Ágil)', description: 'Ritmo ágil e conversacional (LOID Orpheus)', gender: 'male' },
+  { id: 'pt', label: 'Brasil Clássico (PT)', description: 'Voz clássica em português brasileiro (LOID Core)', gender: 'neutral' },
 ];
 
 interface ToastItem {
@@ -212,7 +228,54 @@ interface ToastItem {
   tone: 'error' | 'info';
 }
 
+function getHostedRouteSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  const match = /^\/s\/([^/?#]+)/i.exec(window.location.pathname);
+  if (!match?.[1]) return null;
+  try {
+    return sanitizeClientSlug(decodeURIComponent(match[1])) || 'meu-site';
+  } catch {
+    return sanitizeClientSlug(match[1]) || 'meu-site';
+  }
+}
+
+const TAB_ORDER: Record<AppViewTab, number> = {
+  chat: 0,
+  projects: 1,
+  terminal: 2,
+  artifacts: 3,
+};
+
+const VIEW_TRANSITION_VARIANTS = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    x: dir * 24,
+    scale: 0.988,
+    filter: 'blur(4px)',
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+    scale: 1,
+    filter: 'blur(0px)',
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: dir * -20,
+    scale: 0.988,
+    filter: 'blur(3px)',
+  }),
+};
+
 export default function App() {
+  const hostedRouteSlug = getHostedRouteSlug();
+  if (hostedRouteSlug) {
+    return <HostedSiteViewer slug={hostedRouteSlug} />;
+  }
+  return <LoidWorkspaceApp />;
+}
+
+function LoidWorkspaceApp() {
   const [conversations, setConversations] = useState<Conversation[]>(() =>
     parseStoredConversations(localStorage.getItem(HISTORY_STORAGE_KEY))
   );
@@ -228,7 +291,16 @@ export default function App() {
   );
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppViewTab>('chat');
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   const [activeWorkspaceFileId, setActiveWorkspaceFileId] = useState<string | null>(null);
+
+  const navigateToTab = useCallback(
+    (nextTab: AppViewTab) => {
+      setTabDirection(TAB_ORDER[nextTab] >= TAB_ORDER[activeTab] ? 1 : -1);
+      setActiveTab(nextTab);
+    },
+    [activeTab]
+  );
 
   const [models, setModels] = useState<LoidModelOption[]>(FALLBACK_MODELS);
   const [modes, setModes] = useState<ModeOption[]>(FALLBACK_MODES);
@@ -244,6 +316,23 @@ export default function App() {
   const [fileAttachments, setFileAttachments] = useState<ChatFileAttachment[]>([]);
   const [readingFilesCount, setReadingFilesCount] = useState(0);
   const [isStreaming, setIsStreaming] = useState(false);
+
+  const [authSession, setAuthSession] = useState<LoidAuthSession | null>(() => {
+    const stored = parseStoredAuthSession(localStorage.getItem(AUTH_SESSION_STORAGE_KEY));
+    if (stored) return stored;
+    if (typeof window !== 'undefined' && shouldBypassAuthGate(window.location.search)) {
+      return createGuestAuthSession(settings.userName);
+    }
+    return null;
+  });
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
+    const stored = parseStoredAuthSession(localStorage.getItem(AUTH_SESSION_STORAGE_KEY));
+    if (stored) return false;
+    if (typeof window !== 'undefined' && shouldBypassAuthGate(window.location.search)) {
+      return false;
+    }
+    return true;
+  });
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -350,6 +439,18 @@ export default function App() {
   }, [projects]);
 
   useEffect(() => {
+    try {
+      if (authSession) {
+        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(authSession));
+      } else {
+        localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [authSession]);
+
+  useEffect(() => {
     if (activeConversation) {
       setSelectedModel(migrateLegacyModelId(activeConversation.model));
       if (activeConversation.mode) {
@@ -358,6 +459,39 @@ export default function App() {
     }
   }, [activeConversation]);
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!firebaseUser) return;
+      const isGoogle = firebaseUser.providerData.some((p) => p.providerId === 'google.com');
+      let hydrated: LoidAuthSession | null = null;
+      if (isGoogle) {
+        hydrated = createGoogleAuthSession({
+          uid: firebaseUser.uid,
+          email: firebaseUser.email || `${firebaseUser.uid}@google.user`,
+          displayName: firebaseUser.displayName,
+          photoUrl: firebaseUser.photoURL,
+        });
+      } else if (firebaseUser.email) {
+        const res = createEmailAuthSession(
+          firebaseUser.email,
+          firebaseUser.displayName || '',
+          firebaseUser.uid
+        );
+        if (res.ok) hydrated = res.session;
+      }
+      if (!hydrated) return;
+      setAuthSession((prev) => {
+        if (prev && prev.uid === hydrated!.uid && prev.method === hydrated!.method) {
+          return prev;
+        }
+        return hydrated;
+      });
+      setAuthModalOpen(false);
+      void syncUserProfileToFirestore(firebaseUser.uid, hydrated).catch(() => {});
+    });
+    return () => unsubscribe();
+  }, []);
+
   const handleNewChat = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -365,13 +499,13 @@ export default function App() {
       setIsStreaming(false);
     }
     setActiveId(null);
-    setActiveTab('chat');
+    navigateToTab('chat');
     setInputValue('');
     setAttachments([]);
     setFileAttachments([]);
     setSelectedModel(settings.defaultModel);
     setSelectedMode(settings.defaultMode);
-  }, [settings.defaultMode, settings.defaultModel]);
+  }, [navigateToTab, settings.defaultMode, settings.defaultModel]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -380,7 +514,7 @@ export default function App() {
         setCommandPaletteOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        setActiveTab('terminal');
+        navigateToTab('terminal');
       } else if (e.key === 'Escape') {
         setCommandPaletteOpen(false);
         setLightboxImage(null);
@@ -388,11 +522,47 @@ export default function App() {
         setApiHubOpen(false);
         setFileWorkspaceOpen(false);
         setMobileSidebarOpen(false);
+        if (authSession) {
+          setAuthModalOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authSession, navigateToTab]);
+
+  const handleAuthenticated = useCallback(
+    (session: LoidAuthSession) => {
+      setAuthSession(session);
+      setAuthModalOpen(false);
+      if (session.displayName.trim() && (session.method !== 'guest' || !settings.userName.trim())) {
+        setSettings((prev) => ({
+          ...prev,
+          userName: session.displayName,
+        }));
+      }
+      showToast(
+        session.method === 'guest'
+          ? `Conectado como Convidado (${session.displayName}).`
+          : `Bem-vindo, ${session.displayName}!`,
+        'info'
+      );
+    },
+    [settings.userName, showToast]
+  );
+
+  const handleOpenAuthModal = useCallback(() => {
+    setAuthModalOpen(true);
   }, []);
+
+  const handleSignOut = useCallback(() => {
+    void signOutFirebaseSession();
+    setAuthSession(null);
+    setSettingsOpen(false);
+    setMobileSidebarOpen(false);
+    setAuthModalOpen(true);
+    showToast('Sessão encerrada.', 'info');
+  }, [showToast]);
 
   const handleAddFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -728,7 +898,7 @@ export default function App() {
         setFileAttachments([]);
       }
 
-      setActiveTab('chat');
+      navigateToTab('chat');
       await runAssistantStream(targetConvId, nextHistory, selectedModel, selectedMode);
     },
     [
@@ -740,6 +910,7 @@ export default function App() {
       inputValue,
       isReadingMedia,
       isStreaming,
+      navigateToTab,
       runAssistantStream,
       selectedMode,
       selectedModel,
@@ -953,6 +1124,7 @@ export default function App() {
   );
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex h-[100dvh] w-full overflow-hidden bg-[#08080C] text-[#F3F2F4]">
       <Sidebar
         conversations={conversations}
@@ -960,28 +1132,30 @@ export default function App() {
         isOpenMobile={mobileSidebarOpen}
         totalCatalogEndpoints={health?.totalCatalogEndpoints}
         workspaceFilesCount={workspaceFiles.length}
+        authSession={authSession}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNewChat={handleNewChat}
         onSelectConversation={(id) => {
           setActiveId(id);
-          setActiveTab('chat');
+          navigateToTab('chat');
         }}
         onTogglePinConversation={handleTogglePinConversation}
         onDeleteConversation={handleDeleteConversation}
         onClearHistory={handleClearHistory}
         onOpenApiHub={() => setApiHubOpen(true)}
-        onOpenFileWorkspace={() => setActiveTab('terminal')}
+        onOpenFileWorkspace={() => navigateToTab('terminal')}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAuth={handleOpenAuthModal}
       />
 
       <main className="loid-ambient-canvas flex min-w-0 flex-1 flex-col">
-        <header className="loid-glass relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-3 sm:h-14 sm:gap-3 sm:px-6">
+        <header className="loid-glass relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/[0.1] px-3 sm:h-14 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Abrir barra lateral"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] lg:hidden"
+              className="loid-liquid-btn grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#D8D8E0] hover:text-[#F3F2F4] lg:hidden"
             >
               <Menu className="h-4.5 w-4.5" />
             </button>
@@ -1009,7 +1183,7 @@ export default function App() {
               onClick={() => setCommandPaletteOpen(true)}
               aria-label="Busca rápida e comandos"
               title="Busca rápida (⌘K)"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-[#F3F2F4] sm:h-10 sm:w-auto sm:px-2.5 sm:flex sm:items-center sm:gap-1.5"
+              className="loid-liquid-btn grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#D8D8E0] hover:text-[#F3F2F4] sm:h-10 sm:w-auto sm:px-2.5 sm:flex sm:items-center sm:gap-1.5"
             >
               <Search className="h-3.5 w-3.5 text-[#E05267]" />
               <kbd className="hidden rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-[10px] text-[#9693A0] sm:inline">
@@ -1042,7 +1216,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Modo de resposta"
-              className="hidden items-center rounded-xl border border-white/[0.08] bg-black/30 p-0.5 sm:flex"
+              className="loid-glass hidden items-center rounded-xl p-0.5 sm:flex"
             >
               {modes.map((m) => {
                 const active = selectedMode === m.id;
@@ -1052,9 +1226,9 @@ export default function App() {
                     type="button"
                     title={m.description}
                     onClick={() => handleChangeMode(m.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all whitespace-nowrap ${
                       active
-                        ? 'bg-[#C83249] text-white'
+                        ? 'loid-liquid-accent text-white'
                         : 'text-[#9693A0] hover:text-[#F3F2F4]'
                     }`}
                   >
@@ -1069,7 +1243,7 @@ export default function App() {
               onClick={() => setApiHubOpen(true)}
               aria-label="Abrir Central de APIs"
               title="Central de APIs (590+)"
-              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:border-[#C83249]/45 hover:bg-white/[0.08] hover:text-[#F3F2F4] md:inline-flex"
+              className="loid-liquid-btn hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4] md:inline-flex"
             >
               <Compass className="h-3.5 w-3.5 text-[#E05267]" />
               <span>APIs</span>
@@ -1079,99 +1253,147 @@ export default function App() {
               type="button"
               onClick={() => setVoiceModeOpen(true)}
               aria-label="Abrir Modo de Voz"
-              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#C83249]/40 bg-[#C83249]/14 px-3 text-xs font-semibold text-[#F3F2F4] transition-colors hover:bg-[#C83249]/24 md:inline-flex"
+              className="loid-liquid-accent hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#F3F2F4] md:inline-flex"
             >
-              <Mic className="h-3.5 w-3.5 text-[#E05267]" />
+              <Mic className="h-3.5 w-3.5 text-white" />
               <span>Voz</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Abrir configurações"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] focus-visible:outline-2 focus-visible:outline-[#C83249] sm:h-10 sm:w-10"
+              onClick={handleNewChat}
+              aria-label="Nova conversa"
+              title="Nova conversa"
+              className="loid-liquid-btn flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-[#F3F2F4] focus-visible:outline-2 focus-visible:outline-[#C83249] sm:h-10 sm:px-3"
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <Plus className="h-4 w-4 text-[#E05267]" />
+              <span className="hidden xl:inline whitespace-nowrap">Nova conversa</span>
             </button>
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {activeTab === 'projects' && (
-            <ProjectsView
-              projects={projects}
-              conversations={conversations}
-              activeProjectId={activeProjectId}
-              onSaveProjects={setProjects}
-              onSelectProject={setActiveProjectId}
-              onStartChatInProject={(projectId) => {
-                setActiveProjectId(projectId);
-                setActiveId(null);
-                setActiveTab('chat');
-              }}
-              onOpenConversation={(convId) => {
-                setActiveId(convId);
-                setActiveTab('chat');
-              }}
-            />
-          )}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <AnimatePresence mode="wait" custom={tabDirection} initial={false}>
+            {activeTab === 'projects' && (
+              <motion.div
+                key="tab-projects"
+                custom={tabDirection}
+                variants={VIEW_TRANSITION_VARIANTS}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+              >
+                <ProjectsView
+                  projects={projects}
+                  conversations={conversations}
+                  activeProjectId={activeProjectId}
+                  onSaveProjects={setProjects}
+                  onSelectProject={setActiveProjectId}
+                  onStartChatInProject={(projectId) => {
+                    setActiveProjectId(projectId);
+                    setActiveId(null);
+                    navigateToTab('chat');
+                  }}
+                  onOpenConversation={(convId) => {
+                    setActiveId(convId);
+                    navigateToTab('chat');
+                  }}
+                />
+              </motion.div>
+            )}
 
-          {activeTab === 'terminal' && (
-            <TerminalStudioView
-              files={workspaceFiles}
-              activeFileId={activeWorkspaceFileId}
-              onSelectFile={setActiveWorkspaceFileId}
-              onSaveFiles={setWorkspaceFiles}
-              onAskLoidToEdit={(file, instr) => {
-                setActiveTab('chat');
-                handleAskLoidToEdit(file, instr);
-              }}
-            />
-          )}
+            {activeTab === 'terminal' && (
+              <motion.div
+                key="tab-terminal"
+                custom={tabDirection}
+                variants={VIEW_TRANSITION_VARIANTS}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+              >
+                <TerminalStudioView
+                  files={workspaceFiles}
+                  activeFileId={activeWorkspaceFileId}
+                  onSelectFile={setActiveWorkspaceFileId}
+                  onSaveFiles={setWorkspaceFiles}
+                  onAskLoidToEdit={(file, instr) => {
+                    navigateToTab('chat');
+                    handleAskLoidToEdit(file, instr);
+                  }}
+                />
+              </motion.div>
+            )}
 
-          {activeTab === 'artifacts' && (
-            <ArtifactsView
-              artifacts={artifacts}
-              onOpenFile={(filename, language, code) => {
-                handleOpenFileInWorkspace(filename, language, code);
-                setActiveTab('terminal');
-              }}
-              onOpenImage={setLightboxImage}
-              onOpenConversation={(convId) => {
-                setActiveId(convId);
-                setActiveTab('chat');
-              }}
-            />
-          )}
+            {activeTab === 'artifacts' && (
+              <motion.div
+                key="tab-artifacts"
+                custom={tabDirection}
+                variants={VIEW_TRANSITION_VARIANTS}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+              >
+                <ArtifactsView
+                  artifacts={artifacts}
+                  onOpenFile={(filename, language, code) => {
+                    handleOpenFileInWorkspace(filename, language, code);
+                    navigateToTab('terminal');
+                  }}
+                  onOpenImage={setLightboxImage}
+                  onOpenConversation={(convId) => {
+                    setActiveId(convId);
+                    navigateToTab('chat');
+                  }}
+                />
+              </motion.div>
+            )}
 
-          {activeTab === 'chat' && (
-            !activeConversation || activeConversation.messages.length === 0 ? (
-              <WelcomeScreen
-                userName={settings.userName}
-                activeProjectName={activeProject?.name}
-                totalCatalogEndpoints={health?.totalCatalogEndpoints}
-                models={models}
-                selectedModelId={selectedModel}
-                onSelectModel={handleChangeModel}
-                onSelectPrompt={(prompt) => setInputValue(prompt)}
-                onSendDirectPrompt={(prompt) => handleSend(prompt)}
-                onOpenApiHub={() => setApiHubOpen(true)}
-                onOpenVoiceMode={() => setVoiceModeOpen(true)}
-                onOpenTerminal={() => setActiveTab('terminal')}
-              />
-            ) : (
-              <MessageList
-                messages={activeConversation.messages}
-                isStreaming={isStreaming}
-                voiceName={settings.voiceName}
-                onRetryLast={handleRetryLast}
-                onOpenLightbox={setLightboxImage}
-                onOpenFileInWorkspace={(filename, language, code) => {
-                  handleOpenFileInWorkspace(filename, language, code);
-                }}
-              />
-            )
-          )}
+            {activeTab === 'chat' && (
+              <motion.div
+                key="tab-chat"
+                custom={tabDirection}
+                variants={VIEW_TRANSITION_VARIANTS}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+              >
+                {!activeConversation || activeConversation.messages.length === 0 ? (
+                  <WelcomeScreen
+                    userName={settings.userName}
+                    activeProjectName={activeProject?.name}
+                    totalCatalogEndpoints={health?.totalCatalogEndpoints}
+                    models={models}
+                    selectedModelId={selectedModel}
+                    onSelectModel={handleChangeModel}
+                    onSelectPrompt={(prompt) => setInputValue(prompt)}
+                    onSendDirectPrompt={(prompt) => handleSend(prompt)}
+                    onOpenApiHub={() => setApiHubOpen(true)}
+                    onOpenVoiceMode={() => setVoiceModeOpen(true)}
+                    onOpenTerminal={() => navigateToTab('terminal')}
+                  />
+                ) : (
+                  <MessageList
+                    messages={activeConversation.messages}
+                    isStreaming={isStreaming}
+                    voiceName={settings.voiceName}
+                    onRetryLast={handleRetryLast}
+                    onOpenLightbox={setLightboxImage}
+                    onOpenFileInWorkspace={(filename, language, code) => {
+                      handleOpenFileInWorkspace(filename, language, code);
+                    }}
+                  />
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {activeTab === 'chat' && (
@@ -1203,7 +1425,7 @@ export default function App() {
               onSend={() => handleSend()}
               onStop={handleStopStreaming}
               onOpenVoiceMode={() => setVoiceModeOpen(true)}
-              onOpenTerminal={() => setActiveTab('terminal')}
+              onOpenTerminal={() => navigateToTab('terminal')}
               onOpenApiHub={() => setApiHubOpen(true)}
               onPrefillPrompt={(prefix) => setInputValue(prefix)}
               selectedMode={selectedMode}
@@ -1237,15 +1459,20 @@ export default function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 aria-label={tab.label}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex min-h-[42px] min-w-[64px] flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors ${
-                  active
-                    ? 'bg-white/[0.09] text-[#F3F2F4]'
-                    : 'text-[#9693A0] hover:bg-white/[0.04] hover:text-[#D8D8E0]'
+                onClick={() => navigateToTab(tab.id)}
+                className={`relative flex min-h-[42px] min-w-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors ${
+                  active ? 'text-[#F3F2F4]' : 'text-[#9693A0] hover:text-[#D8D8E0]'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? 'text-[#E05267]' : ''}`} />
-                <span className="text-[11px] font-medium leading-none">{tab.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="loid-dock-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="loid-liquid-btn pointer-events-none absolute inset-0 rounded-xl"
+                  />
+                )}
+                <Icon className={`relative z-10 h-4 w-4 ${active ? 'text-[#E05267]' : ''}`} />
+                <span className="relative z-10 text-[11px] font-medium leading-none">{tab.label}</span>
               </button>
             );
           })}
@@ -1272,6 +1499,12 @@ export default function App() {
         onExportActive={handleExportActive}
         onClearAllHistory={handleClearHistory}
         onOpenApiHub={() => setApiHubOpen(true)}
+        authSession={authSession}
+        onOpenAuth={() => {
+          setSettingsOpen(false);
+          handleOpenAuthModal();
+        }}
+        onSignOut={handleSignOut}
       />
 
       <ApiHubModal
@@ -1308,10 +1541,21 @@ export default function App() {
         selectedModelId={selectedModel}
         onSelectModel={handleChangeModel}
         onNewChat={handleNewChat}
-        onOpenStudios={() => setActiveTab('terminal')}
+        onOpenStudios={() => navigateToTab('terminal')}
         onOpenApiHub={() => setApiHubOpen(true)}
         onOpenVoiceMode={() => setVoiceModeOpen(true)}
         onRunPrompt={(prompt) => handleSend(prompt)}
+      />
+
+      <AuthGateModal
+        isOpen={authModalOpen}
+        canDismiss={Boolean(authSession)}
+        currentSession={authSession}
+        defaultName={settings.userName}
+        onClose={() => {
+          if (authSession) setAuthModalOpen(false);
+        }}
+        onAuthenticated={handleAuthenticated}
       />
 
       {toasts.length > 0 && (
@@ -1334,5 +1578,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }

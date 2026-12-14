@@ -180,7 +180,7 @@ export function WelcomeScreen({
         Crie sites publicados no domínio do LOID, jogos 2D/3D/Pixel Art, filmes em streaming, músicas e imagens em segundos.
       </p>
 
-      {/* Primary Task Suggestions — Fluid Glass cards */}
+      {/* Primary Task Suggestions — Translucent Liquid Glass cards */}
       <div className="mt-2.5 grid w-full grid-cols-1 gap-1.5 sm:mt-3.5 sm:grid-cols-2 sm:gap-2.5">
         {NATURAL_SUGGESTIONS.map((item) => {
           const Icon = item.icon;
@@ -190,9 +190,9 @@ export function WelcomeScreen({
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
               onDoubleClick={() => onSendDirectPrompt(item.prompt)}
-              className="loid-glass group flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C83249]/50 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[54px] sm:px-3.5 sm:py-2.5"
+              className="loid-liquid-btn group flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[54px] sm:px-3.5 sm:py-2.5"
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-[#191923]/80 text-[#E05267] transition-colors group-hover:border-[#C83249]/40 group-hover:bg-[#C83249]/15 sm:h-9 sm:w-9">
+              <span className="loid-glass grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[#E05267] transition-colors group-hover:border-[#C83249]/45 group-hover:bg-[#C83249]/20 sm:h-9 sm:w-9">
                 <Icon className="h-4 w-4" />
               </span>
               <span className="min-w-0 flex-1 text-left">
@@ -208,13 +208,13 @@ export function WelcomeScreen({
         })}
       </div>
 
-      {/* Quick Tools Bar */}
+      {/* Quick Tools Bar — Liquid Glass */}
       <div className="mt-2.5 flex w-full flex-wrap items-center justify-center gap-1.5 sm:mt-3 sm:gap-2">
         {onOpenTerminal && (
           <button
             type="button"
             onClick={onOpenTerminal}
-            className="loid-glass inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#F3F2F4] transition-all hover:border-[#C83249]/50"
+            className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-[#F3F2F4]"
           >
             <TerminalSquare className="h-3.5 w-3.5 text-[#E05267]" />
             <span>LOID Studios</span>
@@ -224,7 +224,7 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={() => onSelectPrompt('cria uma imagem de um guerreiro galáctico vermelho neon')}
-          className="loid-glass inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-all hover:border-[#C83249]/45 hover:text-[#F3F2F4]"
+          className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
         >
           <ImagePlus className="h-3.5 w-3.5 text-[#E05267]" />
           <span>Nano Banana</span>
@@ -233,7 +233,7 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={() => onSelectPrompt('cria um jogo 3D com Three.js de corrida espacial futurista')}
-          className="loid-glass inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-all hover:border-[#C83249]/45 hover:text-[#F3F2F4]"
+          className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
         >
           <Sparkles className="h-3.5 w-3.5 text-[#E05267]" />
           <span>Jogo 3D</span>
@@ -243,7 +243,7 @@ export function WelcomeScreen({
           <button
             type="button"
             onClick={onOpenVoiceMode}
-            className="loid-glass inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-all hover:border-[#C83249]/45 hover:text-[#F3F2F4]"
+            className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
           >
             <Mic className="h-3.5 w-3.5 text-[#E05267]" />
             <span>Voz</span>
@@ -253,9 +253,9 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={onOpenApiHub}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#C83249]/40 bg-[#C83249]/16 px-3 text-xs font-semibold text-[#F3F2F4] backdrop-blur-md transition-colors hover:bg-[#C83249]/28"
+          className="loid-liquid-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-[#F3F2F4]"
         >
-          <Compass className="h-3.5 w-3.5 text-[#E05267]" />
+          <Compass className="h-3.5 w-3.5 text-[#FFD2D9]" />
           <span className="tabular-nums">
             {totalCatalogEndpoints ? `${totalCatalogEndpoints} APIs` : 'Central de APIs'}
           </span>
@@ -264,7 +264,7 @@ export function WelcomeScreen({
 
       {/* Available Models Showcase */}
       {featuredModels.length > 0 && onSelectModel && (
-        <div className="mt-4 w-full border-t border-white/[0.08] pt-3 text-left">
+        <div className="mt-3 w-full border-t border-white/[0.08] pt-2.5 text-left">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-[#D8D8E0]">Modelos disponíveis</h2>
             <span className="text-[11px] tabular-nums text-[#9693A0]">
@@ -280,10 +280,10 @@ export function WelcomeScreen({
                   key={m.id}
                   type="button"
                   onClick={() => onSelectModel(m.id)}
-                  className={`flex min-w-[205px] shrink-0 snap-start flex-col justify-between rounded-xl px-3 py-2 text-left transition-all sm:min-w-0 ${
+                  className={`flex min-w-[205px] shrink-0 snap-start flex-col justify-between rounded-2xl px-3 py-2 text-left transition-all sm:min-w-0 ${
                     active
-                      ? 'loid-glass-elevated border-[#C83249]/65'
-                      : 'loid-glass hover:border-white/[0.18]'
+                      ? 'loid-liquid-accent border-[#C83249]/65'
+                      : 'loid-liquid-btn'
                   }`}
                 >
                   <div>

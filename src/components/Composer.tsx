@@ -245,7 +245,7 @@ export function Composer({
     {
       id: 'apis',
       label: 'Central de APIs (590+)',
-      sub: 'Explorar rotas OmegaTech e ObitoTech',
+      sub: 'Explorar mais de 590 rotas integradas do LOID',
       icon: Compass,
       onClick: () => {
         setToolsOpen(false);
@@ -407,10 +407,10 @@ export function Composer({
                 aria-haspopup="menu"
                 aria-label="Mais ferramentas"
                 title="Mais ferramentas"
-                className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border transition-colors disabled:opacity-45 sm:h-10 sm:w-10 ${
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl disabled:opacity-45 sm:h-10 sm:w-10 ${
                   toolsOpen
-                    ? 'border-[#C83249] bg-[#C83249]/25 text-[#F3F2F4]'
-                    : 'border-white/[0.1] bg-[#191923]/75 text-[#D8D8E0] hover:border-[#C83249]/45 hover:text-[#F3F2F4]'
+                    ? 'loid-liquid-accent text-[#F3F2F4]'
+                    : 'loid-liquid-btn text-[#D8D8E0] hover:text-[#F3F2F4]'
                 }`}
               >
                 <Plus className={`h-4 w-4 transition-transform duration-150 ${toolsOpen ? 'rotate-45' : ''}`} />
@@ -456,7 +456,7 @@ export function Composer({
                 onClick={() => fileInputRef.current?.click()}
                 title="Anexar imagem"
                 aria-label="Anexar imagem"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-[#191923]/75 text-[#E05267] transition-colors hover:border-[#C83249]/45 hover:text-[#F3F2F4] disabled:opacity-45"
+                className="loid-liquid-btn grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#E05267] hover:text-[#F3F2F4] disabled:opacity-45"
               >
                 <ImagePlus className="h-4 w-4" />
               </button>
@@ -467,7 +467,7 @@ export function Composer({
                 onClick={onOpenVoiceMode}
                 title="Conversar por voz"
                 aria-label="Conversar por voz"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.1] bg-[#191923]/75 text-[#E05267] transition-colors hover:border-[#C83249]/45 hover:text-[#F3F2F4] disabled:opacity-45"
+                className="loid-liquid-btn grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#E05267] hover:text-[#F3F2F4] disabled:opacity-45"
               >
                 <Mic className="h-4 w-4" />
               </button>
@@ -479,7 +479,7 @@ export function Composer({
                   onClick={() => setModeMenuOpen((v) => !v)}
                   aria-expanded={modeMenuOpen}
                   aria-label={`Modo de resposta: ${activeModeObj.label}`}
-                  className="inline-flex h-10 items-center gap-1 rounded-xl border border-white/[0.1] bg-[#191923]/75 px-2.5 text-[11px] font-medium text-[#D8D8E0] transition-colors hover:border-[#C83249]/45"
+                  className="loid-liquid-btn inline-flex h-10 items-center gap-1 rounded-xl px-2.5 text-[11px] font-medium text-[#D8D8E0]"
                 >
                   <Zap className="h-3 w-3 text-[#E05267]" />
                   <span>{activeModeObj.shortLabel}</span>

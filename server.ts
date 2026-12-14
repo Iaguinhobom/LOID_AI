@@ -10,8 +10,7 @@ import {
   BUILTIN_VOICE_CONFIG,
   LOID_MODES,
   LOID_VOICES,
-  OBITOTECH_BASE_URL,
-  OMEGATECH_BASE_URL,
+  sanitizePublicCatalogEndpoint,
   UNIFIED_CATALOG_ITEMS,
   UNIFIED_CATEGORY_LABELS,
 } from './server/apisConfig';
@@ -35,12 +34,15 @@ import {
 } from './server/aiService';
 import {
   deleteMemorySite,
+  extractSiteSlugFromPath,
   extractSiteTitleFromHtml,
   getMemorySite,
   listMemorySites,
   prepareHostedSiteHtml,
+  renderSiteNotFoundHtml,
   sanitizeSiteSlug,
   saveMemorySite,
+  toHostedSiteSummary,
   type HostedSiteRecord,
 } from './server/siteHosting';
 import { buildProjectZipBuffer } from './server/devZipExporter';
@@ -101,7 +103,7 @@ async function startServer() {
       ok: true,
       service: 'loid-ai',
       configured: true,
-      engine: 'omegatech-obitotech-unified',
+      engine: 'loid-unified-core',
       keyMode: 'none',
       customProvidersCount: customProviders.length,
       totalCatalogEndpoints: UNIFIED_CATALOG_ITEMS.length,
@@ -136,7 +138,11 @@ async function startServer() {
   app.get('/api/tts/voices', async (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      builtin: BUILTIN_VOICE_CONFIG,
+      builtin: {
+        enabled: BUILTIN_VOICE_CONFIG.enabled,
+        providerName: BUILTIN_VOICE_CONFIG.providerName,
+        defaultVoice: BUILTIN_VOICE_CONFIG.defaultVoice,
+      },
       voices: LOID_VOICES.map(({ id, label, description, gender }) => ({
         id,
         label,
@@ -341,14 +347,19 @@ async function startServer() {
   // Built-in site hosting on LOID's own domain (/s/:slug)
   app.get('/api/sites', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    const sites = listMemorySites().map(({ slug, title, createdAt, updatedAt }) => ({
-      slug,
-      title,
-      url: `/s/${slug}`,
-      createdAt,
-      updatedAt,
-    }));
+    const sites = listMemorySites().map((site) => toHostedSiteSummary(site));
     res.json({ sites });
+  });
+
+  app.get('/api/sites/:slug', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const slug = sanitizeSiteSlug(String(req.params.slug || ''), '');
+    const site = slug ? getMemorySite(slug) : null;
+    if (!site) {
+      res.status(404).json({ ok: false, error: 'Site não encontrado.' });
+      return;
+    }
+    res.json({ ok: true, site: { ...site, url: `/s/${site.slug}` } });
   });
 
   app.post('/api/sites', (req: Request, res: Response) => {
@@ -378,13 +389,7 @@ async function startServer() {
     persistHostedSitesToDisk();
     res.json({
       ok: true,
-      site: {
-        slug: saved.slug,
-        title: saved.title,
-        url: `/s/${saved.slug}`,
-        createdAt: saved.createdAt,
-        updatedAt: saved.updatedAt,
-      },
+      site: toHostedSiteSummary(saved),
     });
   });
 
@@ -395,15 +400,14 @@ async function startServer() {
   });
 
   app.get('/s/:slug', (req: Request, res: Response) => {
-    const slug = sanitizeSiteSlug(String(req.params.slug || ''));
+    const slug = extractSiteSlugFromPath(req.path) || sanitizeSiteSlug(String(req.params.slug || ''));
     const site = getMemorySite(slug);
     if (!site) {
       res
         .status(404)
         .setHeader('Content-Type', 'text/html; charset=utf-8')
-        .send(
-          `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Site não encontrado · LOID</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#08080C;color:#F3F2F4;font-family:system-ui,sans-serif;text-align:center;padding:24px"><div><h1 style="margin:0 0 8px;color:#E05267">Domínio /s/${slug} disponível</h1><p style="margin:0 0 16px;color:#9693A0">Nenhum site publicado neste endereço ainda. Crie e publique pelo LOID Studios.</p><a href="/" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#C83249;color:#fff;text-decoration:none;font-weight:600">Voltar ao LOID AI</a></div></body></html>`
-        );
+        .setHeader('Cache-Control', 'no-store')
+        .send(renderSiteNotFoundHtml(slug));
       return;
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -414,13 +418,8 @@ async function startServer() {
   const handleCatalog = (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
-      baseUrl: OMEGATECH_BASE_URL,
-      gateways: {
-        omegatech: OMEGATECH_BASE_URL,
-        obitotech: OBITOTECH_BASE_URL,
-      },
       categories: UNIFIED_CATEGORY_LABELS,
-      endpoints: UNIFIED_CATALOG_ITEMS,
+      endpoints: UNIFIED_CATALOG_ITEMS.map(sanitizePublicCatalogEndpoint),
     });
   };
 
@@ -432,7 +431,7 @@ async function startServer() {
       path?: string;
       method?: string;
       params?: Record<string, string>;
-      source?: 'obitotech' | 'omegatech';
+      source?: 'obitotech' | 'omegatech' | 'core' | 'neural';
     };
     const result = await executeObitoTechCatalogEndpoint(
       body?.path || '',

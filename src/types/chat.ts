@@ -150,7 +150,7 @@ export interface LightboxImage {
   name: string;
 }
 
-export interface ObitoTechParamSpec {
+export interface LoidApiParamSpec {
   n: string;
   t: string;
   r: boolean;
@@ -159,22 +159,17 @@ export interface ObitoTechParamSpec {
   h: string;
 }
 
-export interface ObitoTechEndpointSpec {
+export interface LoidApiEndpointSpec {
   cat: string;
   name: string;
   path: string;
   method: string;
   desc: string;
-  params: ObitoTechParamSpec[];
-  source?: 'obitotech' | 'omegatech';
+  params: LoidApiParamSpec[];
+  source?: 'core' | 'neural';
 }
 
-export interface ObitoTechCatalogResponse {
-  baseUrl: string;
-  gateways?: {
-    omegatech?: string;
-    obitotech?: string;
-  };
+export interface LoidCatalogResponse {
   categories: Record<string, string>;
-  endpoints: ObitoTechEndpointSpec[];
+  endpoints: LoidApiEndpointSpec[];
 }

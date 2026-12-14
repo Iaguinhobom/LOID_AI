@@ -197,7 +197,7 @@ export function GameArcadePlayer({
               type="button"
               onClick={() => setResetSeed((s) => s + 1)}
               aria-label="Reiniciar jogo"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#191923] px-2 text-[11px] font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4]"
+              className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Reiniciar</span>
@@ -208,10 +208,10 @@ export function GameArcadePlayer({
               onClick={() => setTouchPadOpen((v) => !v)}
               aria-pressed={touchPadOpen}
               aria-label="Alternar controle touch"
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors ${
                 touchPadOpen
-                  ? 'border-[#C83249]/60 bg-[#C83249]/20 text-[#F3F2F4]'
-                  : 'border-white/[0.1] bg-[#191923] text-[#D8D8E0] hover:bg-white/[0.08]'
+                  ? 'loid-liquid-accent text-[#F3F2F4]'
+                  : 'loid-liquid-btn text-[#D8D8E0] hover:text-white'
               }`}
             >
               <Smartphone className="h-3 w-3 text-[#E05267]" />
@@ -222,7 +222,7 @@ export function GameArcadePlayer({
               type="button"
               onClick={() => setFullscreen(true)}
               aria-label="Abrir jogo em tela cheia"
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#C83249] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#D84158]"
+              className="loid-liquid-accent inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold text-white"
             >
               <Maximize2 className="h-3 w-3" />
               <span>Tela Cheia</span>
@@ -233,7 +233,7 @@ export function GameArcadePlayer({
                 type="button"
                 onClick={onShowCode}
                 aria-label="Ver código do jogo"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#191923] px-2 text-[11px] font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08]"
+                className="loid-liquid-btn inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-[#D8D8E0] hover:text-white"
               >
                 <Code2 className="h-3 w-3" />
                 <span>Código</span>
@@ -286,7 +286,7 @@ export function GameArcadePlayer({
               <button
                 type="button"
                 onClick={() => setResetSeed((s) => s + 1)}
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/[0.12] bg-[#191923] px-2.5 text-xs font-medium text-[#F3F2F4]"
+                className="loid-liquid-btn inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[#F3F2F4]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Reiniciar</span>
@@ -294,10 +294,10 @@ export function GameArcadePlayer({
               <button
                 type="button"
                 onClick={() => setTouchPadOpen((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium ${
+                className={`inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium ${
                   touchPadOpen
-                    ? 'border-[#C83249] bg-[#C83249]/20 text-white'
-                    : 'border-white/[0.12] bg-[#191923] text-[#D8D8E0]'
+                    ? 'loid-liquid-accent text-white'
+                    : 'loid-liquid-btn text-[#D8D8E0]'
                 }`}
               >
                 <Smartphone className="h-3.5 w-3.5" />
@@ -307,7 +307,7 @@ export function GameArcadePlayer({
                 <button
                   type="button"
                   onClick={onDownload}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/[0.12] bg-[#191923] px-2.5 text-xs font-medium text-[#F3F2F4]"
+                  className="loid-liquid-btn inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[#F3F2F4]"
                 >
                   <Download className="h-3.5 w-3.5 text-[#E05267]" />
                   <span className="hidden sm:inline">Baixar</span>
@@ -317,7 +317,7 @@ export function GameArcadePlayer({
                 type="button"
                 onClick={() => setFullscreen(false)}
                 aria-label="Sair da tela cheia"
-                className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#C83249] px-3 text-xs font-semibold text-white hover:bg-[#D84158]"
+                className="loid-liquid-accent inline-flex h-9 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white"
               >
                 <Minimize2 className="h-3.5 w-3.5" />
                 <span>Fechar</span>

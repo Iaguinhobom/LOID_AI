@@ -281,7 +281,7 @@ export function MessageList({
                       <button
                         type="button"
                         onClick={() => handleCopy(message.id, message.content)}
-                        className="loid-glass inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
+                        className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
                       >
                         {copiedId === message.id ? (
                           <>
@@ -299,20 +299,20 @@ export function MessageList({
                       <button
                         type="button"
                         onClick={() => handleSpeak(message.id, message.content)}
-                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium whitespace-nowrap shrink-0 ${
                           speakingId === message.id
-                            ? 'border-[#C83249] bg-[#C83249]/20 text-[#F3F2F4]'
-                            : 'loid-glass text-[#D8D8E0] hover:bg-white/[0.08] hover:text-[#F3F2F4]'
+                            ? 'loid-liquid-accent text-[#F3F2F4]'
+                            : 'loid-liquid-btn text-[#D8D8E0] hover:text-[#F3F2F4]'
                         }`}
                       >
                         {speakingId === message.id ? (
                           <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E05267]" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FFD2D9]" />
                             <span>Parar voz</span>
                           </>
                         ) : (
                           <>
-                            <Volume2 className="h-3.5 w-3.5" />
+                            <Volume2 className="h-3.5 w-3.5 text-[#E05267]" />
                             <span>Ouvir</span>
                           </>
                         )}
@@ -324,9 +324,9 @@ export function MessageList({
                     <button
                       type="button"
                       onClick={onRetryLast}
-                      className="loid-glass inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.08] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
+                      className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4] whitespace-nowrap shrink-0"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5 text-[#E05267]" />
                       <span>Regenerar</span>
                     </button>
                   )}

@@ -146,7 +146,7 @@ export function CommandPalette({
         id: 'open-apis',
         group: 'Espaços',
         label: 'Central de APIs (590+)',
-        hint: 'Explorar rotas OmegaTech e ObitoTech',
+        hint: 'Explorar mais de 590 rotas integradas do LOID',
         icon: Compass,
         onExecute: () => {
           onOpenApiHub();
@@ -185,7 +185,7 @@ export function CommandPalette({
         id: `model-${model.id}`,
         group: 'Trocar Modelo de IA',
         label: model.name,
-        hint: model.id === selectedModelId ? 'Ativo agora' : model.providerLabel || 'OmegaTech',
+        hint: model.id === selectedModelId ? 'Ativo agora' : model.providerLabel || 'LOID Core',
         icon: Cpu,
         onExecute: () => {
           onSelectModel(model.id);

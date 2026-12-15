@@ -21,6 +21,7 @@ import {
   buildOpenAIMessages,
   executeObitoTechCatalogEndpoint,
   extractObitoTechReply,
+  executeConnectorAction,
   fetchMediaWithSafeRedirects,
   getAllAvailableModels,
   isAllowedMediaProxyTarget,
@@ -33,16 +34,21 @@ import {
   validateAndNormalizeMessages,
 } from './server/aiService';
 import {
+  HOSTED_SITE_SECURITY_HEADERS,
+  MAX_SITE_VERSIONS,
+  buildHostedSiteZipBytes,
+  createSiteVersionSnapshot,
   deleteMemorySite,
-  extractSiteSlugFromPath,
-  extractSiteTitleFromHtml,
+  extractSiteRouteParts,
   getMemorySite,
   listMemorySites,
-  prepareHostedSiteHtml,
+  normalizeHostedRecord,
   renderSiteNotFoundHtml,
+  resolveHostedAssetResponse,
   sanitizeSiteSlug,
   saveMemorySite,
   toHostedSiteSummary,
+  validateIncomingHostedPayload,
   type HostedSiteRecord,
 } from './server/siteHosting';
 import { buildProjectZipBuffer } from './server/devZipExporter';
@@ -76,7 +82,22 @@ function persistHostedSitesToDisk() {
   }
 }
 
-const PORT = Number(process.env.PORT) || 3000;
+function resolveServerPort(): number {
+  const portArgIdx = process.argv.indexOf('--port');
+  if (portArgIdx !== -1 && process.argv[portArgIdx + 1]) {
+    const val = Number(process.argv[portArgIdx + 1]);
+    if (!isNaN(val) && val > 0) return val;
+  }
+  if (process.env.DEFAULT_APP_PORT) {
+    return Number(process.env.DEFAULT_APP_PORT);
+  }
+  if (process.env.APP_PORT) {
+    return Number(process.env.APP_PORT);
+  }
+  return 3000;
+}
+
+const PORT = resolveServerPort();
 const HOST = '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -344,11 +365,27 @@ async function startServer() {
     }
   });
 
-  // Built-in site hosting on LOID's own domain (/s/:slug)
+  // Built-in multi-file site hosting on LOID's own domain (/s/:slug/*)
+  const localStorageMeta = { durable: true, storageBackend: 'local-disk' as const };
+
   app.get('/api/sites', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    const sites = listMemorySites().map((site) => toHostedSiteSummary(site));
-    res.json({ sites });
+    const sites = listMemorySites().map((site) => toHostedSiteSummary(site, localStorageMeta));
+    res.json({ sites, ...localStorageMeta });
+  });
+
+  app.get('/api/sites/:slug/zip', (req: Request, res: Response) => {
+    const slug = sanitizeSiteSlug(String(req.params.slug || ''), '');
+    const site = slug ? getMemorySite(slug) : null;
+    if (!site) {
+      res.status(404).json({ ok: false, error: 'Site não encontrado.' });
+      return;
+    }
+    const zipBytes = buildHostedSiteZipBytes(site);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${site.slug}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(zipBytes));
   });
 
   app.get('/api/sites/:slug', (req: Request, res: Response) => {
@@ -359,38 +396,104 @@ async function startServer() {
       res.status(404).json({ ok: false, error: 'Site não encontrado.' });
       return;
     }
-    res.json({ ok: true, site: { ...site, url: `/s/${site.slug}` } });
+    const norm = normalizeHostedRecord(site);
+    res.json({
+      ok: true,
+      site: {
+        ...norm,
+        url: `/s/${norm.slug}`,
+        fileCount: norm.files?.length || 1,
+        ...localStorageMeta,
+      },
+    });
   });
 
   app.post('/api/sites', (req: Request, res: Response) => {
-    const body = req.body as { slug?: string; title?: string; html?: string };
-    const rawHtml = typeof body?.html === 'string' ? body.html.trim() : '';
-    if (!rawHtml || rawHtml.length > 2 * 1024 * 1024) {
-      res.status(400).json({ error: 'Código HTML inválido ou acima de 2 MB.' });
+    const validated = validateIncomingHostedPayload((req.body || {}) as Record<string, unknown>);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
       return;
     }
-    const inferredTitle =
-      (typeof body?.title === 'string' && body.title.trim()) ||
-      extractSiteTitleFromHtml(rawHtml, 'Site LOID AI');
-    const slug = sanitizeSiteSlug(
-      typeof body?.slug === 'string' && body.slug.trim() ? body.slug : inferredTitle,
-      `site-${Date.now().toString(36)}`
-    );
+
     const now = Date.now();
-    const existing = getMemorySite(slug);
-    const preparedHtml = prepareHostedSiteHtml(rawHtml, inferredTitle);
+    const existing = getMemorySite(validated.slug);
+    const nextVersions = existing
+      ? [createSiteVersionSnapshot(existing), ...(existing.versions || [])].slice(0, MAX_SITE_VERSIONS)
+      : [];
+
     const saved = saveMemorySite({
-      slug,
-      title: inferredTitle,
-      html: preparedHtml,
+      slug: validated.slug,
+      title: validated.title,
+      projectType: validated.projectType,
+      framework: validated.framework,
+      entrypoint: validated.entrypoint,
+      html: validated.html,
+      files: validated.files,
+      versions: nextVersions,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     });
     persistHostedSitesToDisk();
     res.json({
       ok: true,
-      site: toHostedSiteSummary(saved),
+      site: toHostedSiteSummary(saved, localStorageMeta),
     });
+  });
+
+  app.patch('/api/sites/:slug', (req: Request, res: Response) => {
+    const slug = sanitizeSiteSlug(String(req.params.slug || ''), '');
+    const existing = slug ? getMemorySite(slug) : null;
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'Site não encontrado.' });
+      return;
+    }
+    const body = (req.body || {}) as { title?: string; entrypoint?: string };
+    const nextTitle =
+      typeof body.title === 'string' && body.title.trim()
+        ? body.title.trim().slice(0, 72)
+        : existing.title;
+    const saved = saveMemorySite({
+      ...existing,
+      title: nextTitle,
+      entrypoint:
+        typeof body.entrypoint === 'string' && body.entrypoint.trim()
+          ? body.entrypoint.trim()
+          : existing.entrypoint,
+      updatedAt: Date.now(),
+    });
+    persistHostedSitesToDisk();
+    res.json({ ok: true, site: toHostedSiteSummary(saved, localStorageMeta) });
+  });
+
+  app.post('/api/sites/:slug/restore', (req: Request, res: Response) => {
+    const slug = sanitizeSiteSlug(String(req.params.slug || ''), '');
+    const existing = slug ? getMemorySite(slug) : null;
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'Site não encontrado.' });
+      return;
+    }
+    const versionId = String((req.body as { versionId?: string } | undefined)?.versionId || '').trim();
+    const target = (existing.versions || []).find((v) => v.versionId === versionId);
+    if (!target) {
+      res.status(404).json({ ok: false, error: 'Versão solicitada não encontrada.' });
+      return;
+    }
+    const snapshotOfCurrent = createSiteVersionSnapshot(existing);
+    const nextVersions = [
+      snapshotOfCurrent,
+      ...(existing.versions || []).filter((v) => v.versionId !== versionId),
+    ].slice(0, MAX_SITE_VERSIONS);
+    const saved = saveMemorySite({
+      ...existing,
+      title: target.title,
+      entrypoint: target.entrypoint,
+      html: target.html,
+      files: target.files,
+      versions: nextVersions,
+      updatedAt: Date.now(),
+    });
+    persistHostedSitesToDisk();
+    res.json({ ok: true, site: toHostedSiteSummary(saved, localStorageMeta) });
   });
 
   app.delete('/api/sites/:slug', (req: Request, res: Response) => {
@@ -399,20 +502,37 @@ async function startServer() {
     res.json({ ok: deleted });
   });
 
-  app.get('/s/:slug', (req: Request, res: Response) => {
-    const slug = extractSiteSlugFromPath(req.path) || sanitizeSiteSlug(String(req.params.slug || ''));
-    const site = getMemorySite(slug);
+  app.get(/^\/s(?:\/.*)?$/, (req: Request, res: Response) => {
+    const parts = extractSiteRouteParts(req.path);
+    if (!parts) {
+      res.status(404).set(HOSTED_SITE_SECURITY_HEADERS).type('text/html; charset=utf-8').send(renderSiteNotFoundHtml('meu-site'));
+      return;
+    }
+    if (parts.unsafe) {
+      res.status(400).set(HOSTED_SITE_SECURITY_HEADERS).json({ error: 'Caminho de arquivo inválido.' });
+      return;
+    }
+    const site = getMemorySite(parts.slug);
     if (!site) {
       res
         .status(404)
         .setHeader('Content-Type', 'text/html; charset=utf-8')
-        .setHeader('Cache-Control', 'no-store')
-        .send(renderSiteNotFoundHtml(slug));
+        .set(HOSTED_SITE_SECURITY_HEADERS)
+        .send(renderSiteNotFoundHtml(parts.slug));
       return;
     }
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(site.html);
+    const resolved = resolveHostedAssetResponse(site, parts.subPath);
+    if (!resolved) {
+      res
+        .status(404)
+        .setHeader('Content-Type', 'text/html; charset=utf-8')
+        .set(HOSTED_SITE_SECURITY_HEADERS)
+        .send(renderSiteNotFoundHtml(parts.slug));
+      return;
+    }
+    res.setHeader('Content-Type', resolved.contentType);
+    res.set(HOSTED_SITE_SECURITY_HEADERS);
+    res.send(resolved.content);
   });
 
   const handleCatalog = (_req: Request, res: Response) => {
@@ -444,6 +564,16 @@ async function startServer() {
 
   app.post('/api/apis/run', handleApiRun);
   app.post('/api/obitotech/run', handleApiRun);
+
+  app.post('/api/connectors/execute', async (req: Request, res: Response) => {
+    try {
+      const result = await executeConnectorAction(req.body || {});
+      res.status(result.status || (result.ok ? 200 : 502)).json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao executar conector.';
+      res.status(500).json({ ok: false, status: 500, message });
+    }
+  });
 
   // Voice turn endpoint (Whisper STT + Unified AI with Silent Failover + Male TTS)
   app.post('/api/voice/turn', async (req: Request, res: Response) => {

@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+.loid-sites.json
+.playwright-cli/
+public/assets/aistudio/

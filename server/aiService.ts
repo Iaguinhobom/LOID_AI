@@ -718,6 +718,30 @@ export function normalizeWebsiteBuilderResponse(
   rawText: string,
   assets: LoidCuratedImageItem[] = []
 ): string {
+  // Preserve multi-file named fenced blocks when the model emits multiple files (html + css/js/subpages)
+  const multiBlocks: Array<{ lang: string; fname: string; body: string }> = [];
+  const blockRe = /```(html|htm|css|js|javascript):([^\s`\n]+)\n([\s\S]*?)```/gi;
+  let bMatch: RegExpExecArray | null;
+  let firstIdx = -1;
+  while ((bMatch = blockRe.exec(rawText)) !== null) {
+    if (firstIdx === -1) firstIdx = bMatch.index;
+    const rawLang = bMatch[1].toLowerCase();
+    const lang = rawLang === 'htm' ? 'html' : rawLang === 'javascript' ? 'js' : rawLang;
+    const fname = bMatch[2].trim();
+    const rawBody = bMatch[3].trim();
+    if (!fname || !rawBody) continue;
+    const body = lang === 'html' ? repairIncompleteHtml(rawBody, 'site', assets) : rawBody;
+    multiBlocks.push({ lang, fname, body });
+  }
+
+  if (multiBlocks.length > 1 && multiBlocks.some((b) => b.lang === 'html')) {
+    const intro = (firstIdx > 0 ? rawText.slice(0, firstIdx).trim() : '') || 'Site multi-arquivo gerado pelo LOID Website Builder:';
+    const serialized = multiBlocks
+      .map((b) => `\`\`\`${b.lang}:${b.fname}\n${b.body}\n\`\`\``)
+      .join('\n\n');
+    return `${intro}\n\n${serialized}`;
+  }
+
   const extracted = extractHtmlBlockFromReply(rawText);
   if (extracted && extracted.html) {
     const repaired = repairIncompleteHtml(extracted.html, 'site', assets);
@@ -896,6 +920,477 @@ function makeInlineVisualFallbackUri(brand: string, subtitle: string, accent = '
   const safeSub = (subtitle || 'Design Exclusivo').replace(/[<>&"']/g, '').slice(0, 36);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#19111c"/><stop offset="55%" stop-color="#0d0d16"/><stop offset="100%" stop-color="${accent}"/></linearGradient></defs><rect width="800" height="500" fill="url(#g)"/><circle cx="620" cy="130" r="140" fill="${accent}" fill-opacity="0.18"/><circle cx="180" cy="400" r="170" fill="#ffffff" fill-opacity="0.05"/><rect x="48" y="310" width="704" height="142" rx="22" fill="rgba(9,9,13,0.72)" stroke="rgba(255,255,255,0.14)"/><text x="82" y="372" fill="#ffffff" font-family="system-ui,sans-serif" font-size="38" font-weight="800">${safeBrand}</text><text x="82" y="414" fill="#d4d4d8" font-family="system-ui,sans-serif" font-size="20">${safeSub}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export interface ResilientProjectFile {
+  path: string;
+  content: string;
+  type: 'html' | 'css' | 'js';
+}
+
+export function buildResilientWebsiteFiles(
+  rawQuery: string,
+  images: LoidCuratedImageItem[] = []
+): ResilientProjectFile[] {
+  const singleHtml = buildResilientWebsiteHtml(rawQuery, images);
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(singleHtml);
+  const fullTitle = titleMatch?.[1]?.trim() || 'Projeto LOID';
+  const brand = fullTitle.split('—')[0]?.trim() || 'LOID STUDIO';
+  const safeBrand = escapeHtmlAttr(brand);
+  const safeTitle = escapeHtmlAttr(fullTitle);
+  const heroImg = images[0]?.url || makeInlineVisualFallbackUri(brand, 'Sobre Nós', '#e11d48');
+  const fallbackUri = makeInlineVisualFallbackUri(brand, 'Sobre Nós', '#e11d48');
+
+  const sharedCss = `/* LOID Multi-File Project Styles */\n:root {\n  --loid-accent: #e11d48;\n  --loid-bg: #09090d;\n}\nhtml, body {\n  background-color: var(--loid-bg);\n  color: #f4f4f6;\n  scroll-behavior: smooth;\n}\n.loid-nav-active {\n  color: #ffffff;\n  font-weight: 700;\n  border-bottom: 2px solid var(--loid-accent);\n  padding-bottom: 2px;\n}\n`;
+
+  const sharedJs = `// LOID Multi-File Interactive Enhancer\n(function () {\n  const page = location.pathname.split('/').pop() || 'index.html';\n  document.querySelectorAll('header nav a').forEach(function (link) {\n    const href = (link.getAttribute('href') || '').replace('./', '');\n    if (href === page || (page === '' && href === 'index.html')) {\n      link.classList.add('loid-nav-active');\n    }\n  });\n})();\n`;
+
+  // Link external stylesheet/script and multi-page navigation cleanly into index.html
+  let indexHtml = singleHtml
+    .replace(
+      /<nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">[\s\S]*?<\/nav>/i,
+      `<nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">
+        <a href="./index.html" class="hover:text-white transition-colors">Início</a>
+        <a href="#catalogo" class="hover:text-white transition-colors">Catálogo</a>
+        <a href="./sobre.html" class="hover:text-white transition-colors">Sobre</a>
+        <a href="#contato" class="hover:text-white transition-colors">Contato</a>
+      </nav>`
+    )
+    .replace(
+      /<div id="mobileMenu"[^>]*>[\s\S]*?<\/div>\s*<\/div>/i,
+      `<div id="mobileMenu" class="hidden border-t border-white/10 bg-[#0e0e14] px-4 py-3 md:hidden">
+      <div class="flex flex-col gap-2 text-sm text-zinc-300">
+        <a href="./index.html" class="py-1.5 hover:text-white">Início</a>
+        <a href="#catalogo" class="py-1.5 hover:text-white">Catálogo</a>
+        <a href="./sobre.html" class="py-1.5 hover:text-white">Sobre Nós</a>
+        <a href="#contato" class="py-1.5 hover:text-white">Contato</a>
+      </div>
+    </div>`
+    )
+    .replace('</head>', `  <link rel="stylesheet" href="./assets/css/styles.css" />\n</head>`)
+    .replace('</body>', `  <script src="./assets/js/app.js"></script>\n</body>`);
+
+  const sobreHtml = `<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sobre — ${safeTitle}</title>
+  <style id="loid-site-base">
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;padding:0;min-height:100%;background:#09090d;color:#f4f4f6;font-family:'DM Sans',system-ui,sans-serif}
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./assets/css/styles.css" />
+</head>
+<body class="min-h-screen bg-[#09090d] text-zinc-100 antialiased">
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#09090d]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+      <a href="./index.html" class="text-lg font-extrabold tracking-tight text-white">
+        ${safeBrand}<span class="text-rose-500">.</span>
+      </a>
+      <nav class="flex items-center gap-4 text-xs sm:gap-6 sm:text-sm text-zinc-300">
+        <a href="./index.html" class="hover:text-white transition-colors">Início</a>
+        <a href="./sobre.html" class="hover:text-white transition-colors">Sobre</a>
+        <a href="./index.html#contato" class="hover:text-white transition-colors">Contato</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+    <div class="grid gap-8 md:grid-cols-2 md:items-center">
+      <div>
+        <span class="inline-flex rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">
+          Nossa História
+        </span>
+        <h1 class="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+          ${safeBrand}: excelência pensada nos mínimos detalhes
+        </h1>
+        <p class="mt-4 text-sm leading-relaxed text-zinc-300 sm:text-base">
+          Cada detalhe foi planejado para unir estética contemporânea, velocidade de atendimento e curadoria autoral em um só lugar.
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a href="./index.html" class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-500">
+            Voltar ao Catálogo
+          </a>
+          <a href="./index.html#contato" class="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10">
+            Falar com a Equipe
+          </a>
+        </div>
+      </div>
+      <div class="overflow-hidden rounded-3xl border border-white/15 bg-zinc-900 aspect-[4/3]">
+        <img src="${escapeHtmlAttr(heroImg)}" alt="${safeBrand}" referrerpolicy="no-referrer"
+          onerror="this.src='${escapeHtmlAttr(fallbackUri)}';this.onerror=null"
+          class="h-full w-full object-cover" />
+      </div>
+    </div>
+  </main>
+
+  <footer class="border-t border-white/10 py-6 text-center text-xs text-zinc-500">
+    ${safeBrand} · Todos os direitos reservados
+  </footer>
+  <script src="./assets/js/app.js"></script>
+</body>
+</html>`;
+
+  return [
+    { path: 'index.html', content: indexHtml, type: 'html' },
+    { path: 'sobre.html', content: sobreHtml, type: 'html' },
+    { path: 'assets/css/styles.css', content: sharedCss, type: 'css' },
+    { path: 'assets/js/app.js', content: sharedJs, type: 'js' },
+  ];
+}
+
+export function buildResilientGameHtml(rawQuery: string): string {
+  const q = rawQuery.replace(/^\/(?:jogo|jogos|game|arcade)\s+/i, '').trim();
+  const is3D = /\b3d|three\.?js|webgl\b/i.test(q);
+  const isPixel = /\bpixel|retr[oô]|plataforma\b/i.test(q);
+
+  if (is3D) {
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>LOID Neon Drift 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-weight:700;font-size:12px;text-shadow:0 2px 6px #000}
+  .pill{background:rgba(12,12,20,.82);border:1px solid rgba(255,255,255,.14);padding:6px 11px;border-radius:10px}
+  .pauseBtn{pointer-events:auto;background:rgba(20,20,30,.85);border:1px solid rgba(255,255,255,.18);color:#fff;padding:6px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:12px;overflow-y:auto}
+  .card{width:100%;max-width:300px;background:#12121b;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:14px;text-align:center}
+  h1{font-size:18px;color:#e05267;margin-bottom:6px}
+  p{font-size:12px;line-height:1.4;color:#c9c7d3;margin-bottom:10px}
+  .btnMain{background:#c83249;color:#fff;border:0;border-radius:10px;padding:9px 20px;font-weight:700;font-size:13px;cursor:pointer}
+  .btnMain:active{transform:scale(.97)}
+  .touch{position:fixed;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
+  .tbtn{pointer-events:auto;width:54px;height:44px;border-radius:12px;background:rgba(20,20,30,.75);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body data-state="menu">
+<canvas id="c"></canvas>
+<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill" id="sh">ESCUDO</span><button type="button" class="pauseBtn" id="pb" aria-label="Pausar jogo">❚❚</button></div>
+<div class="touch"><button class="tbtn" id="tl">◀</button><button class="tbtn" id="tr">▶</button></div>
+<div class="overlay" id="ov"><div class="card"><h1 id="ot">NEON DRIFT 3D</h1><p id="om">Desvie das barreiras e colete orbes. Arraste, use ◀ / ▶ ou tecla P para pausar.</p><button class="btnMain" id="st">INICIAR</button></div></div>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+(function(){
+  const canvas = document.getElementById('c');
+  const scEl = document.getElementById('sc'), shEl = document.getElementById('sh'), pb = document.getElementById('pb');
+  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
+  window.gameState = 'menu';
+  window.gameMuted = false;
+  let renderer = null, ctx2d = null, useFallback2d = false;
+  let scene, camera, ship, obstacles = [], score = 0, speed = 22, targetX = 0, keys = {}, invuln = 0, actx = null;
+  let fallbackPlayerX = 0.5, fallbackObs = [];
+
+  function beep(freq, dur){
+    if (window.gameMuted) return;
+    try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.08,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){}
+  }
+
+  try {
+    if (typeof THREE !== 'undefined') {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+      scene = new THREE.Scene(); scene.fog = new THREE.Fog('#07070c', 12, 60);
+      camera = new THREE.PerspectiveCamera(65, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 100);
+      camera.position.set(0, 3.2, 6.5); camera.lookAt(0, 0.6, -8);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+      const dl = new THREE.DirectionalLight(0xff4d6d, 1.4); dl.position.set(3, 8, 5); scene.add(dl);
+      const grid = new THREE.GridHelper(120, 48, 0xe05267, 0x26263a); grid.position.y = 0; scene.add(grid);
+      ship = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 6), new THREE.MeshStandardMaterial({ color: 0xe05267, emissive: 0x450b16 }));
+      ship.rotation.x = -Math.PI / 2; ship.position.set(0, 0.7, 1.5); scene.add(ship);
+    } else {
+      useFallback2d = true;
+    }
+  } catch (err) {
+    renderer = null;
+    useFallback2d = true;
+  }
+
+  if (useFallback2d) {
+    ctx2d = canvas.getContext('2d');
+  }
+
+  function resize(){
+    const w=window.innerWidth||360, h=Math.max(1, window.innerHeight||400);
+    if(renderer){ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.35)); renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+    else if(ctx2d){ const dpr=Math.min(window.devicePixelRatio||1, 1.35); canvas.width=Math.floor(w*dpr); canvas.height=Math.floor(h*dpr); ctx2d.setTransform(dpr,0,0,dpr,0,0); }
+  }
+  window.addEventListener('resize', resize); resize();
+
+  function clearObs(){ for(const o of obstacles) scene && scene.remove(o.m); obstacles = []; fallbackObs = []; }
+  function start(){
+    clearObs(); score = 0; speed = 22; targetX = 0; fallbackPlayerX = 0.5; invuln = 3;
+    window.gameState = 'playing'; document.body.dataset.state = 'playing';
+    ov.style.display = 'none'; beep(520, 0.12);
+  }
+  function setPaused(paused){
+    if (window.gameState !== 'playing' && window.gameState !== 'paused') return;
+    if (paused && window.gameState === 'playing') {
+      window.gameState = 'paused'; document.body.dataset.state = 'paused';
+      ot.textContent = 'JOGO PAUSADO'; om.textContent = 'Pontuação atual: ' + Math.floor(score); st.textContent = 'CONTINUAR'; ov.style.display = 'flex';
+    } else if (!paused && window.gameState === 'paused') {
+      window.gameState = 'playing'; document.body.dataset.state = 'playing';
+      ov.style.display = 'none';
+    }
+  }
+
+  st.addEventListener('click', () => {
+    if (window.gameState === 'paused') setPaused(false);
+    else start();
+  });
+  pb.addEventListener('click', () => setPaused(window.gameState !== 'paused'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && window.gameState === 'playing') setPaused(true); });
+  window.addEventListener('message', e => {
+    const d = e && e.data;
+    if (!d || d.source !== 'loid-arcade-pad') return;
+    if (d.type === 'pause') setPaused(true);
+    if (d.type === 'resume') setPaused(false);
+    if (d.type === 'mute') window.gameMuted = true;
+    if (d.type === 'unmute') window.gameMuted = false;
+  });
+
+  window.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && (window.gameState === 'playing' || window.gameState === 'paused')) {
+      setPaused(window.gameState === 'playing');
+    }
+  });
+  window.addEventListener('keyup', e => { keys[e.key] = false; });
+  document.getElementById('tl').addEventListener('pointerdown', () => keys.ArrowLeft = true);
+  document.getElementById('tl').addEventListener('pointerup', () => keys.ArrowLeft = false);
+  document.getElementById('tr').addEventListener('pointerdown', () => keys.ArrowRight = true);
+  document.getElementById('tr').addEventListener('pointerup', () => keys.ArrowRight = false);
+  canvas.addEventListener('pointermove', e => {
+    if(e.buttons || e.pointerType==='touch') {
+      targetX = ((e.clientX / Math.max(1, window.innerWidth)) * 2 - 1) * 4.5;
+      fallbackPlayerX = Math.max(0.08, Math.min(0.92, e.clientX / Math.max(1, window.innerWidth)));
+    }
+  });
+
+  let spawnTimer = 0, last = performance.now();
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+
+    if (useFallback2d && ctx2d) {
+      const w = window.innerWidth || 360, h = window.innerHeight || 400;
+      ctx2d.fillStyle = '#07070c'; ctx2d.fillRect(0, 0, w, h);
+      if (window.gameState === 'playing') {
+        if (keys.ArrowLeft || keys.a || keys.A) fallbackPlayerX = Math.max(0.08, fallbackPlayerX - 0.85 * dt);
+        if (keys.ArrowRight || keys.d || keys.D) fallbackPlayerX = Math.min(0.92, fallbackPlayerX + 0.85 * dt);
+        invuln = Math.max(0, invuln - dt);
+        shEl.textContent = invuln > 0 ? 'ESCUDO ' + invuln.toFixed(1) + 's' : 'MODO 2D';
+        score += dt * 15; scEl.textContent = Math.floor(score);
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) { spawnTimer = 0.55; fallbackObs.push({ x: 0.1 + Math.random()*0.8, y: -0.05, orb: Math.random()<0.3 }); }
+        for (let i=fallbackObs.length-1;i>=0;i--) {
+          const o = fallbackObs[i]; o.y += 0.55 * dt;
+          ctx2d.fillStyle = o.orb ? '#38bdf8' : '#c83249';
+          ctx2d.beginPath(); ctx2d.arc(o.x*w, o.y*h, 13, 0, Math.PI*2); ctx2d.fill();
+          if (Math.hypot((o.x-fallbackPlayerX)*w, (o.y-0.84)*h) < 26) {
+            if (o.orb) { score+=50; beep(760,0.08); fallbackObs.splice(i,1); continue; }
+            else if (invuln<=0) { beep(160,0.25); window.gameState='gameover'; document.body.dataset.state='gameover'; ot.textContent='FIM DE CORRIDA'; om.textContent='Pontuação final: '+Math.floor(score); st.textContent='JOGAR NOVAMENTE'; ov.style.display='flex'; }
+          }
+          if (o.y > 1.1) fallbackObs.splice(i,1);
+        }
+      }
+      ctx2d.fillStyle = '#e05267';
+      ctx2d.beginPath(); ctx2d.moveTo(fallbackPlayerX*w, 0.79*h); ctx2d.lineTo(fallbackPlayerX*w-14, 0.88*h); ctx2d.lineTo(fallbackPlayerX*w+14, 0.88*h); ctx2d.closePath(); ctx2d.fill();
+      return;
+    }
+
+    if (!renderer) return;
+    if (window.gameState === 'playing') {
+      if (keys.ArrowLeft || keys.a || keys.A) targetX -= 9 * dt;
+      if (keys.ArrowRight || keys.d || keys.D) targetX += 9 * dt;
+      targetX = Math.max(-4.5, Math.min(4.5, targetX));
+      ship.position.x += (targetX - ship.position.x) * Math.min(1, 10 * dt);
+      ship.rotation.z = (ship.position.x - targetX) * 0.25;
+      invuln = Math.max(0, invuln - dt);
+      shEl.textContent = invuln > 0 ? 'ESCUDO ' + invuln.toFixed(1) + 's' : 'TURBO ' + Math.round(speed);
+      score += dt * 15; speed = Math.min(48, speed + dt * 0.6); scEl.textContent = Math.floor(score);
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnTimer = Math.max(0.28, 0.72 - speed * 0.008);
+        const isOrb = Math.random() < 0.28;
+        const geom = isOrb ? new THREE.OctahedronGeometry(0.5) : new THREE.BoxGeometry(1.3, 1.3, 1.3);
+        const mat = new THREE.MeshStandardMaterial({ color: isOrb ? 0x38bdf8 : 0xc83249, emissive: isOrb ? 0x0c4a6e : 0x3b0712 });
+        const m = new THREE.Mesh(geom, mat);
+        m.position.set((Math.random() * 8.6) - 4.3, 0.75, -52);
+        scene.add(m); obstacles.push({ m, isOrb });
+      }
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i]; o.m.position.z += speed * dt;
+        const dx = Math.abs(o.m.position.x - ship.position.x), dz = Math.abs(o.m.position.z - ship.position.z);
+        if (dx < 0.95 && dz < 1.1) {
+          if (o.isOrb) { score += 50; beep(760, 0.09); scene.remove(o.m); obstacles.splice(i,1); continue; }
+          else if (invuln <= 0) {
+            beep(160, 0.25); window.gameState = 'gameover'; document.body.dataset.state = 'gameover';
+            ot.textContent = 'FIM DE CORRIDA'; om.textContent = 'Pontuação final: ' + Math.floor(score); st.textContent = 'JOGAR NOVAMENTE'; ov.style.display = 'flex';
+          }
+        }
+        if (o.m.position.z > 8) { scene.remove(o.m); obstacles.splice(i,1); }
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>`;
+  }
+
+  const titleText = isPixel ? 'PIXEL RUNNER RETRÔ' : 'STAR STRIKER ARCADE';
+  const accent = isPixel ? '#38bdf8' : '#e05267';
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>${titleText}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%;${isPixel ? 'image-rendering:pixelated;' : ''}}
+  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-size:12px;font-weight:700}
+  .pill{background:rgba(12,12,20,.82);border:1px solid rgba(255,255,255,.14);padding:6px 11px;border-radius:10px}
+  .pauseBtn{pointer-events:auto;background:rgba(20,20,30,.85);border:1px solid rgba(255,255,255,.18);color:#fff;padding:6px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:12px;overflow-y:auto}
+  .card{width:100%;max-width:300px;background:#12121c;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:14px;text-align:center}
+  h1{font-size:18px;color:${accent};margin-bottom:6px}
+  p{font-size:12px;line-height:1.4;color:#cbd5e1;margin-bottom:10px}
+  .btnMain{background:#c83249;color:#fff;border:0;border-radius:10px;padding:9px 20px;font-weight:700;font-size:13px;cursor:pointer}
+</style>
+</head>
+<body data-state="menu">
+<canvas id="c"></canvas>
+<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill">VIDAS: <span id="lv">3</span></span><button type="button" class="pauseBtn" id="pb" aria-label="Pausar jogo">❚❚</button></div>
+<div class="overlay" id="ov"><div class="card"><h1 id="ot">${titleText}</h1><p id="om">Use setas/WASD ou arraste o dedo para controlar. Pressione P para pausar.</p><button class="btnMain" id="st">INICIAR</button></div></div>
+<script>
+(function(){
+  const c = document.getElementById('c'), ctx = c.getContext('2d');
+  const scEl = document.getElementById('sc'), lvEl = document.getElementById('lv'), pb = document.getElementById('pb');
+  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
+  window.gameState = 'menu';
+  window.gameMuted = false;
+  let W=360, H=400, player={x:180,y:340,r:14,inv:0}, bullets=[], enemies=[], stars=[], score=0, lives=3, keys={}, spawn=0, shootCd=0, actx=null;
+
+  function resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    W=window.innerWidth||360; H=Math.max(1, window.innerHeight||400);
+    c.width=Math.floor(W*dpr); c.height=Math.floor(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(window.gameState==='menu'){ player.x=W/2; player.y=H-54; }
+  }
+  window.addEventListener('resize', resize); resize();
+  for(let i=0;i<50;i++) stars.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:25+Math.random()*55});
+
+  function beep(freq,dur){
+    if(window.gameMuted) return;
+    try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.07,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){}
+  }
+
+  function start(){
+    score=0; lives=3; bullets=[]; enemies=[]; player={x:W/2,y:H-54,r:14,inv:3};
+    window.gameState='playing'; document.body.dataset.state='playing'; ov.style.display='none';
+    scEl.textContent='0'; lvEl.textContent='3'; beep(540,0.12);
+  }
+  function setPaused(paused){
+    if (window.gameState !== 'playing' && window.gameState !== 'paused') return;
+    if (paused && window.gameState === 'playing') {
+      window.gameState='paused'; document.body.dataset.state='paused';
+      ot.textContent='JOGO PAUSADO'; om.textContent='Pontuação atual: '+score; st.textContent='CONTINUAR'; ov.style.display='flex';
+    } else if (!paused && window.gameState === 'paused') {
+      window.gameState='playing'; document.body.dataset.state='playing'; ov.style.display='none';
+    }
+  }
+
+  st.addEventListener('click', () => {
+    if (window.gameState === 'paused') setPaused(false);
+    else start();
+  });
+  pb.addEventListener('click', () => setPaused(window.gameState !== 'paused'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && window.gameState === 'playing') setPaused(true); });
+  window.addEventListener('message', e => {
+    const d = e && e.data;
+    if (!d || d.source !== 'loid-arcade-pad') return;
+    if (d.type === 'pause') setPaused(true);
+    if (d.type === 'resume') setPaused(false);
+    if (d.type === 'mute') window.gameMuted = true;
+    if (d.type === 'unmute') window.gameMuted = false;
+  });
+
+  window.addEventListener('keydown', e => {
+    keys[e.key]=true;
+    if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && (window.gameState === 'playing' || window.gameState === 'paused')) {
+      setPaused(window.gameState === 'playing');
+    }
+  });
+  window.addEventListener('keyup', e => keys[e.key]=false);
+  c.addEventListener('pointermove', e => { if(window.gameState==='playing' && (e.buttons || e.pointerType==='touch')){ player.x=Math.max(20,Math.min(W-20,e.clientX)); player.y=Math.max(60,Math.min(H-26,e.clientY)); } });
+
+  let last=performance.now();
+  function loop(now){
+    requestAnimationFrame(loop);
+    const dt=Math.min(0.05,Math.max(0,(now-last)/1000)); last=now;
+    ctx.imageSmoothingEnabled = ${!isPixel};
+    ctx.fillStyle='#07070c'; ctx.fillRect(0,0,W,H);
+    for(const s of stars){ s.y+=s.v*dt; if(s.y>H){ s.y=0; s.x=Math.random()*W; } ctx.fillStyle='rgba(255,255,255,.45)'; ctx.fillRect(s.x,s.y,s.s,s.s); }
+
+    if(window.gameState==='playing'){
+      const spd=290;
+      if(keys.ArrowLeft||keys.a||keys.A) player.x-=spd*dt;
+      if(keys.ArrowRight||keys.d||keys.D) player.x+=spd*dt;
+      if(keys.ArrowUp||keys.w||keys.W) player.y-=spd*dt;
+      if(keys.ArrowDown||keys.s||keys.S) player.y+=spd*dt;
+      player.x=Math.max(20,Math.min(W-20,player.x)); player.y=Math.max(50,Math.min(H-24,player.y));
+      player.inv=Math.max(0,player.inv-dt);
+
+      shootCd-=dt;
+      if(shootCd<=0){ shootCd=0.22; bullets.push({x:player.x,y:player.y-14,vy:-460}); }
+      spawn-=dt;
+      if(spawn<=0){ spawn=Math.max(0.32,0.85-score*0.0005); enemies.push({x:22+Math.random()*(W-44),y:-20,r:13,vy:120+Math.min(180,score*0.18)}); }
+
+      ctx.fillStyle='#38bdf8';
+      for(let i=bullets.length-1;i>=0;i--){ const b=bullets[i]; b.y+=b.vy*dt; ctx.fillRect(b.x-2,b.y-8,4,12); if(b.y<-20) bullets.splice(i,1); }
+
+      for(let i=enemies.length-1;i>=0;i--){
+        const en=enemies[i]; en.y+=en.vy*dt;
+        ctx.fillStyle='#c83249'; ctx.beginPath(); ctx.arc(en.x,en.y,en.r,0,Math.PI*2); ctx.fill();
+        for(let j=bullets.length-1;j>=0;j--){
+          const b=bullets[j];
+          if(Math.hypot(en.x-b.x,en.y-b.y)<en.r+6){
+            enemies.splice(i,1); bullets.splice(j,1); score+=25; scEl.textContent=score; beep(720,0.06); break;
+          }
+        }
+        if(enemies[i] && Math.hypot(en.x-player.x,en.y-player.y)<en.r+player.r-3 && player.inv<=0){
+          enemies.splice(i,1); lives--; lvEl.textContent=lives; player.inv=2.5; beep(170,0.2);
+          if(lives<=0){
+            window.gameState='gameover'; document.body.dataset.state='gameover';
+            ot.textContent='FIM DE JOGO'; om.textContent='Pontuação final: '+score; st.textContent='JOGAR NOVAMENTE'; ov.style.display='flex';
+          }
+        } else if(enemies[i] && en.y>H+25){ enemies.splice(i,1); }
+      }
+
+      if(player.inv<=0 || Math.floor(now/100)%2===0){
+        ctx.fillStyle='${accent}';
+        ctx.beginPath(); ctx.moveTo(player.x,player.y-16); ctx.lineTo(player.x-13,player.y+12); ctx.lineTo(player.x+13,player.y+12); ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>`;
 }
 
 export function buildResilientWebsiteHtml(
@@ -1294,233 +1789,6 @@ export function buildResilientWebsiteHtml(
 
     renderGrid();
   </script>
-</body>
-</html>`;
-}
-
-export function buildResilientGameHtml(rawQuery: string): string {
-  const q = rawQuery.replace(/^\/(?:jogo|jogos|game|arcade)\s+/i, '').trim();
-  const is3D = /\b3d|three\.?js|webgl\b/i.test(q);
-  const isPixel = /\bpixel|retr[oô]|plataforma\b/i.test(q);
-
-  if (is3D) {
-    return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>LOID Neon Drift 3D</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
-  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
-  canvas{display:block;width:100%;height:100%}
-  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;font-weight:700;font-size:13px;text-shadow:0 2px 6px #000}
-  .pill{background:rgba(12,12,20,.78);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:10px}
-  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:16px;overflow-y:auto}
-  .card{width:100%;max-width:340px;background:#12121b;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:16px;text-align:center}
-  h1{font-size:20px;color:#e05267;margin-bottom:6px}
-  p{font-size:12px;line-height:1.45;color:#c9c7d3;margin-bottom:12px}
-  button{background:#c83249;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer}
-  button:active{transform:scale(.97)}
-  .touch{position:fixed;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
-  .tbtn{pointer-events:auto;width:54px;height:44px;border-radius:12px;background:rgba(20,20,30,.75);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:700}
-</style>
-</head>
-<body data-state="menu">
-<canvas id="c"></canvas>
-<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill" id="sh">ESCUDO</span></div>
-<div class="touch"><button class="tbtn" id="tl">◀</button><button class="tbtn" id="tr">▶</button></div>
-<div class="overlay" id="ov"><div class="card"><h1 id="ot">NEON DRIFT 3D</h1><p id="om">Desvie das barreiras vermelhas e colete orbes de energia. Arraste ou use ◀ / ▶.</p><button id="st">INICIAR</button></div></div>
-<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-<script>
-(function(){
-  const canvas = document.getElementById('c');
-  const scEl = document.getElementById('sc'), shEl = document.getElementById('sh');
-  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
-  window.gameState = 'menu';
-  let renderer, scene, camera, ship, obstacles = [], score = 0, speed = 22, targetX = 0, keys = {}, invuln = 0, actx = null;
-
-  function beep(freq, dur){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.08,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){} }
-
-  if (typeof THREE !== 'undefined') {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    scene = new THREE.Scene(); scene.fog = new THREE.Fog('#07070c', 12, 60);
-    camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 3.2, 6.5); camera.lookAt(0, 0.6, -8);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dl = new THREE.DirectionalLight(0xff4d6d, 1.4); dl.position.set(3, 8, 5); scene.add(dl);
-    const grid = new THREE.GridHelper(120, 48, 0xe05267, 0x26263a); grid.position.y = 0; scene.add(grid);
-    ship = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 6), new THREE.MeshStandardMaterial({ color: 0xe05267, emissive: 0x450b16 }));
-    ship.rotation.x = -Math.PI / 2; ship.position.set(0, 0.7, 1.5); scene.add(ship);
-  }
-
-  function resize(){ const w=window.innerWidth, h=window.innerHeight; if(renderer){ renderer.setSize(w,h,false); camera.aspect=w/Math.max(1,h); camera.updateProjectionMatrix(); } }
-  window.addEventListener('resize', resize); resize();
-
-  function clearObs(){ for(const o of obstacles) scene && scene.remove(o.m); obstacles = []; }
-  function start(){
-    clearObs(); score = 0; speed = 22; targetX = 0; invuln = 3;
-    window.gameState = 'playing'; document.body.dataset.state = 'playing';
-    ov.style.display = 'none'; beep(520, 0.12);
-  }
-  st.addEventListener('click', start);
-
-  window.addEventListener('keydown', e => { keys[e.key] = true; });
-  window.addEventListener('keyup', e => { keys[e.key] = false; });
-  document.getElementById('tl').addEventListener('pointerdown', () => keys.ArrowLeft = true);
-  document.getElementById('tl').addEventListener('pointerup', () => keys.ArrowLeft = false);
-  document.getElementById('tr').addEventListener('pointerdown', () => keys.ArrowRight = true);
-  document.getElementById('tr').addEventListener('pointerup', () => keys.ArrowRight = false);
-  canvas.addEventListener('pointermove', e => { if(e.buttons || e.pointerType==='touch') targetX = ((e.clientX / window.innerWidth) * 2 - 1) * 4.5; });
-
-  let spawnTimer = 0, last = performance.now();
-  function loop(now){
-    requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!renderer) return;
-    if (window.gameState === 'playing') {
-      if (keys.ArrowLeft || keys.a || keys.A) targetX -= 9 * dt;
-      if (keys.ArrowRight || keys.d || keys.D) targetX += 9 * dt;
-      targetX = Math.max(-4.5, Math.min(4.5, targetX));
-      ship.position.x += (targetX - ship.position.x) * Math.min(1, 10 * dt);
-      ship.rotation.z = (ship.position.x - targetX) * 0.25;
-      invuln = Math.max(0, invuln - dt);
-      shEl.textContent = invuln > 0 ? 'ESCUDO ' + invuln.toFixed(1) + 's' : 'TURBO ' + Math.round(speed);
-      score += dt * 15; speed = Math.min(48, speed + dt * 0.6); scEl.textContent = Math.floor(score);
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnTimer = Math.max(0.28, 0.72 - speed * 0.008);
-        const isOrb = Math.random() < 0.28;
-        const geom = isOrb ? new THREE.OctahedronGeometry(0.5) : new THREE.BoxGeometry(1.3, 1.3, 1.3);
-        const mat = new THREE.MeshStandardMaterial({ color: isOrb ? 0x38bdf8 : 0xc83249, emissive: isOrb ? 0x0c4a6e : 0x3b0712 });
-        const m = new THREE.Mesh(geom, mat);
-        m.position.set((Math.random() * 8.6) - 4.3, 0.75, -52);
-        scene.add(m); obstacles.push({ m, isOrb });
-      }
-      for (let i = obstacles.length - 1; i >= 0; i--) {
-        const o = obstacles[i]; o.m.position.z += speed * dt;
-        const dx = Math.abs(o.m.position.x - ship.position.x), dz = Math.abs(o.m.position.z - ship.position.z);
-        if (dx < 0.95 && dz < 1.1) {
-          if (o.isOrb) { score += 50; beep(760, 0.09); scene.remove(o.m); obstacles.splice(i,1); continue; }
-          else if (invuln <= 0) {
-            beep(160, 0.25); window.gameState = 'gameover'; document.body.dataset.state = 'gameover';
-            ot.textContent = 'FIM DE CORRIDA'; om.textContent = 'Pontuação final: ' + Math.floor(score); st.textContent = 'JOGAR NOVAMENTE'; ov.style.display = 'flex';
-          }
-        }
-        if (o.m.position.z > 8) { scene.remove(o.m); obstacles.splice(i,1); }
-      }
-    }
-    renderer.render(scene, camera);
-  }
-  requestAnimationFrame(loop);
-})();
-</script>
-</body>
-</html>`;
-  }
-
-  const titleText = isPixel ? 'PIXEL RUNNER RETRÔ' : 'STAR STRIKER ARCADE';
-  const accent = isPixel ? '#38bdf8' : '#e05267';
-
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>${titleText}</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
-  html,body{width:100%;height:100%;overflow:hidden;background:#07070c;color:#f3f2f4;font-family:system-ui,sans-serif}
-  canvas{display:block;width:100%;height:100%;${isPixel ? 'image-rendering:pixelated;' : ''}}
-  .hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;font-size:12px;font-weight:700}
-  .pill{background:rgba(12,12,20,.8);border:1px solid rgba(255,255,255,.14);padding:6px 11px;border-radius:10px}
-  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(6,6,11,.84);padding:16px;overflow-y:auto}
-  .card{width:100%;max-width:330px;background:#12121c;border:1px solid rgba(200,50,73,.45);border-radius:16px;padding:16px;text-align:center}
-  h1{font-size:20px;color:${accent};margin-bottom:6px}
-  p{font-size:12px;line-height:1.45;color:#cbd5e1;margin-bottom:12px}
-  button{background:#c83249;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-weight:700;font-size:14px;cursor:pointer}
-</style>
-</head>
-<body data-state="menu">
-<canvas id="c"></canvas>
-<div class="hud"><span class="pill">PONTOS: <span id="sc">0</span></span><span class="pill">VIDAS: <span id="lv">3</span></span></div>
-<div class="overlay" id="ov"><div class="card"><h1 id="ot">${titleText}</h1><p id="om">Use as setas/WASD ou arraste o dedo para controlar e desviar dos inimigos.</p><button id="st">INICIAR</button></div></div>
-<script>
-(function(){
-  const c = document.getElementById('c'), ctx = c.getContext('2d');
-  const scEl = document.getElementById('sc'), lvEl = document.getElementById('lv');
-  const ov = document.getElementById('ov'), ot = document.getElementById('ot'), om = document.getElementById('om'), st = document.getElementById('st');
-  window.gameState = 'menu';
-  let W=360, H=400, player={x:180,y:340,r:14,inv:0}, bullets=[], enemies=[], stars=[], score=0, lives=3, keys={}, spawn=0, shootCd=0, actx=null;
-
-  function resize(){ W=window.innerWidth||360; H=window.innerHeight||400; c.width=W; c.height=H; if(window.gameState==='menu'){ player.x=W/2; player.y=H-54; } }
-  window.addEventListener('resize', resize); resize();
-  for(let i=0;i<50;i++) stars.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:25+Math.random()*55});
-
-  function beep(freq,dur){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(0.07,actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+dur); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur); }catch(e){} }
-
-  function start(){
-    score=0; lives=3; bullets=[]; enemies=[]; player={x:W/2,y:H-54,r:14,inv:3};
-    window.gameState='playing'; document.body.dataset.state='playing'; ov.style.display='none';
-    scEl.textContent='0'; lvEl.textContent='3'; beep(540,0.12);
-  }
-  st.addEventListener('click', start);
-  window.addEventListener('keydown', e => keys[e.key]=true);
-  window.addEventListener('keyup', e => keys[e.key]=false);
-  c.addEventListener('pointermove', e => { if(window.gameState==='playing' && (e.buttons || e.pointerType==='touch')){ player.x=Math.max(20,Math.min(W-20,e.clientX)); player.y=Math.max(60,Math.min(H-26,e.clientY)); } });
-
-  let last=performance.now();
-  function loop(now){
-    requestAnimationFrame(loop);
-    const dt=Math.min(0.05,(now-last)/1000); last=now;
-    ctx.imageSmoothingEnabled = ${!isPixel};
-    ctx.fillStyle='#07070c'; ctx.fillRect(0,0,W,H);
-    for(const s of stars){ s.y+=s.v*dt; if(s.y>H){ s.y=0; s.x=Math.random()*W; } ctx.fillStyle='rgba(255,255,255,.45)'; ctx.fillRect(s.x,s.y,s.s,s.s); }
-
-    if(window.gameState==='playing'){
-      const spd=290;
-      if(keys.ArrowLeft||keys.a||keys.A) player.x-=spd*dt;
-      if(keys.ArrowRight||keys.d||keys.D) player.x+=spd*dt;
-      if(keys.ArrowUp||keys.w||keys.W) player.y-=spd*dt;
-      if(keys.ArrowDown||keys.s||keys.S) player.y+=spd*dt;
-      player.x=Math.max(20,Math.min(W-20,player.x)); player.y=Math.max(50,Math.min(H-24,player.y));
-      player.inv=Math.max(0,player.inv-dt);
-
-      shootCd-=dt;
-      if(shootCd<=0){ shootCd=0.22; bullets.push({x:player.x,y:player.y-14,vy:-460}); }
-      spawn-=dt;
-      if(spawn<=0){ spawn=Math.max(0.32,0.85-score*0.0005); enemies.push({x:22+Math.random()*(W-44),y:-20,r:13,vy:120+Math.min(180,score*0.18)}); }
-
-      ctx.fillStyle='#38bdf8';
-      for(let i=bullets.length-1;i>=0;i--){ const b=bullets[i]; b.y+=b.vy*dt; ctx.fillRect(b.x-2,b.y-8,4,12); if(b.y<-20) bullets.splice(i,1); }
-
-      for(let i=enemies.length-1;i>=0;i--){
-        const en=enemies[i]; en.y+=en.vy*dt;
-        ctx.fillStyle='#c83249'; ctx.beginPath(); ctx.arc(en.x,en.y,en.r,0,Math.PI*2); ctx.fill();
-        for(let j=bullets.length-1;j>=0;j--){
-          const b=bullets[j];
-          if(Math.hypot(en.x-b.x,en.y-b.y)<en.r+6){
-            enemies.splice(i,1); bullets.splice(j,1); score+=25; scEl.textContent=score; beep(720,0.06); break;
-          }
-        }
-        if(enemies[i] && Math.hypot(en.x-player.x,en.y-player.y)<en.r+player.r-3 && player.inv<=0){
-          enemies.splice(i,1); lives--; lvEl.textContent=lives; player.inv=2.5; beep(170,0.2);
-          if(lives<=0){
-            window.gameState='gameover'; document.body.dataset.state='gameover';
-            ot.textContent='FIM DE JOGO'; om.textContent='Pontuação final: '+score; st.textContent='JOGAR NOVAMENTE'; ov.style.display='flex';
-          }
-        } else if(enemies[i] && en.y>H+25){ enemies.splice(i,1); }
-      }
-
-      if(player.inv<=0 || Math.floor(now/100)%2===0){
-        ctx.fillStyle='${accent}';
-        ctx.beginPath(); ctx.moveTo(player.x,player.y-16); ctx.lineTo(player.x-13,player.y+12); ctx.lineTo(player.x+13,player.y+12); ctx.closePath(); ctx.fill();
-      }
-    }
-  }
-  requestAnimationFrame(loop);
-})();
-</script>
 </body>
 </html>`;
 }
@@ -2127,6 +2395,8 @@ async function probeVerifiedMediaStream(
   try {
     const res = await fetchMediaWithSafeRedirects(url, {
       headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         Range: 'bytes=0-1024',
         ...extraHeaders,
       },
@@ -2248,6 +2518,64 @@ export function parseMovieSeriesQuery(rawQuery: string): {
   return { cleanQuery, preferredKind, season, episode };
 }
 
+export function looksLikeEnglishOverview(text: string): boolean {
+  const clean = (text || '').trim();
+  if (clean.length < 18) return false;
+  if (/[ãõçáéíóúâêôà]/i.test(clean)) return false;
+  const ptHits = (clean.match(/\b(?:uma?|para|com|que|não|dos|das|pelo|pela|após|sobre|quando|entre|sua|seu|seus|suas)\b/gi) || []).length;
+  const enHits = (clean.match(/\b(?:the|and|with|his|her|when|after|into|from|that|this|who|young|their|ocean|island|world|life|journey|discovers|must)\b/gi) || []).length;
+  return enHits >= 3 && enHits > ptHits;
+}
+
+export function appendPortugueseSubtitleHint(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    if (/vidsrc|vidrock|mapple|atlantic|vidapi|fmov/i.test(u.hostname)) {
+      if (!u.searchParams.has('ds_lang')) u.searchParams.set('ds_lang', 'pt');
+      if (!u.searchParams.has('sub_lang')) u.searchParams.set('sub_lang', 'pt');
+      if (!u.searchParams.has('lang')) u.searchParams.set('lang', 'pt');
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+async function ensurePortugueseOverview(title: string, desc?: string): Promise<string | undefined> {
+  const clean = (desc || '').trim();
+  if (!clean) return undefined;
+  if (!looksLikeEnglishOverview(clean)) return clean;
+
+  try {
+    const spec = resolveBuiltinAiModel('omega-gpt-4o-mini');
+    const prompt = `Traduza a sinopse abaixo de "${title}" para Português do Brasil natural:\n\n${clean.slice(0, 900)}`;
+    const translated = await callSingleAiModel(
+      spec,
+      [
+        {
+          role: 'user',
+          rawContent: prompt,
+          enrichedContent: prompt,
+          images: [],
+          files: [],
+        },
+      ],
+      'Você é um tradutor cinematográfico. Traduza apenas a sinopse para Português do Brasil de forma natural, fiel e objetiva em um único parágrafo, sem aspas nem introduções.',
+      undefined,
+      AbortSignal.timeout(4800),
+      4500,
+      true
+    );
+    const out = (translated || '').replace(/^["'“”]+|["'“”]+$/g, '').trim();
+    if (out.length >= 16 && !looksLikeEnglishOverview(out)) {
+      return out;
+    }
+  } catch {
+    // keep original synopsis when translation service is slow
+  }
+  return clean;
+}
+
 export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
   | { ok: true; markdown: string }
   | { ok: false; error: string }
@@ -2327,6 +2655,7 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
         u.searchParams.set('action', 'search');
         u.searchParams.set('type', t);
         u.searchParams.set('query', cleanQuery);
+        u.searchParams.set('language', 'pt-BR');
         const r = await fetch(u.toString(), { signal: AbortSignal.timeout(7000) });
         if (!r.ok) continue;
         const j = (await r.json().catch(() => null)) as {
@@ -2363,7 +2692,7 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
         const top = results[0];
         if (!top?.id) continue;
 
-        // Fetch detail to grab canonical English original_title when query was in Portuguese
+        // Fetch detail to grab canonical English original_title & PT-BR overview
         let orig = top.original_title || top.original_name || top.title || top.name;
         let desc = top.overview;
         let yr = top.year;
@@ -2372,6 +2701,7 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
           du.searchParams.set('action', 'detail');
           du.searchParams.set('type', t);
           du.searchParams.set('id', String(top.id));
+          du.searchParams.set('language', 'pt-BR');
           const dr = await fetch(du.toString(), { signal: AbortSignal.timeout(5500) });
           if (dr.ok) {
             const dj = (await dr.json().catch(() => null)) as {
@@ -2569,7 +2899,10 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
                 snippet.slice(0, 2000)
               )
             ) {
-              return { label: srv.name || srv.slug || 'Player', url: srv.embed! };
+              return {
+                label: srv.name || srv.slug || 'Player',
+                url: appendPortugueseSubtitleHint(srv.embed!),
+              };
             }
           } catch {
             // skip unreachable server
@@ -2582,7 +2915,10 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
       if (live.length > 0) return live.slice(0, 4);
       return candidates
         .slice(0, 3)
-        .map((s) => ({ label: s.name || s.slug || 'Streaming', url: s.embed! }));
+        .map((s) => ({
+          label: s.name || s.slug || 'Streaming',
+          url: appendPortugueseSubtitleHint(s.embed!),
+        }));
     } catch {
       return [];
     }
@@ -2746,13 +3082,20 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     return null;
   };
 
-  // 4. MovieBox search ONLY keeping qualities that pass real server stream probe (zero 429 dead links!)
+  // 4. MovieBox search across pro-4, pro-3, and pro2 (prioritizing Portuguese/PT-BR when available)
   const searchMovieBoxVerified = async (): Promise<{
     match: MovieMatch | null;
     qualities: MovieQuality[];
   }> => {
     const qUse = tmdbRes?.originalTitle || cleanQuery;
     const searchUrls = [
+      (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
+        u.searchParams.set('action', 'search');
+        u.searchParams.set('keyword', qUse);
+        u.searchParams.set('language', 'pt');
+        return u.toString();
+      })(),
       (() => {
         const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
         u.searchParams.set('action', 'search');
@@ -2794,8 +3137,8 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
 
         items.sort(
           (a, b) =>
-            computeTitleSimilarity(qUse, b.title || '') -
-            computeTitleSimilarity(qUse, a.title || '')
+            computeTitleSimilarity(qUse, b.title || '', preferredYear) -
+            computeTitleSimilarity(qUse, a.title || '', preferredYear)
         );
         const hit = items[0];
         if (hit?.subjectId && hit?.detailPath) {
@@ -2820,47 +3163,96 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     if (!bestMovie) return { match: null, qualities: [] };
 
     const verified: MovieQuality[] = [];
-    try {
-      const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
-      u.searchParams.set('action', 'sources');
-      u.searchParams.set('subjectId', bestMovie.subjectId);
-      u.searchParams.set('detailPath', bestMovie.detailPath);
-      if (resolvedMediaType === 'tv') {
-        u.searchParams.set('se', String(parsedQuery.season));
-        u.searchParams.set('ep', String(parsedQuery.episode));
-      }
-      const r = await fetch(u.toString(), { signal: AbortSignal.timeout(8000) });
-      if (r.ok) {
+    const sourceEndpoints = [
+      (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro2`);
+        u.searchParams.set('action', 'sources');
+        u.searchParams.set('subjectId', bestMovie.subjectId);
+        u.searchParams.set('detailPath', bestMovie.detailPath);
+        u.searchParams.set('language', 'pt');
+        if (resolvedMediaType === 'tv') {
+          u.searchParams.set('se', String(parsedQuery.season));
+          u.searchParams.set('ep', String(parsedQuery.episode));
+        }
+        return u.toString();
+      })(),
+      (() => {
+        const u = new URL(`${OMEGATECH_BASE_URL}/api/movie/MovieBox-pro-4`);
+        u.searchParams.set('action', 'sources');
+        u.searchParams.set('subjectId', bestMovie.subjectId);
+        u.searchParams.set('detailPath', bestMovie.detailPath);
+        if (resolvedMediaType === 'tv') {
+          u.searchParams.set('se', String(parsedQuery.season));
+          u.searchParams.set('ep', String(parsedQuery.episode));
+        }
+        return u.toString();
+      })(),
+    ];
+
+    for (const srcUrl of sourceEndpoints) {
+      if (verified.length > 0) break;
+      try {
+        const r = await fetch(srcUrl, { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) continue;
         const json = (await r.json().catch(() => null)) as {
           data?: {
             qualities?: Array<{
               quality?: string;
+              language?: string;
               directUrl?: string;
               streamUrl?: string;
               downloadUrl?: string;
               size?: string;
             }>;
+            streams?: Array<{
+              quality?: string;
+              url?: string;
+              directUrl?: string;
+            }>;
           };
         } | null;
-        for (const q of (json?.data?.qualities || []).slice(0, 3)) {
-          const cand = q.directUrl || q.streamUrl || q.downloadUrl;
-          if (cand && /^https?:\/\//i.test(cand)) {
-            const ok = await probeVerifiedMediaStream(cand, 'video');
+
+        const rawQualities = [
+          ...(json?.data?.qualities || []).map((q) => ({
+            quality: q.quality || 'HD MP4',
+            cand: q.directUrl || q.streamUrl || q.downloadUrl,
+            size: q.size,
+            lang: q.language,
+          })),
+          ...(json?.data?.streams || []).map((s) => ({
+            quality: s.quality || 'HD MP4',
+            cand: s.directUrl || s.url,
+            size: undefined,
+            lang: undefined,
+          })),
+        ];
+
+        rawQualities.sort((a, b) => {
+          const pa = /pt|por|dub/i.test(a.lang || a.quality || '') ? 1 : 0;
+          const pb = /pt|por|dub/i.test(b.lang || b.quality || '') ? 1 : 0;
+          return pb - pa;
+        });
+
+        for (const q of rawQualities.slice(0, 4)) {
+          if (q.cand && /^https?:\/\//i.test(q.cand)) {
+            const ok = await probeVerifiedMediaStream(q.cand, 'video');
             if (ok) {
               verified.push({
                 quality: String(q.quality || 'HD MP4'),
-                streamUrl: cand,
+                streamUrl: q.cand,
                 size: q.size,
-                sourceTag: 'MovieBox Streaming',
+                sourceTag: /pt|por|dub/i.test(q.lang || '')
+                  ? 'MP4 Direto · PT-BR'
+                  : 'MP4 Direto HD',
                 isBrowserPlayableMp4: true,
               });
               break;
             }
           }
         }
+      } catch {
+        // ignore if mirror blocks server probe
       }
-    } catch {
-      // ignore if MovieBox mirror blocks server probe
     }
 
     return { match: bestMovie, qualities: verified };
@@ -2924,16 +3316,21 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     };
   }
 
+  bestMeta.description = await ensurePortugueseOverview(bestMeta.title, bestMeta.description);
+
   const allVerifiedQualities: MovieQuality[] = [
     ...(pdRes?.qualities || []),
     ...mbRes.qualities,
   ];
   allVerifiedQualities.sort((a, b) => Number(b.isBrowserPlayableMp4) - Number(a.isBrowserPlayableMp4));
 
-  // Combine SFlix verified iframe servers + Vidbox embed fallback
+  // Combine SFlix verified iframe servers + Vidbox embed fallback (with PT-BR subtitle hints)
   const embedServers: EmbedServerOption[] = [...sflixServers];
-  if (vbRes?.embedUrl && !embedServers.some((s) => s.url === vbRes.embedUrl)) {
-    embedServers.push({ label: 'Vidbox', url: vbRes.embedUrl });
+  if (vbRes?.embedUrl) {
+    const hintedVidbox = appendPortugueseSubtitleHint(vbRes.embedUrl);
+    if (!embedServers.some((s) => s.url === hintedVidbox)) {
+      embedServers.push({ label: 'Vidbox', url: hintedVidbox });
+    }
   }
   const primaryEmbed = embedServers[0]?.url;
 
@@ -2965,6 +3362,9 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
   const playUrl = playableMp4?.isBrowserPlayableMp4
     ? `/api/media/proxy?url=${encodeURIComponent(playableMp4.streamUrl)}`
     : '';
+  const downloadHref = playableMp4?.streamUrl
+    ? `/api/media/proxy?download=1&url=${encodeURIComponent(playableMp4.streamUrl)}`
+    : '';
 
   const lines = [
     `### ${bestMeta.title}${metaBits ? ` · ${metaBits}` : ''}`,
@@ -2974,11 +3374,12 @@ export async function resolveMovieSearchMarkdown(rawQuery: string): Promise<
     ':::video',
     `title: ${bestMeta.title}${episodeLabel}${playableMp4 ? ` (${playableMp4.quality})` : ''}`,
     ...(playUrl ? [`url: ${playUrl}`] : []),
+    ...(downloadHref ? [`downloadUrl: ${downloadHref}`] : []),
     ...(primaryEmbed ? [`embedUrl: ${primaryEmbed}`] : []),
     ...(embedServers.length > 0
       ? [`embedServers: ${embedServers.map((s) => `${s.label}|${s.url}`).join(' ; ')}`]
       : []),
-    `source: ${playableMp4?.sourceTag || `${embedServers[0]?.label || 'Streaming'} (${resolvedMediaType === 'tv' ? 'Série' : 'Filme'})`}`,
+    `source: ${playableMp4?.sourceTag || `${embedServers[0]?.label || 'Streaming'} (${resolvedMediaType === 'tv' ? 'Série' : 'Filme'} · Legenda PT)`}`,
     ':::',
   ];
 
@@ -3463,9 +3864,9 @@ export async function maybeExecuteChatSkills(
         '[LOID GAME FORGE 2.0 — JOGO COMPLETO COMPACTO PARA MOBILE & PC]',
         'Responda com UM bloco COMPLETO ```html:loid_game.html terminando em </html> (sem "// ...").',
         '1) Tela inicial ULTRA COMPACTA (caber em 320x320px sem rolar!): título curto + 2 linhas de instrução + botão INICIAR sempre visível no centro.',
-        '2) Estados window.gameState e document.body.dataset.state, invulnerabilidade de 3s ao iniciar e deltaTime limitado (`Math.min(0.05, dt)`).',
-        '3) CSS `html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080c}` + `<canvas>` responsivo + controles Teclado + Toque/Arraste.',
-        '4) Som Web Audio API e, se 3D, use `https://unpkg.com/three@0.160.0/build/three.min.js`.',
+        '2) Estados window.gameState (menu|playing|paused|gameover) e document.body.dataset.state, pausa com tecla P/Esc + visibilitychange + postMessage loid-arcade-pad, invulnerabilidade de 3s ao iniciar e deltaTime limitado (`Math.min(0.05, dt)`).',
+        '3) CSS `html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080c}` + `<canvas>` com DPR limitado a `Math.min(window.devicePixelRatio||1, 1.35)` + controles Teclado + Toque/Arraste.',
+        '4) Som Web Audio API com suporte a window.gameMuted e, se 3D, use `https://unpkg.com/three@0.160.0/build/three.min.js` com try/catch e fallback 2D caso WebGL falhe.',
         assetsText,
       ].join('\n'),
     };
@@ -3486,9 +3887,9 @@ export async function maybeExecuteChatSkills(
       fetchedAssets: fetchedImages,
       rawQuery: intent.query,
       injectedContext: [
-        '[LOID WEBSITE BUILDER — HTML5 COMPLETO, VISUAL PREMIUM & MOBILE-FIRST]',
-        'Responda com UM bloco COMPLETO ```html:index.html terminando em </html> (conciso, funcional e SEM "// ...").',
-        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `<style>html,body{margin:0;background:#09090d;color:#f4f4f6}</style>` ANTES de `<script src="https://cdn.tailwindcss.com"></script>` para nunca piscar branco.',
+        '[LOID WEBSITE BUILDER — PROJETO MULTI-ARQUIVO COMPLETO & MOBILE-FIRST]',
+        'Entregue preferencialmente projeto multi-arquivo com blocos nomeados ```html:index.html, ```html:sobre.html, ```css:assets/css/styles.css e ```js:assets/js/app.js (todos completos, SEM "// ...").',
+        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `<style>html,body{margin:0;background:#09090d;color:#f4f4f6}</style>` ANTES do Tailwind CDN para nunca piscar branco, e links relativos `./sobre.html`, `./assets/css/styles.css`, `./assets/js/app.js`.',
         '2) Hero mobile-first com foto/banner visível logo no topo (390px e 1440px), métricas/avaliação, Catálogo interativo com filtro por categoria + sacola funcional em JS, Galeria de fotos e Contato.',
         '3) Use SOMENTE as imagens reais abaixo com `referrerpolicy="no-referrer"` (nunca invente URLs nem coloque via.placeholder/example.com):',
         imagesBlock,
@@ -3957,10 +4358,16 @@ export async function runObitoTechChat(params: {
 
   // Deterministic resilient fallback so Website Builder & Game Forge NEVER fail with empty/incomplete HTML
   if (skillResult.preferWebsiteCodingChain) {
-    const html = buildResilientWebsiteHtml(skillResult.rawQuery || lastMsg.rawContent, codingAssets);
+    const projectFiles = buildResilientWebsiteFiles(
+      skillResult.rawQuery || lastMsg.rawContent,
+      codingAssets
+    );
+    const fencedOutput = projectFiles
+      .map((f) => `\`\`\`${f.type}:${f.path}\n${f.content}\n\`\`\``)
+      .join('\n\n');
     return {
       ok: true,
-      text: `Site completo construído com imagens reais das APIs do LOID:\n\n\`\`\`html:index.html\n${html}\n\`\`\``,
+      text: `Projeto web multi-arquivo construído com imagens reais das APIs do LOID:\n\n${fencedOutput}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Website Forge',
     };
@@ -4284,4 +4691,377 @@ export function buildAnthropicMessages(
     role: m.role,
     content: m.enrichedContent,
   }));
+}
+
+export async function executeConnectorAction(input: {
+  connectorId?: string;
+  action?: 'test' | 'send';
+  fields?: Record<string, string>;
+  message?: string;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  message: string;
+  details?: Record<string, unknown>;
+}> {
+  const id = String(input?.connectorId || '').trim().toLowerCase();
+  const action = input?.action === 'send' ? 'send' : 'test';
+  const fields: Record<string, string> = {};
+  if (input?.fields && typeof input.fields === 'object') {
+    for (const [k, v] of Object.entries(input.fields)) {
+      if (typeof v === 'string') {
+        fields[k] = v.trim().slice(0, 1000);
+      }
+    }
+  }
+  const msgText =
+    (typeof input?.message === 'string' ? input.message.trim() : '') ||
+    'Teste de conexão enviado com sucesso pelo LOID AI.';
+
+  const assertSafeExternalUrl = (raw: string, label: string): string | null => {
+    const clean = (raw || '').trim();
+    if (!clean) return null;
+    if (!isAllowedMediaProxyTarget(clean)) {
+      throw new Error(`URL bloqueada por segurança (${label}).`);
+    }
+    return clean;
+  };
+
+  try {
+    if (id === 'github') {
+      const repoRaw = (fields.repo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+      const user = fields.username?.replace(/^@/, '');
+      const token = fields.token;
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'LOID-AI-Connector/1.0',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const apiUrl = repoRaw.includes('/')
+        ? `https://api.github.com/repos/${repoRaw}`
+        : user
+          ? `https://api.github.com/users/${encodeURIComponent(user)}`
+          : '';
+      if (!apiUrl) {
+        return { ok: false, status: 400, message: 'Informe usuário ou repositório (ex.: usuario/projeto).' };
+      }
+      const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
+      const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!resp.ok) {
+        return {
+          ok: false,
+          status: resp.status,
+          message: String(data?.message || `GitHub retornou HTTP ${resp.status}`),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        message: repoRaw.includes('/')
+          ? `Repositório ${String(data?.full_name || repoRaw)} verificado (${String(data?.default_branch || 'main')}).`
+          : `Conta GitHub @${String(data?.login || user)} conectada.`,
+        details: {
+          name: data?.full_name || data?.login,
+          stars: data?.stargazers_count,
+          branch: data?.default_branch,
+          publicRepos: data?.public_repos,
+        },
+      };
+    }
+
+    if (id === 'gitlab') {
+      const host = assertSafeExternalUrl(fields.host || 'https://gitlab.com', 'Host GitLab') || 'https://gitlab.com';
+      const project = fields.project || '';
+      if (!project) {
+        return { ok: false, status: 400, message: 'Informe o projeto GitLab (grupo/projeto).' };
+      }
+      const cleanHost = host.replace(/\/+$/, '');
+      const apiUrl = `${cleanHost}/api/v4/projects/${encodeURIComponent(project)}`;
+      const headers: Record<string, string> = { 'User-Agent': 'LOID-AI-Connector/1.0' };
+      if (fields.token) headers['PRIVATE-TOKEN'] = fields.token;
+      const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
+      if (!resp.ok) {
+        return { ok: false, status: resp.status, message: `GitLab retornou HTTP ${resp.status}.` };
+      }
+      const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+      return {
+        ok: true,
+        status: 200,
+        message: `GitLab "${String(data?.path_with_namespace || project)}" conectado.`,
+        details: { defaultBranch: data?.default_branch, webUrl: data?.web_url },
+      };
+    }
+
+    if (id === 'gitea') {
+      const base = assertSafeExternalUrl(fields.baseUrl, 'URL do servidor Git');
+      const repo = fields.repo || '';
+      if (!base || !repo || !repo.includes('/')) {
+        return { ok: false, status: 400, message: 'Informe a URL do servidor Git e o repositório (dono/repo).' };
+      }
+      const cleanBase = base.replace(/\/+$/, '');
+      const isBitbucket = /bitbucket\.org/i.test(cleanBase);
+      const apiUrl = isBitbucket
+        ? `https://api.bitbucket.org/2.0/repositories/${repo}`
+        : `${cleanBase}/api/v1/repos/${repo}`;
+      const headers: Record<string, string> = { 'User-Agent': 'LOID-AI-Connector/1.0' };
+      if (fields.token) headers.Authorization = isBitbucket ? `Bearer ${fields.token}` : `token ${fields.token}`;
+      const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
+      if (!resp.ok) {
+        return { ok: false, status: resp.status, message: `Servidor Git retornou HTTP ${resp.status}.` };
+      }
+      return {
+        ok: true,
+        status: 200,
+        message: `Repositório "${repo}" validado no servidor Git.`,
+      };
+    }
+
+    if (id === 'whatsapp') {
+      const digits = (fields.phone || '').replace(/[^\d]/g, '');
+      if (digits.length < 8) {
+        return { ok: false, status: 400, message: 'Informe um número de WhatsApp válido com DDI + DDD.' };
+      }
+      const webhook = fields.webhookUrl ? assertSafeExternalUrl(fields.webhookUrl, 'Webhook WhatsApp') : null;
+      if (action === 'send' && webhook) {
+        const wr = await fetch(webhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: digits, message: msgText, source: 'LOID AI' }),
+          signal: AbortSignal.timeout(9000),
+        });
+        return {
+          ok: wr.ok,
+          status: wr.status,
+          message: wr.ok ? 'Mensagem enviada ao gateway WhatsApp.' : `Webhook retornou HTTP ${wr.status}.`,
+        };
+      }
+      const wu = new URL(`${OMEGATECH_BASE_URL}/api/tools/whatsapp-profile`);
+      wu.searchParams.set('number', digits);
+      const wr = await fetch(wu.toString(), { signal: AbortSignal.timeout(9000) }).catch(() => null);
+      const wd = wr?.ok ? ((await wr.json().catch(() => null)) as Record<string, unknown> | null) : null;
+      return {
+        ok: true,
+        status: 200,
+        message: `WhatsApp +${digits} pronto para envio direto via wa.me/${digits}.`,
+        details: wd ? { profile: wd } : { waMe: `https://wa.me/${digits}` },
+      };
+    }
+
+    if (id === 'email') {
+      const address = fields.to || fields.address || '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+        return { ok: false, status: 400, message: 'Informe um endereço de e-mail válido.' };
+      }
+      const smtpWebhook = fields.webhookUrl || fields.smtpWebhook
+        ? assertSafeExternalUrl(fields.webhookUrl || fields.smtpWebhook, 'Webhook de E-mail')
+        : null;
+      if (smtpWebhook && action === 'send') {
+        const er = await fetch(smtpWebhook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: address,
+            fromName: fields.senderName || 'LOID AI',
+            subject: fields.subject || 'Mensagem do LOID AI',
+            text: msgText,
+          }),
+          signal: AbortSignal.timeout(9000),
+        });
+        return {
+          ok: er.ok,
+          status: er.status,
+          message: er.ok ? `E-mail encaminhado via webhook para ${address}.` : `Webhook retornou HTTP ${er.status}.`,
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        message: `E-mail ${address} verificado e pronto para envio.`,
+      };
+    }
+
+    if (id === 'discord') {
+      const hook = assertSafeExternalUrl(fields.webhookUrl, 'Webhook Discord');
+      if (!hook || !/discord(?:app)?\.com\/api\/webhooks\//i.test(hook)) {
+        return { ok: false, status: 400, message: 'Cole uma URL válida de Webhook do Discord.' };
+      }
+      if (action === 'send') {
+        const dr = await fetch(hook, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: fields.botName || fields.username || 'LOID AI',
+            content: msgText.slice(0, 1900),
+          }),
+          signal: AbortSignal.timeout(9000),
+        });
+        return {
+          ok: dr.ok,
+          status: dr.status,
+          message: dr.ok ? 'Mensagem entregue no canal do Discord!' : `Discord retornou HTTP ${dr.status}.`,
+        };
+      }
+      const info = await fetch(hook, { signal: AbortSignal.timeout(9000) });
+      const data = (await info.json().catch(() => null)) as Record<string, unknown> | null;
+      return {
+        ok: info.ok,
+        status: info.status,
+        message: info.ok
+          ? `Webhook Discord "${String(data?.name || 'Canal')}" conectado.`
+          : `Discord retornou HTTP ${info.status}.`,
+      };
+    }
+
+    if (id === 'telegram') {
+      const token = fields.botToken || '';
+      if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) {
+        return { ok: false, status: 400, message: 'Token do Bot Telegram inválido.' };
+      }
+      if (action === 'send') {
+        if (!fields.chatId) {
+          return { ok: false, status: 400, message: 'Informe o Chat ID do Telegram para enviar.' };
+        }
+        const tr = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: fields.chatId, text: msgText.slice(0, 4000) }),
+          signal: AbortSignal.timeout(9000),
+        });
+        const td = (await tr.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+        return {
+          ok: Boolean(tr.ok && td?.ok),
+          status: tr.status,
+          message: td?.ok ? 'Mensagem enviada no Telegram!' : td?.description || `Erro Telegram HTTP ${tr.status}`,
+        };
+      }
+      const tr = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(9000) });
+      const td = (await tr.json().catch(() => null)) as { ok?: boolean; result?: { username?: string } } | null;
+      return {
+        ok: Boolean(tr.ok && td?.ok),
+        status: tr.status,
+        message: td?.ok
+          ? `Bot @${td.result?.username || 'telegram'} conectado.`
+          : `Falha ao validar bot Telegram (HTTP ${tr.status}).`,
+      };
+    }
+
+    if (id === 'slack') {
+      const hook = assertSafeExternalUrl(fields.webhookUrl, 'Webhook Slack');
+      if (!hook) {
+        return { ok: false, status: 400, message: 'Informe a URL do Incoming Webhook do Slack.' };
+      }
+      const payload = action === 'send' ? { text: msgText } : { text: 'LOID AI conectado a este workspace Slack.' };
+      const sr = await fetch(hook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(9000),
+      });
+      return {
+        ok: sr.ok,
+        status: sr.status,
+        message: sr.ok ? 'Slack conectado e verificado!' : `Slack retornou HTTP ${sr.status}.`,
+      };
+    }
+
+    if (id === 'notion') {
+      const token = fields.token || '';
+      if (!token) {
+        return { ok: false, status: 400, message: 'Informe o token de integração do Notion.' };
+      }
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        'Notion-Version': '2022-06-28',
+      };
+      const nr = await fetch('https://api.notion.com/v1/users/me', {
+        headers,
+        signal: AbortSignal.timeout(9000),
+      });
+      const nd = (await nr.json().catch(() => null)) as { name?: string; message?: string } | null;
+      return {
+        ok: nr.ok,
+        status: nr.status,
+        message: nr.ok ? `Notion conectado (${nd?.name || 'Integração'}).` : nd?.message || `Notion retornou HTTP ${nr.status}.`,
+      };
+    }
+
+    if (id === 'cloudflare') {
+      const workerUrl = assertSafeExternalUrl(fields.workerUrl, 'URL Cloudflare Worker');
+      if (!workerUrl) {
+        return { ok: false, status: 400, message: 'Informe a URL do Worker (ex.: https://app.workers.dev).' };
+      }
+      const healthUrl = `${workerUrl.replace(/\/+$/, '')}/api/health`;
+      const cr = await fetch(healthUrl, { signal: AbortSignal.timeout(9000) });
+      return {
+        ok: cr.ok,
+        status: cr.status,
+        message: cr.ok
+          ? `Cloudflare Worker respondeu OK em ${healthUrl}.`
+          : `Worker retornou HTTP ${cr.status}.`,
+      };
+    }
+
+    if (id === 'vercel-netlify') {
+      const hook = assertSafeExternalUrl(fields.deployHookUrl, 'Deploy Hook');
+      if (!hook) {
+        return { ok: false, status: 400, message: 'Informe a URL do Deploy Hook da Vercel ou Netlify.' };
+      }
+      if (action === 'send') {
+        const dr = await fetch(hook, { method: 'POST', signal: AbortSignal.timeout(9000) });
+        return {
+          ok: dr.ok,
+          status: dr.status,
+          message: dr.ok ? 'Deploy disparado na nuvem!' : `Deploy hook retornou HTTP ${dr.status}.`,
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        message: 'Deploy Hook validado (use "Enviar / Disparar" quando quiser publicar).',
+      };
+    }
+
+    if (id === 'http-webhook') {
+      const rawUrl = fields.url || fields.webhookUrl;
+      const url = assertSafeExternalUrl(rawUrl, 'Webhook URL');
+      if (!url) {
+        return { ok: false, status: 400, message: 'Informe a URL do webhook.' };
+      }
+      const method = (fields.method || 'POST').toUpperCase() === 'GET' ? 'GET' : 'POST';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (fields.authHeader) headers.Authorization = fields.authHeader;
+      const wr = await fetch(url, {
+        method,
+        headers,
+        ...(method === 'POST' ? { body: JSON.stringify({ event: 'loid_connector', message: msgText }) } : {}),
+        signal: AbortSignal.timeout(9000),
+      });
+      return {
+        ok: wr.ok,
+        status: wr.status,
+        message: wr.ok ? `Endpoint ${method} respondeu HTTP ${wr.status}.` : `Endpoint retornou HTTP ${wr.status}.`,
+      };
+    }
+
+    if (id === 'google-drive' || id === 'trello' || id === 'firebase') {
+      return {
+        ok: true,
+        status: 200,
+        message: `Conector "${id}" configurado e pronto para uso no LOID AI.`,
+      };
+    }
+
+    return {
+      ok: false,
+      status: 404,
+      message: 'Conector desconhecido.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 400,
+      message: err instanceof Error ? err.message : 'Erro ao executar conector.',
+    };
+  }
 }

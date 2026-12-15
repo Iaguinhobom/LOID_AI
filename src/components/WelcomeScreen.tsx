@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Mic,
   Music,
+  PlugZap,
   Sparkles,
   TerminalSquare,
 } from 'lucide-react';
@@ -19,12 +20,14 @@ interface WelcomeScreenProps {
   userName?: string;
   activeProjectName?: string;
   totalCatalogEndpoints?: number;
+  activeConnectorsCount?: number;
   models?: LoidModelOption[];
   selectedModelId?: string;
   onSelectModel?: (modelId: string) => void;
   onSelectPrompt: (prompt: string) => void;
   onSendDirectPrompt: (prompt: string) => void;
   onOpenApiHub: () => void;
+  onOpenConnectors?: () => void;
   onOpenVoiceMode?: () => void;
   onOpenTerminal?: () => void;
 }
@@ -48,7 +51,7 @@ const NATURAL_SUGGESTIONS = [
     id: 'movie',
     label: 'Assistir filmes & séries ao vivo',
     detail: 'Player direto com servidores de streaming estáveis',
-    prompt: 'pesquisa o filme Avatar',
+    prompt: 'pesquisa o filme Moana',
     icon: Film,
   },
   {
@@ -64,12 +67,14 @@ export function WelcomeScreen({
   userName,
   activeProjectName,
   totalCatalogEndpoints,
+  activeConnectorsCount = 0,
   models = [],
   selectedModelId,
   onSelectModel,
   onSelectPrompt,
   onSendDirectPrompt,
   onOpenApiHub,
+  onOpenConnectors,
   onOpenVoiceMode,
   onOpenTerminal,
 }: WelcomeScreenProps) {
@@ -77,6 +82,7 @@ export function WelcomeScreen({
   const greeting = getGreetingForHour();
   const featuredModels = models.slice(0, 6);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const galaxyStageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const parent = rootRef.current?.parentElement;
@@ -85,24 +91,42 @@ export function WelcomeScreen({
     }
   }, []);
 
+  useEffect(() => {
+    const stage = galaxyStageRef.current;
+    if (!stage || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const isVisible = entries.some((entry) => entry.isIntersecting);
+        stage.dataset.paused = isVisible ? 'false' : 'true';
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div
       ref={rootRef}
-      className="mx-auto mt-1 flex w-full max-w-3xl flex-col items-center px-3.5 pt-2 pb-7 text-center sm:my-auto sm:px-6 sm:py-4 loid-animate-in"
+      className="mx-auto flex w-full max-w-3xl flex-col items-center px-3.5 pt-2 pb-5 text-center sm:my-auto sm:px-6 sm:py-4 loid-animate-in"
     >
-      {/* Full-proportion LOID Galaxy centerpiece matching reference screenshot + smooth cosmic orbital aura */}
-      <div className="relative mb-1.5 flex items-center justify-center sm:mb-3">
-        {/* Ambient nebula glow */}
+      {/* Seamless RGBA LOID Galaxy centerpiece — true alpha PNG blends directly into obsidian canvas */}
+      <div
+        ref={galaxyStageRef}
+        data-paused="false"
+        className="loid-galaxy-stage relative mb-1 flex items-center justify-center sm:mb-2.5"
+      >
+        {/* Soft crimson nebula aura */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute h-36 w-36 rounded-full bg-[#C83249]/20 blur-3xl sm:h-56 sm:w-56"
+          className="pointer-events-none absolute h-28 w-28 rounded-full bg-[#C83249]/18 blur-2xl sm:h-48 sm:w-48 sm:blur-3xl"
         />
 
-        {/* Rotating cosmic ring halo behind the crisp emblem */}
+        {/* Rotating cosmic ring halo behind emblem */}
         <svg
           aria-hidden="true"
           viewBox="0 0 260 260"
-          className="loid-galaxy-orbit-cw pointer-events-none absolute h-40 w-40 opacity-75 sm:h-64 sm:w-64"
+          className="loid-galaxy-orbit-cw pointer-events-none absolute h-32 w-32 opacity-70 sm:h-56 sm:w-56"
         >
           <defs>
             <linearGradient id="loidOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -128,7 +152,7 @@ export function WelcomeScreen({
         <svg
           aria-hidden="true"
           viewBox="0 0 240 240"
-          className="loid-galaxy-orbit-ccw pointer-events-none absolute h-36 w-36 opacity-55 sm:h-56 sm:w-56"
+          className="loid-galaxy-orbit-ccw pointer-events-none absolute h-28 w-28 opacity-50 sm:h-48 sm:w-48"
         >
           <ellipse
             cx="120"
@@ -144,17 +168,14 @@ export function WelcomeScreen({
           <circle cx="28" cy="152" r="2" fill="#E05267" />
         </svg>
 
-        {/* Original LOID Galaxy artwork at full reference proportion, feathered edge + screen blend so zero box edges show */}
+        {/* Native transparent RGBA PNG (no black matte, no CSS filter/mask overhead) */}
         <img
-          src="/assets/aistudio/LOID_02_Galaxia_Roxa_0d4e9734.png"
+          src="/assets/loid-galaxy.png"
           alt="LOID AI"
-          style={{
-            WebkitMaskImage:
-              'radial-gradient(ellipse 68% 66% at 50% 50%, #000 56%, rgba(0,0,0,0.4) 80%, transparent 98%)',
-            maskImage:
-              'radial-gradient(ellipse 68% 66% at 50% 50%, #000 56%, rgba(0,0,0,0.4) 80%, transparent 98%)',
-          }}
-          className="loid-galaxy-animated loid-entry-logo-red pointer-events-none relative h-36 w-44 select-none object-contain mix-blend-lighten sm:h-56 sm:w-64"
+          width={625}
+          height={450}
+          decoding="async"
+          className="loid-galaxy-animated pointer-events-none relative h-28 w-36 select-none object-contain drop-shadow-[0_6px_22px_rgba(200,50,73,0.22)] sm:h-48 sm:w-60"
         />
       </div>
 
@@ -164,7 +185,7 @@ export function WelcomeScreen({
         </p>
       )}
 
-      <h1 className="max-w-xl text-balance text-[22px] font-bold tracking-tight text-[#F3F2F4] sm:text-[30px] sm:leading-tight">
+      <h1 className="max-w-xl text-balance text-[20px] font-bold tracking-tight text-[#F3F2F4] sm:text-[29px] sm:leading-tight">
         {cleanName ? (
           <>
             {greeting}, <span className="text-[#E05267]">{cleanName}</span>
@@ -176,11 +197,11 @@ export function WelcomeScreen({
         )}
       </h1>
 
-      <p className="mt-1 max-w-lg text-xs leading-relaxed text-[#9693A0] sm:text-[13.5px]">
-        Crie sites publicados no domínio do LOID, jogos 2D/3D/Pixel Art, filmes em streaming, músicas e imagens em segundos.
+      <p className="mt-1 max-w-lg text-[11.5px] leading-relaxed text-[#9693A0] sm:text-[13.5px]">
+        Crie sites no domínio LOID, jogos 2D/3D/Pixel Art, filmes em streaming, músicas, imagens e conecte seus apps.
       </p>
 
-      {/* Primary Task Suggestions — Translucent Liquid Glass cards */}
+      {/* Primary Task Suggestions — Lightweight Liquid Glass cards */}
       <div className="mt-2.5 grid w-full grid-cols-1 gap-1.5 sm:mt-3.5 sm:grid-cols-2 sm:gap-2.5">
         {NATURAL_SUGGESTIONS.map((item) => {
           const Icon = item.icon;
@@ -190,9 +211,9 @@ export function WelcomeScreen({
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
               onDoubleClick={() => onSendDirectPrompt(item.prompt)}
-              className="loid-liquid-btn group flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[54px] sm:px-3.5 sm:py-2.5"
+              className="loid-liquid-btn group flex min-h-[46px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[54px] sm:px-3.5 sm:py-2.5"
             >
-              <span className="loid-glass grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[#E05267] transition-colors group-hover:border-[#C83249]/45 group-hover:bg-[#C83249]/20 sm:h-9 sm:w-9">
+              <span className="loid-glass-card grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[#E05267] transition-colors group-hover:border-[#C83249]/45 group-hover:bg-[#C83249]/20 sm:h-9 sm:w-9">
                 <Icon className="h-4 w-4" />
               </span>
               <span className="min-w-0 flex-1 text-left">
@@ -214,17 +235,28 @@ export function WelcomeScreen({
           <button
             type="button"
             onClick={onOpenTerminal}
-            className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-[#F3F2F4]"
+            className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-[#F3F2F4]"
           >
             <TerminalSquare className="h-3.5 w-3.5 text-[#E05267]" />
             <span>LOID Studios</span>
           </button>
         )}
 
+        {onOpenConnectors && (
+          <button
+            type="button"
+            onClick={onOpenConnectors}
+            className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-[#F3F2F4]"
+          >
+            <PlugZap className="h-3.5 w-3.5 text-[#E05267]" />
+            <span>Conectores{activeConnectorsCount > 0 ? ` (${activeConnectorsCount})` : ''}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => onSelectPrompt('cria uma imagem de um guerreiro galáctico vermelho neon')}
-          className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
+          className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
         >
           <ImagePlus className="h-3.5 w-3.5 text-[#E05267]" />
           <span>Nano Banana</span>
@@ -233,7 +265,7 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={() => onSelectPrompt('cria um jogo 3D com Three.js de corrida espacial futurista')}
-          className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
+          className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
         >
           <Sparkles className="h-3.5 w-3.5 text-[#E05267]" />
           <span>Jogo 3D</span>
@@ -243,7 +275,7 @@ export function WelcomeScreen({
           <button
             type="button"
             onClick={onOpenVoiceMode}
-            className="loid-liquid-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
+            className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
           >
             <Mic className="h-3.5 w-3.5 text-[#E05267]" />
             <span>Voz</span>
@@ -253,7 +285,7 @@ export function WelcomeScreen({
         <button
           type="button"
           onClick={onOpenApiHub}
-          className="loid-liquid-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-[#F3F2F4]"
+          className="loid-liquid-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-[#F3F2F4]"
         >
           <Compass className="h-3.5 w-3.5 text-[#FFD2D9]" />
           <span className="tabular-nums">

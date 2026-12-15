@@ -231,7 +231,7 @@ export function AuthGateModal({
         >
           {(
             [
-              { id: 'email', label: 'E-mail e Senha', icon: Mail },
+              { id: 'email', label: 'E-mail', icon: Mail },
               { id: 'phone', label: 'Telefone', icon: Phone },
               { id: 'guest', label: 'Convidado', icon: UserCheck },
             ] as const
@@ -248,14 +248,14 @@ export function AuthGateModal({
                   setTab(item.id);
                   setError(null);
                 }}
-                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-all whitespace-nowrap ${
+                className={`flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-all ${
                   active
                     ? 'loid-liquid-accent text-white'
                     : 'text-[#9693A0] hover:bg-white/[0.05] hover:text-[#F3F2F4]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}

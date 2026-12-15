@@ -1,7 +1,42 @@
+import {
+  createProjectZipBytes,
+  getMimeTypeForProjectPath,
+  inferProjectFileType,
+  normalizeProjectFilePath,
+  sanitizeProjectFiles,
+  type ProjectFileEntry,
+  type ProjectFramework,
+  type ProjectKind,
+} from '../src/utils/projectSchema';
+
+export type HostedStorageBackend = 'r2+kv' | 'kv' | 'r2' | 'local-disk' | 'edge-cache-ephemeral';
+
+export interface HostedSiteVersion {
+  versionId: string;
+  createdAt: number;
+  title: string;
+  entrypoint: string;
+  fileCount: number;
+  html: string;
+  files: ProjectFileEntry[];
+}
+
+export interface HostedSiteVersionSummary {
+  versionId: string;
+  createdAt: number;
+  title: string;
+  fileCount: number;
+}
+
 export interface HostedSiteRecord {
   slug: string;
   title: string;
+  projectType?: ProjectKind;
+  framework?: ProjectFramework;
+  entrypoint?: string;
   html: string;
+  files?: ProjectFileEntry[];
+  versions?: HostedSiteVersion[];
   createdAt: number;
   updatedAt: number;
 }
@@ -10,9 +45,19 @@ export interface HostedSiteSummary {
   slug: string;
   title: string;
   url: string;
+  projectType: ProjectKind;
+  framework: ProjectFramework;
+  entrypoint: string;
+  fileCount: number;
+  versionsCount: number;
+  versions?: HostedSiteVersionSummary[];
+  durable?: boolean;
+  storageBackend?: HostedStorageBackend;
   createdAt: number;
   updatedAt: number;
 }
+
+export const MAX_SITE_VERSIONS = 5;
 
 export function sanitizeSiteSlug(raw: string, fallback = 'meu-site'): string {
   const cleaned = String(raw || '')
@@ -29,37 +74,292 @@ export function sanitizeSiteSlug(raw: string, fallback = 'meu-site'): string {
 }
 
 export function extractSiteSlugFromPath(pathname: string): string | null {
-  const match = /^\/s\/([^/?#]+)/i.exec(String(pathname || '').trim());
+  const parts = extractSiteRouteParts(pathname);
+  return parts ? parts.slug : null;
+}
+
+export function extractSiteRouteParts(
+  pathname: string
+): { slug: string; subPath: string; unsafe?: boolean } | null {
+  const raw = String(pathname || '').trim();
+  const match = /^\/s\/([^/?#]+)(?:\/([^?#]*))?$/i.exec(raw);
   if (!match?.[1]) return null;
-  let decoded = match[1];
+
+  let decodedSlug = match[1];
   try {
-    decoded = decodeURIComponent(decoded);
+    decodedSlug = decodeURIComponent(decodedSlug);
   } catch {
     // keep raw segment
   }
-  const slug = sanitizeSiteSlug(decoded, '');
-  return slug || null;
+  const slug = sanitizeSiteSlug(decodedSlug, '');
+  if (!slug) return null;
+
+  const rawSub = match[2] || '';
+  if (!rawSub || rawSub === '/') {
+    return { slug, subPath: '' };
+  }
+
+  let decodedSub = rawSub;
+  try {
+    decodedSub = decodeURIComponent(rawSub);
+  } catch {
+    return { slug, subPath: '', unsafe: true };
+  }
+
+  if (decodedSub.includes('..') || decodedSub.includes('\0') || decodedSub.includes('\\')) {
+    return { slug, subPath: '', unsafe: true };
+  }
+
+  const normalized = normalizeProjectFilePath(decodedSub);
+  if (!normalized) {
+    return { slug, subPath: '', unsafe: true };
+  }
+  return { slug, subPath: normalized };
 }
 
-export function toHostedSiteSummary(record: Pick<HostedSiteRecord, 'slug' | 'title' | 'createdAt' | 'updatedAt'>): HostedSiteSummary {
+export function normalizeHostedRecord(record: HostedSiteRecord): HostedSiteRecord {
+  const projectType: ProjectKind = record.projectType === 'game' ? 'game' : 'website';
+  const framework: ProjectFramework = record.framework === 'react-vite' ? 'react-vite' : 'static';
+  const entry = normalizeProjectFilePath(record.entrypoint || 'index.html') || 'index.html';
+
+  let files: ProjectFileEntry[] = [];
+  if (Array.isArray(record.files) && record.files.length > 0) {
+    const check = sanitizeProjectFiles(record.files);
+    if (check.ok) {
+      files = check.files;
+    }
+  }
+  if (files.length === 0 && typeof record.html === 'string' && record.html.trim()) {
+    files = [{ path: entry, content: record.html, type: 'html' }];
+  }
+
   return {
-    slug: record.slug,
-    title: record.title,
-    url: `/s/${record.slug}`,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
+    ...record,
+    projectType,
+    framework,
+    entrypoint: entry,
+    files,
+    versions: Array.isArray(record.versions) ? record.versions.slice(0, MAX_SITE_VERSIONS) : [],
   };
+}
+
+export function createSiteVersionSnapshot(existing: HostedSiteRecord): HostedSiteVersion {
+  const norm = normalizeHostedRecord(existing);
+  const files = norm.files || [];
+  return {
+    versionId: `v_${existing.updatedAt.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: existing.updatedAt,
+    title: existing.title,
+    entrypoint: norm.entrypoint || 'index.html',
+    fileCount: files.length || 1,
+    html: existing.html,
+    files,
+  };
+}
+
+export function resolveHostedAssetResponse(
+  record: HostedSiteRecord,
+  subPath: string
+): { content: string; contentType: string; resolvedPath: string } | null {
+  const norm = normalizeHostedRecord(record);
+  const files = norm.files || [];
+  const entryPath = norm.entrypoint || 'index.html';
+
+  if (!subPath) {
+    const entryFile = files.find((f) => f.path === entryPath) || files.find((f) => f.type === 'html');
+    return {
+      content: entryFile ? entryFile.content : record.html,
+      contentType: 'text/html; charset=utf-8',
+      resolvedPath: entryFile?.path || entryPath,
+    };
+  }
+
+  const exact =
+    files.find((f) => f.path === subPath) ||
+    files.find((f) => f.path.toLowerCase() === subPath.toLowerCase());
+  if (exact) {
+    return {
+      content: exact.content,
+      contentType: getMimeTypeForProjectPath(exact.path),
+      resolvedPath: exact.path,
+    };
+  }
+
+  // Clean URL fallback: /s/slug/sobre -> sobre.html or sobre/index.html
+  if (!subPath.includes('.')) {
+    const htmlAlt =
+      files.find((f) => f.path.toLowerCase() === `${subPath.toLowerCase()}.html`) ||
+      files.find((f) => f.path.toLowerCase() === `${subPath.toLowerCase()}/index.html`);
+    if (htmlAlt) {
+      return {
+        content: htmlAlt.content,
+        contentType: 'text/html; charset=utf-8',
+        resolvedPath: htmlAlt.path,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function validateIncomingHostedPayload(body: {
+  slug?: string;
+  title?: string;
+  html?: string;
+  projectType?: string;
+  framework?: string;
+  entrypoint?: string;
+  files?: Array<{ path: string; content: string; type?: string }>;
+}):
+  | {
+      ok: true;
+      slug: string;
+      title: string;
+      projectType: ProjectKind;
+      framework: ProjectFramework;
+      entrypoint: string;
+      html: string;
+      files: ProjectFileEntry[];
+    }
+  | { ok: false; error: string } {
+  const projectType: ProjectKind = body?.projectType === 'game' ? 'game' : 'website';
+  const framework: ProjectFramework = body?.framework === 'react-vite' ? 'react-vite' : 'static';
+
+  let files: ProjectFileEntry[] = [];
+  if (Array.isArray(body?.files) && body.files.length > 0) {
+    const sanitized = sanitizeProjectFiles(
+      body.files.map((f) => ({
+        path: String(f?.path || ''),
+        content: typeof f?.content === 'string' ? f.content : '',
+        type: inferProjectFileType(String(f?.path || '')),
+      }))
+    );
+    if (!sanitized.ok) {
+      return { ok: false, error: sanitized.error };
+    }
+    files = sanitized.files;
+  }
+
+  const rawEntry = normalizeProjectFilePath(body?.entrypoint || 'index.html') || 'index.html';
+  const entryFile =
+    files.find((f) => f.path === rawEntry) ||
+    files.find((f) => f.type === 'html') ||
+    null;
+
+  const rawHtml =
+    (typeof body?.html === 'string' && body.html.trim()) ||
+    entryFile?.content?.trim() ||
+    '';
+
+  if (!rawHtml || rawHtml.length > 2 * 1024 * 1024) {
+    return { ok: false, error: 'Código HTML de entrada ausente ou acima de 2 MB.' };
+  }
+
+  const inferredTitle =
+    (typeof body?.title === 'string' && body.title.trim().slice(0, 72)) ||
+    extractSiteTitleFromHtml(rawHtml, 'Site LOID AI');
+
+  const preparedEntryHtml = prepareHostedSiteHtml(rawHtml, inferredTitle);
+  const effectiveEntry = entryFile?.path || rawEntry;
+
+  if (files.length === 0) {
+    files = [{ path: effectiveEntry, content: preparedEntryHtml, type: 'html' }];
+  } else {
+    files = files.map((f) =>
+      f.path === effectiveEntry ? { ...f, content: preparedEntryHtml, type: 'html' } : f
+    );
+  }
+
+  const slug = sanitizeSiteSlug(
+    typeof body?.slug === 'string' && body.slug.trim() ? body.slug : inferredTitle,
+    `site-${Date.now().toString(36)}`
+  );
+
+  return {
+    ok: true,
+    slug,
+    title: inferredTitle,
+    projectType,
+    framework,
+    entrypoint: effectiveEntry,
+    html: preparedEntryHtml,
+    files,
+  };
+}
+
+export function buildHostedSiteZipBytes(record: HostedSiteRecord): Uint8Array {
+  const norm = normalizeHostedRecord(record);
+  const files = norm.files || [{ path: 'index.html', content: norm.html, type: 'html' }];
+  return createProjectZipBytes([
+    ...files.map((f) => ({ path: f.path, content: f.content })),
+    {
+      path: 'loid.project.json',
+      content: JSON.stringify(
+        {
+          schemaVersion: 1,
+          projectType: norm.projectType || 'website',
+          name: norm.title,
+          slug: norm.slug,
+          framework: norm.framework || 'static',
+          entrypoint: norm.entrypoint || 'index.html',
+          fileCount: files.length,
+        },
+        null,
+        2
+      ),
+    },
+  ]);
+}
+
+export function toHostedSiteSummary(
+  record: HostedSiteRecord,
+  storageMeta?: { durable: boolean; storageBackend: HostedStorageBackend }
+): HostedSiteSummary {
+  const norm = normalizeHostedRecord(record);
+  const versions = Array.isArray(norm.versions) ? norm.versions : [];
+  return {
+    slug: norm.slug,
+    title: norm.title,
+    url: `/s/${norm.slug}`,
+    projectType: norm.projectType || 'website',
+    framework: norm.framework || 'static',
+    entrypoint: norm.entrypoint || 'index.html',
+    fileCount: norm.files?.length || 1,
+    versionsCount: versions.length,
+    versions: versions.map((v) => ({
+      versionId: v.versionId,
+      createdAt: v.createdAt,
+      title: v.title,
+      fileCount: v.fileCount,
+    })),
+    ...(storageMeta ? { durable: storageMeta.durable, storageBackend: storageMeta.storageBackend } : {}),
+    createdAt: norm.createdAt,
+    updatedAt: norm.updatedAt,
+  };
+}
+
+function decodeBasicHtmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
 }
 
 export function extractSiteTitleFromHtml(html: string, fallback = 'Site LOID AI'): string {
   const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html || '');
   if (titleMatch?.[1]) {
-    const clean = titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 72);
+    const clean = decodeBasicHtmlEntities(titleMatch[1]).replace(/\s+/g, ' ').trim().slice(0, 72);
     if (clean) return clean;
   }
   const h1Match = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html || '');
   if (h1Match?.[1]) {
-    const clean = h1Match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 72);
+    const clean = decodeBasicHtmlEntities(h1Match[1].replace(/<[^>]+>/g, ''))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 72);
     if (clean) return clean;
   }
   return fallback;
@@ -90,6 +390,13 @@ export function prepareHostedSiteHtml(html: string, title: string): string {
   }
   return out;
 }
+
+export const HOSTED_SITE_SECURITY_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+};
 
 export function renderSiteNotFoundHtml(slug: string): string {
   const safeSlug = sanitizeSiteSlug(slug, 'meu-site');
@@ -122,8 +429,9 @@ export function getMemorySite(slug: string): HostedSiteRecord | null {
 }
 
 export function saveMemorySite(record: HostedSiteRecord): HostedSiteRecord {
-  memorySites.set(record.slug, record);
-  return record;
+  const norm = normalizeHostedRecord(record);
+  memorySites.set(norm.slug, norm);
+  return norm;
 }
 
 export function deleteMemorySite(slug: string): boolean {

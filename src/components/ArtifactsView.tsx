@@ -42,6 +42,7 @@ export function ArtifactsView({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<{ id: string; message: string } | null>(null);
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
+  const [unblockedVideos, setUnblockedVideos] = useState<Record<string, boolean>>({});
 
   const visible = useMemo(() => {
     if (filter === 'all') return artifacts;
@@ -175,7 +176,7 @@ export function ArtifactsView({
       </div>
 
       {visible.length === 0 ? (
-        <div className="loid-glass mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
+        <div className="loid-glass-card mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C83249]/15 text-[#E05267]">
             <Layers className="h-6 w-6" />
           </span>
@@ -206,7 +207,7 @@ export function ArtifactsView({
             return (
               <div
                 key={art.id}
-                className={`loid-glass flex flex-col justify-between overflow-hidden rounded-2xl p-4 transition-all hover:border-white/[0.16] ${
+                className={`loid-glass-card flex flex-col justify-between overflow-hidden rounded-2xl p-4 transition-colors hover:border-white/[0.18] ${
                   isPlayingInline ? 'sm:col-span-2 lg:col-span-3' : ''
                 }`}
               >
@@ -251,15 +252,28 @@ export function ArtifactsView({
                         className="mt-3 h-36 w-full rounded-xl border border-white/[0.08] bg-black object-cover"
                       />
                     ) : (
-                      <iframe
-                        src={art.url}
-                        title={art.title}
-                        sandbox={VIDEO_EMBED_SANDBOX}
-                        allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                        allowFullScreen
-                        referrerPolicy="no-referrer"
-                        className="mt-3 h-36 w-full rounded-xl border border-white/[0.08] bg-black"
-                      />
+                      <div className="mt-3 space-y-1.5">
+                        <iframe
+                          src={art.url}
+                          title={art.title}
+                          {...(unblockedVideos[art.id] ? {} : { sandbox: VIDEO_EMBED_SANDBOX })}
+                          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                          allowFullScreen
+                          referrerPolicy="no-referrer"
+                          className="h-36 w-full rounded-xl border border-white/[0.08] bg-black"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnblockedVideos((prev) => ({ ...prev, [art.id]: !prev[art.id] }))
+                          }
+                          className="text-[10px] font-medium text-[#9693A0] underline hover:text-[#F3F2F4]"
+                        >
+                          {unblockedVideos[art.id]
+                            ? 'Ativar bloqueio de pop-ups'
+                            : 'Apareceu Sandbox Not Allowed? Destravar'}
+                        </button>
+                      </div>
                     )
                   )}
 

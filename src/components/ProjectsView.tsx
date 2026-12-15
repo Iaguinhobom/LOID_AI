@@ -118,8 +118,8 @@ export function ProjectsView({
           initial={{ opacity: 0, y: -10, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -8, scale: 0.985 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className="loid-glass-elevated mt-5 rounded-2xl border-[#C83249]/40 p-4 sm:p-5"
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          className="loid-glass-card mt-5 rounded-2xl border-[#C83249]/40 p-4 sm:p-5"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#F3F2F4]">
@@ -202,7 +202,7 @@ export function ProjectsView({
       </AnimatePresence>
 
       {projects.length === 0 ? (
-        <div className="loid-glass mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
+        <div className="loid-glass-card mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C83249]/15 text-[#E05267]">
             <FolderKanban className="h-6 w-6" />
           </span>
@@ -221,8 +221,8 @@ export function ProjectsView({
                 key={proj.id}
                 className={`flex flex-col justify-between rounded-2xl p-4 transition-all ${
                   isActive
-                    ? 'loid-glass-elevated border-[#C83249]/60'
-                    : 'loid-glass hover:border-white/[0.18]'
+                    ? 'loid-glass-card border-[#C83249]/60 shadow-[0_0_24px_rgba(200,50,73,0.12)]'
+                    : 'loid-glass-card hover:border-white/[0.18]'
                 }`}
               >
                 <div>

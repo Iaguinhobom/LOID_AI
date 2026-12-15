@@ -3,6 +3,7 @@ import {
   FileCode2,
   MessageSquare,
   Pin,
+  PlugZap,
   Plus,
   Search,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ interface SidebarProps {
   isOpenMobile: boolean;
   totalCatalogEndpoints?: number;
   workspaceFilesCount?: number;
+  activeConnectorsCount?: number;
   authSession?: LoidAuthSession | null;
   onCloseMobile: () => void;
   onNewChat: () => void;
@@ -30,6 +32,7 @@ interface SidebarProps {
   onDeleteConversation: (id: string) => void;
   onClearHistory: () => void;
   onOpenApiHub: () => void;
+  onOpenConnectors?: () => void;
   onOpenFileWorkspace: () => void;
   onOpenSettings: () => void;
   onOpenAuth?: () => void;
@@ -49,6 +52,7 @@ export function Sidebar({
   onDeleteConversation,
   onClearHistory,
   onOpenApiHub,
+  onOpenConnectors,
   onOpenFileWorkspace,
   onOpenSettings,
   onOpenAuth,
@@ -329,6 +333,32 @@ export function Sidebar({
               ⌘E
             </kbd>
           </button>
+
+          {onOpenConnectors && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenConnectors();
+                onCloseMobile();
+              }}
+              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <PlugZap className="h-4 w-4 shrink-0 text-[#E05267]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                    Conectores & Git
+                  </span>
+                  <span className="block truncate text-[11px] text-[#9693A0]">
+                    15 apps & webhooks
+                  </span>
+                </span>
+              </span>
+              <span className="rounded border border-[#C83249]/30 bg-[#C83249]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#E05267]">
+                15
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

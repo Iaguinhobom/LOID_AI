@@ -58,117 +58,210 @@
     radial-gradient(48% 36% at 88% 14%, rgba(168, 85, 247, 0.04) 0%, rgba(168, 85, 247, 0) 70%);
 }
 
-/* Realistic Translucent Liquid Glass material system */
+/* Realistic GPU-budgeted Translucent Liquid Glass material system */
 .loid-glass {
   background: linear-gradient(
     152deg,
     rgba(255, 255, 255, 0.068) 0%,
-    rgba(255, 255, 255, 0.022) 48%,
-    rgba(10, 10, 16, 0.42) 100%
+    rgba(22, 22, 32, 0.72) 50%,
+    rgba(10, 10, 16, 0.84) 100%
   );
-  backdrop-filter: blur(22px) saturate(1.55);
-  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  backdrop-filter: blur(8px) saturate(1.22);
+  -webkit-backdrop-filter: blur(8px) saturate(1.22);
   border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -1px 0 rgba(255, 255, 255, 0.04),
-    0 12px 32px rgba(0, 0, 0, 0.42);
+    0 8px 22px rgba(0, 0, 0, 0.38);
+}
+
+/* Lightweight specular glass for repeated cards & message bubbles (zero backdrop-blur stutter) */
+.loid-glass-card {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.064) 0%,
+    rgba(20, 20, 30, 0.78) 52%,
+    rgba(11, 11, 17, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+    0 6px 16px rgba(0, 0, 0, 0.32);
 }
 
 .loid-glass-elevated {
   background: linear-gradient(
     158deg,
-    rgba(255, 255, 255, 0.088) 0%,
-    rgba(24, 24, 34, 0.46) 46%,
-    rgba(10, 10, 16, 0.72) 100%
+    rgba(28, 28, 40, 0.84) 0%,
+    rgba(15, 15, 23, 0.92) 48%,
+    rgba(9, 9, 14, 0.96) 100%
   );
-  backdrop-filter: blur(28px) saturate(1.65);
-  -webkit-backdrop-filter: blur(28px) saturate(1.65);
+  backdrop-filter: blur(11px) saturate(1.28);
+  -webkit-backdrop-filter: blur(11px) saturate(1.28);
   border: 1px solid rgba(255, 255, 255, 0.17);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
     inset 0 -1px 0 rgba(255, 255, 255, 0.05),
-    0 18px 46px rgba(0, 0, 0, 0.58),
-    0 0 34px rgba(200, 50, 73, 0.1);
+    0 14px 34px rgba(0, 0, 0, 0.54),
+    0 0 24px rgba(200, 50, 73, 0.08);
+}
+
+/* High-contrast frosted obsidian popover menu (prevents underlying chat/player text bleed-through) */
+.loid-glass-menu {
+  background: linear-gradient(
+    162deg,
+    rgba(24, 24, 34, 0.97) 0%,
+    rgba(13, 13, 20, 0.99) 54%,
+    rgba(9, 9, 14, 0.995) 100%
+  );
+  backdrop-filter: blur(10px) saturate(1.24);
+  -webkit-backdrop-filter: blur(10px) saturate(1.24);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 18px 44px rgba(0, 0, 0, 0.82),
+    0 0 24px rgba(200, 50, 73, 0.12);
 }
 
 .loid-liquid-btn {
   background: linear-gradient(
     155deg,
     rgba(255, 255, 255, 0.088) 0%,
-    rgba(24, 24, 34, 0.42) 52%,
-    rgba(12, 12, 18, 0.62) 100%
+    rgba(24, 24, 34, 0.68) 52%,
+    rgba(12, 12, 18, 0.82) 100%
   );
-  backdrop-filter: blur(18px) saturate(1.28);
-  -webkit-backdrop-filter: blur(18px) saturate(1.28);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
-    0 8px 22px rgba(0, 0, 0, 0.34);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 5px 14px rgba(0, 0, 0, 0.3);
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background 180ms ease;
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
+}
+
+@media (min-width: 769px) {
+  .loid-liquid-btn {
+    backdrop-filter: blur(6px) saturate(1.16);
+    -webkit-backdrop-filter: blur(6px) saturate(1.16);
+  }
 }
 
 .loid-liquid-btn:hover:not(:disabled) {
   background: linear-gradient(
     155deg,
-    rgba(255, 255, 255, 0.135) 0%,
-    rgba(200, 50, 73, 0.11) 58%,
-    rgba(16, 16, 24, 0.56) 100%
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(200, 50, 73, 0.16) 58%,
+    rgba(16, 16, 24, 0.78) 100%
   );
   border-color: rgba(224, 82, 103, 0.46);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
     inset 0 -1px 0 rgba(200, 50, 73, 0.14),
-    0 12px 28px rgba(0, 0, 0, 0.44),
-    0 0 22px rgba(200, 50, 73, 0.14);
+    0 8px 20px rgba(0, 0, 0, 0.4),
+    0 0 16px rgba(200, 50, 73, 0.14);
 }
 
 .loid-liquid-btn:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.98);
 }
 
 .loid-liquid-accent {
   background: linear-gradient(
     152deg,
-    rgba(224, 82, 103, 0.34) 0%,
-    rgba(200, 50, 73, 0.18) 55%,
-    rgba(120, 20, 38, 0.32) 100%
+    rgba(224, 82, 103, 0.4) 0%,
+    rgba(200, 50, 73, 0.24) 55%,
+    rgba(120, 20, 38, 0.42) 100%
   );
-  backdrop-filter: blur(22px) saturate(1.7);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  border: 1px solid rgba(255, 130, 148, 0.36);
+  border: 1px solid rgba(255, 130, 148, 0.38);
   box-shadow:
     inset 0 1px 0 rgba(255, 210, 218, 0.32),
     inset 0 -1px 0 rgba(200, 50, 73, 0.25),
-    0 10px 26px rgba(200, 50, 73, 0.24);
+    0 6px 18px rgba(200, 50, 73, 0.22);
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background 180ms ease;
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
+}
+
+@media (min-width: 769px) {
+  .loid-liquid-accent {
+    backdrop-filter: blur(8px) saturate(1.26);
+    -webkit-backdrop-filter: blur(8px) saturate(1.26);
+  }
 }
 
 .loid-liquid-accent:hover:not(:disabled) {
   background: linear-gradient(
     152deg,
-    rgba(232, 92, 113, 0.46) 0%,
-    rgba(200, 50, 73, 0.28) 55%,
-    rgba(130, 22, 42, 0.42) 100%
+    rgba(232, 92, 113, 0.5) 0%,
+    rgba(200, 50, 73, 0.32) 55%,
+    rgba(130, 22, 42, 0.48) 100%
   );
-  border-color: rgba(255, 160, 175, 0.52);
+  border-color: rgba(255, 160, 175, 0.54);
   box-shadow:
     inset 0 1px 0 rgba(255, 226, 230, 0.42),
-    0 12px 30px rgba(200, 50, 73, 0.34);
+    0 8px 24px rgba(200, 50, 73, 0.32);
 }
 
-/* Preserves original entry galaxy artwork geometry while shifting purple tones to crimson and crushing black matte */
-.loid-entry-logo-red {
-  filter: hue-rotate(88deg) saturate(1.45) contrast(1.16) brightness(0.98);
+/* Mobile-tuned Liquid Glass keeps hardware acceleration light and fluid (max 6px blur) */
+@media (max-width: 768px) {
+  .loid-glass {
+    backdrop-filter: blur(4px) saturate(1.14);
+    -webkit-backdrop-filter: blur(4px) saturate(1.14);
+  }
+  .loid-glass-elevated,
+  .loid-glass-menu {
+    backdrop-filter: blur(6px) saturate(1.18);
+    -webkit-backdrop-filter: blur(6px) saturate(1.18);
+  }
+}
+
+/* Graceful fallback for browsers without backdrop-filter, reduced transparency, or FPSGuard degradation */
+@supports not (backdrop-filter: blur(1px)) {
+  .loid-glass,
+  .loid-glass-elevated,
+  .loid-glass-menu {
+    background: rgba(13, 13, 20, 0.96);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .loid-glass,
+  .loid-glass-elevated,
+  .loid-glass-menu,
+  .loid-liquid-btn,
+  .loid-liquid-accent {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .loid-glass,
+  .loid-glass-elevated,
+  .loid-glass-menu {
+    background: rgba(13, 13, 20, 0.96);
+  }
+}
+
+html.loid-reduced-glass .loid-glass,
+html.loid-reduced-glass .loid-glass-elevated,
+html.loid-reduced-glass .loid-glass-menu,
+html.loid-reduced-glass .loid-liquid-btn,
+html.loid-reduced-glass .loid-liquid-accent {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.loid-reduced-glass .loid-glass {
+  background: rgba(14, 14, 21, 0.94);
+}
+
+html.loid-reduced-glass .loid-glass-elevated,
+html.loid-reduced-glass .loid-glass-menu {
+  background: rgba(11, 11, 17, 0.97);
 }
 
 @keyframes loidGalaxyBreath {
@@ -177,7 +270,7 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(0, -5px, 0) scale(1.022);
+    transform: translate3d(0, -4px, 0) scale(1.018);
   }
 }
 
@@ -222,22 +315,28 @@
 
 .loid-galaxy-animated {
   animation: loidGalaxyBreath 6.5s ease-in-out infinite;
-  will-change: transform;
 }
 
 .loid-galaxy-orbit-cw {
-  animation: loidOrbitSpin 24s linear infinite;
-  will-change: transform;
+  animation: loidOrbitSpin 26s linear infinite;
 }
 
 .loid-galaxy-orbit-ccw {
-  animation: loidOrbitCounterSpin 16s linear infinite;
-  will-change: transform;
+  animation: loidOrbitCounterSpin 18s linear infinite;
 }
 
 .loid-galaxy-star {
   animation: loidStarPulse 3.4s ease-in-out infinite;
-  will-change: transform, opacity;
+}
+
+.loid-galaxy-stage[data-paused="true"] .loid-galaxy-animated,
+.loid-galaxy-stage[data-paused="true"] .loid-galaxy-orbit-cw,
+.loid-galaxy-stage[data-paused="true"] .loid-galaxy-orbit-ccw,
+html.loid-doc-hidden .loid-galaxy-animated,
+html.loid-doc-hidden .loid-galaxy-orbit-cw,
+html.loid-doc-hidden .loid-galaxy-orbit-ccw,
+html.loid-doc-hidden .loid-galaxy-star {
+  animation-play-state: paused !important;
 }
 
 .loid-task-shimmer::after {
@@ -252,16 +351,16 @@
 @keyframes loidFadeUp {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translate3d(0, 5px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .loid-animate-in {
-  animation: loidFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: loidFadeUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Android software keyboard protection: reclaim vertical space when viewport shrinks */

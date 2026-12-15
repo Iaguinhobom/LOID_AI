@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Globe,
   Mic,
+  PlugZap,
   Plus,
   Search,
   Sparkles,
@@ -30,6 +31,7 @@ interface CommandPaletteProps {
   onNewChat: () => void;
   onOpenStudios: () => void;
   onOpenApiHub: () => void;
+  onOpenConnectors?: () => void;
   onOpenVoiceMode: () => void;
   onRunPrompt: (prompt: string) => void;
 }
@@ -52,6 +54,7 @@ export function CommandPalette({
   onNewChat,
   onOpenStudios,
   onOpenApiHub,
+  onOpenConnectors,
   onOpenVoiceMode,
   onRunPrompt,
 }: CommandPaletteProps) {
@@ -153,6 +156,21 @@ export function CommandPalette({
           onClose();
         },
       },
+      ...(onOpenConnectors
+        ? [
+            {
+              id: 'open-connectors',
+              group: 'Espaços',
+              label: 'Conectores & Git (15 apps)',
+              hint: 'Configurar e testar GitHub, WhatsApp, Email, Discord, Webhooks',
+              icon: PlugZap,
+              onExecute: () => {
+                onOpenConnectors();
+                onClose();
+              },
+            },
+          ]
+        : []),
       {
         id: 'open-voice',
         group: 'Espaços',

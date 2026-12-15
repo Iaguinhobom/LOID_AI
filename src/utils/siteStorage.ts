@@ -1,8 +1,24 @@
+import type { ProjectFileEntry, ProjectFramework, ProjectKind } from './projectSchema';
+
+export interface SiteVersionSummary {
+  versionId: string;
+  createdAt: number;
+  title: string;
+  fileCount: number;
+}
+
 export interface LocalPublishedSite {
   slug: string;
   title: string;
   html: string;
   url: string;
+  projectType?: ProjectKind;
+  framework?: ProjectFramework;
+  entrypoint?: string;
+  files?: ProjectFileEntry[];
+  versions?: SiteVersionSummary[];
+  durable?: boolean;
+  storageBackend?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -14,6 +30,15 @@ export interface MergedPublishedSiteItem {
   createdAt?: number;
   updatedAt: number;
   html?: string;
+  projectType?: ProjectKind;
+  framework?: ProjectFramework;
+  entrypoint?: string;
+  fileCount?: number;
+  files?: ProjectFileEntry[];
+  versionsCount?: number;
+  versions?: SiteVersionSummary[];
+  durable?: boolean;
+  storageBackend?: string;
 }
 
 export const PUBLISHED_SITES_STORAGE_KEY = 'loid_published_sites_v1';
@@ -121,6 +146,15 @@ export function mergePublishedSiteLists(
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
       html: s.html,
+      projectType: s.projectType,
+      framework: s.framework,
+      entrypoint: s.entrypoint,
+      files: s.files,
+      fileCount: s.files?.length || 1,
+      versions: s.versions,
+      versionsCount: s.versions?.length || 0,
+      durable: s.durable,
+      storageBackend: s.storageBackend,
     });
   }
 

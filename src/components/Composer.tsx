@@ -12,6 +12,7 @@ import {
   Mic,
   Music,
   Paperclip,
+  PlugZap,
   Plus,
   Sparkles,
   Square,
@@ -19,6 +20,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   useEffect,
   useRef,
@@ -52,6 +54,8 @@ interface ComposerProps {
   onOpenVoiceMode: () => void;
   onOpenTerminal: () => void;
   onOpenApiHub: () => void;
+  onOpenConnectors: () => void;
+  activeConnectorsCount?: number;
   onPrefillPrompt: (prefix: string) => void;
   selectedMode: LoidModeId;
   onChangeMode: (mode: LoidModeId) => void;
@@ -80,6 +84,8 @@ export function Composer({
   onOpenVoiceMode,
   onOpenTerminal,
   onOpenApiHub,
+  onOpenConnectors,
+  activeConnectorsCount = 0,
   onPrefillPrompt,
   selectedMode,
   onChangeMode,
@@ -240,6 +246,16 @@ export function Composer({
       onClick: () => {
         setToolsOpen(false);
         onOpenTerminal();
+      },
+    },
+    {
+      id: 'connectors',
+      label: activeConnectorsCount > 0 ? `Conectores (${activeConnectorsCount} ativos)` : 'Conectores (15 apps)',
+      sub: 'GitHub, GitLab, WhatsApp, E-mail, Discord e mais',
+      icon: PlugZap,
+      onClick: () => {
+        setToolsOpen(false);
+        onOpenConnectors();
       },
     },
     {
@@ -416,39 +432,46 @@ export function Composer({
                 <Plus className={`h-4 w-4 transition-transform duration-150 ${toolsOpen ? 'rotate-45' : ''}`} />
               </button>
 
-              {toolsOpen && (
-                <div
-                  role="menu"
-                  aria-label="Ferramentas do LOID"
-                  className="loid-glass-elevated loid-animate-in absolute bottom-12 left-0 z-50 w-[min(calc(100vw-24px),18.5rem)] overflow-hidden rounded-2xl p-1.5"
-                >
-                  {toolMenuItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="menuitem"
-                        disabled={item.disabled}
-                        onClick={item.onClick}
-                        className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-white/[0.07] disabled:opacity-40"
-                      >
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#C83249]/16 text-[#E05267]">
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                            {item.label}
+              <AnimatePresence>
+                {toolsOpen && (
+                  <motion.div
+                    key="loid-composer-plus-menu"
+                    role="menu"
+                    aria-label="Ferramentas do LOID"
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                    transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                    className="loid-glass-menu absolute bottom-12 left-0 z-50 max-h-[min(58dvh,420px)] w-[min(calc(100vw-24px),19.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-1.5"
+                  >
+                    {toolMenuItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="menuitem"
+                          disabled={item.disabled}
+                          onClick={item.onClick}
+                          className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.08] active:bg-white/[0.12] disabled:opacity-40"
+                        >
+                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#C83249]/20 text-[#E05267]">
+                            <Icon className="h-4 w-4" />
                           </span>
-                          <span className="block truncate text-[11px] text-[#9693A0]">
-                            {item.sub}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                              {item.label}
+                            </span>
+                            <span className="block truncate text-[11px] text-[#A8A5B4]">
+                              {item.sub}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <button
                 type="button"
@@ -485,33 +508,40 @@ export function Composer({
                   <span>{activeModeObj.shortLabel}</span>
                 </button>
 
-                {modeMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Selecionar modo"
-                    className="loid-glass-elevated loid-animate-in absolute bottom-12 left-0 z-50 w-40 rounded-xl p-1"
-                  >
-                    {MODE_ITEMS.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onChangeMode(m.id);
-                          setModeMenuOpen(false);
-                        }}
-                        className={`flex min-h-[38px] w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium ${
-                          selectedMode === m.id
-                            ? 'bg-[#C83249]/22 text-white'
-                            : 'text-[#D8D8E0] hover:bg-white/[0.06]'
-                        }`}
-                      >
-                        <span>{m.label}</span>
-                        {selectedMode === m.id && <Check className="h-3.5 w-3.5 text-[#E05267]" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <AnimatePresence>
+                  {modeMenuOpen && (
+                    <motion.div
+                      key="loid-mobile-mode-menu"
+                      role="menu"
+                      aria-label="Selecionar modo"
+                      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                      transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
+                      className="loid-glass-menu absolute bottom-12 left-0 z-50 w-42 rounded-xl p-1"
+                    >
+                      {MODE_ITEMS.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onChangeMode(m.id);
+                            setModeMenuOpen(false);
+                          }}
+                          className={`flex min-h-[40px] w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium ${
+                            selectedMode === m.id
+                              ? 'bg-[#C83249]/25 text-white'
+                              : 'text-[#D8D8E0] hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <span>{m.label}</span>
+                          {selectedMode === m.id && <Check className="h-3.5 w-3.5 text-[#E05267]" />}
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 

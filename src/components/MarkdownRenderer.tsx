@@ -17,9 +17,10 @@ import {
   ShieldCheck,
   ZoomIn,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { LightboxImage } from '../types/chat';
 import { isPlayableGameArtifact, isWebsiteHtmlArtifact } from '../utils/gameArcade';
+import { extractProjectFilesFromResponse, type ProjectFileEntry } from '../utils/projectSchema';
 import {
   parseMarkdownBlocks,
   tokenizeInline,
@@ -237,11 +238,13 @@ function FileArtifactCard({
   filename,
   language,
   code,
+  projectFiles,
   onOpenFileInWorkspace,
 }: {
   filename: string;
   language: string;
   code: string;
+  projectFiles?: ProjectFileEntry[];
   onOpenFileInWorkspace?: (filename: string, language: string, code: string) => void;
 }) {
   const playableGame = isPlayableGameArtifact(filename, language, code);
@@ -251,6 +254,17 @@ function FileArtifactCard({
   );
   const [copied, setCopied] = useState(false);
   const lineCount = code.split('\n').length;
+
+  const openFullProjectInStudio = () => {
+    if (!onOpenFileInWorkspace) return;
+    if (projectFiles && projectFiles.length > 1) {
+      const secondary = projectFiles.filter((f) => f.path !== filename);
+      for (const f of secondary) {
+        onOpenFileInWorkspace(f.path, f.type === 'js' ? 'javascript' : f.type, f.content);
+      }
+    }
+    onOpenFileInWorkspace(filename, language, code);
+  };
 
   const handleCopy = async () => {
     try {
@@ -322,7 +336,7 @@ function FileArtifactCard({
           {onOpenFileInWorkspace && (
             <button
               type="button"
-              onClick={() => onOpenFileInWorkspace(filename, language, code)}
+              onClick={openFullProjectInStudio}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#C83249] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#D84158]"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -352,6 +366,7 @@ function FileArtifactCard({
         <GameArcadePlayer
           filename={filename}
           code={code}
+          projectFiles={projectFiles}
           onShowCode={() => setViewMode('code')}
           onDownload={handleDownload}
         />
@@ -359,12 +374,9 @@ function FileArtifactCard({
         <WebsitePreviewCard
           filename={filename}
           code={code}
+          projectFiles={projectFiles}
           onShowCode={() => setViewMode('code')}
-          onOpenInStudio={
-            onOpenFileInWorkspace
-              ? () => onOpenFileInWorkspace(filename, language, code)
-              : undefined
-          }
+          onOpenInStudio={onOpenFileInWorkspace ? openFullProjectInStudio : undefined}
         />
       ) : (
         <pre className="max-h-72 overflow-auto p-3.5 text-[12.5px] leading-relaxed text-[#F3F2F4]">
@@ -512,6 +524,7 @@ function AudioDeliveryCard({
 function VideoDeliveryCard({
   title,
   url,
+  downloadUrl,
   directUrl,
   embedUrl,
   embedServers,
@@ -540,6 +553,7 @@ function VideoDeliveryCard({
     url || directUrl ? 'video' : 'embed'
   );
   const [videoFailed, setVideoFailed] = useState(false);
+  const [unblockSandbox, setUnblockSandbox] = useState(false);
 
   const handleVideoError = () => {
     if (!triedDirectFallback && directUrl && directUrl !== activeSrc) {
@@ -554,44 +568,67 @@ function VideoDeliveryCard({
     }
   };
 
+  const mp4DownloadLink =
+    downloadUrl ||
+    (activeSrc
+      ? activeSrc.includes('?')
+        ? `${activeSrc}&download=1`
+        : `${activeSrc}?download=1`
+      : directUrl);
+
   return (
-    <div className="loid-glass-elevated my-3 overflow-hidden rounded-2xl">
+    <div className="loid-glass-card my-3 overflow-hidden rounded-2xl">
       {playerMode === 'embed' && currentEmbed ? (
         <div>
           <div className="relative aspect-video w-full bg-[#06060A]">
             <iframe
-              key={currentEmbed}
+              key={`${currentEmbed}-${unblockSandbox ? 'open' : 'safe'}`}
               title={`Player ${title}`}
               src={currentEmbed}
-              sandbox={VIDEO_EMBED_SANDBOX}
+              {...(unblockSandbox ? {} : { sandbox: VIDEO_EMBED_SANDBOX })}
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               allowFullScreen
               referrerPolicy="no-referrer"
               className="h-full w-full border-0 bg-[#06060A]"
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0B11] px-3 py-2">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
-              <span className="shrink-0 text-[11px] font-medium text-[#9693A0]">Servidores:</span>
-              {servers.slice(0, 6).map((srv, idx) => (
-                <button
-                  key={srv.url}
-                  type="button"
-                  onClick={() => setSelectedServerIdx(idx)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    selectedServerIdx === idx
-                      ? 'bg-[#C83249] text-white'
-                      : 'loid-liquid-btn text-[#D8D8E0] hover:text-white'
-                  }`}
-                >
-                  {srv.label}
-                </button>
-              ))}
+          <div className="space-y-1.5 border-t border-white/[0.08] bg-[#0B0B11] px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
+                <span className="shrink-0 text-[11px] font-medium text-[#9693A0]">Servidores:</span>
+                {servers.slice(0, 6).map((srv, idx) => (
+                  <button
+                    key={srv.url}
+                    type="button"
+                    onClick={() => setSelectedServerIdx(idx)}
+                    className={`min-h-[32px] shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      selectedServerIdx === idx
+                        ? 'bg-[#C83249] text-white'
+                        : 'loid-liquid-btn text-[#D8D8E0] hover:text-white'
+                    }`}
+                  >
+                    {srv.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnblockSandbox((prev) => !prev)}
+                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  unblockSandbox
+                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                    : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{unblockSandbox ? 'Player Destravado' : 'Desbloquear Player'}</span>
+              </button>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#9693A0]">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Pop-ups bloqueados</span>
-            </span>
+            <p className="text-[10px] leading-relaxed text-[#9693A0]">
+              {unblockSandbox
+                ? 'Modo compatível ativo (sem sandbox). Caso abra propaganda, toque novamente para ativar proteção ou troque de servidor.'
+                : 'Apareceu "Sandbox Not Allowed" ou não iniciou? Toque em Desbloquear Player ao lado ou troque de servidor.'}
+            </p>
           </div>
         </div>
       ) : activeSrc && !videoFailed ? (
@@ -639,6 +676,27 @@ function VideoDeliveryCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {mp4DownloadLink && (
+            <a
+              href={mp4DownloadLink}
+              download={`${title.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40) || 'loid_filme'}.mp4`}
+              className="loid-liquid-accent inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Baixar MP4</span>
+            </a>
+          )}
+          {currentEmbed && (
+            <a
+              href={currentEmbed}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#101017] px-2.5 text-xs font-medium text-[#D8D8E0] hover:bg-white/[0.08]"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-[#E05267]" />
+              <span>Player Externo</span>
+            </a>
+          )}
           {currentEmbed && (activeSrc || directUrl) && (
             <button
               type="button"
@@ -663,7 +721,20 @@ export function MarkdownRenderer({
   onOpenLightbox,
   onOpenFileInWorkspace,
 }: MarkdownRendererProps) {
-  const blocks = parseMarkdownBlocks(content);
+  const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
+  const extractedProjectFiles = useMemo(
+    () => extractProjectFilesFromResponse(content),
+    [content]
+  );
+  const primaryProjectEntry = useMemo(() => {
+    if (extractedProjectFiles.length <= 1) return null;
+    return (
+      extractedProjectFiles.find((f) => f.path === 'index.html') ||
+      extractedProjectFiles.find((f) => f.path === 'loid_game.html') ||
+      extractedProjectFiles.find((f) => f.type === 'html')?.path ||
+      null
+    );
+  }, [extractedProjectFiles]);
 
   return (
     <div className="space-y-3 text-[15px] leading-[1.68] text-[#F3F2F4] break-words">
@@ -680,12 +751,18 @@ export function MarkdownRenderer({
         }
 
         if (block.type === 'file') {
+          const isPrimaryProjectFile =
+            extractedProjectFiles.length > 1 &&
+            (typeof primaryProjectEntry === 'string'
+              ? block.filename === primaryProjectEntry
+              : primaryProjectEntry?.path === block.filename);
           return (
             <FileArtifactCard
               key={index}
               filename={block.filename}
               language={block.language}
               code={block.code}
+              projectFiles={isPrimaryProjectFile ? extractedProjectFiles : undefined}
               onOpenFileInWorkspace={onOpenFileInWorkspace}
             />
           );

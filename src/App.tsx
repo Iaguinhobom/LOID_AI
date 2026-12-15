@@ -11,23 +11,12 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiHubModal } from './components/ApiHubModal';
-import { ArtifactsView } from './components/ArtifactsView';
-import { AuthGateModal } from './components/AuthGateModal';
-import { CommandPalette } from './components/CommandPalette';
+import { MotionConfig, motion } from 'motion/react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from './components/Composer';
-import { FileWorkspaceModal } from './components/FileWorkspaceModal';
-import { HostedSiteViewer } from './components/HostedSiteViewer';
-import { ImageLightbox } from './components/ImageLightbox';
 import { LoidSelect } from './components/LoidSelect';
 import { MessageList } from './components/MessageList';
-import { ProjectsView } from './components/ProjectsView';
-import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
-import { TerminalStudioView } from './components/TerminalStudioView';
-import { VoiceModeModal } from './components/VoiceModeModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { auth, syncUserProfileToFirestore } from './firebase';
 import {
@@ -40,7 +29,56 @@ import {
   type LoidAuthSession,
 } from './utils/authSession';
 import { signOutFirebaseSession } from './utils/firebaseAuth';
+import { installPerformanceProfile } from './utils/performanceProfile';
 import { sanitizeClientSlug } from './utils/siteStorage';
+
+const ApiHubModal = lazy(() =>
+  import('./components/ApiHubModal').then((m) => ({ default: m.ApiHubModal }))
+);
+const ArtifactsView = lazy(() =>
+  import('./components/ArtifactsView').then((m) => ({ default: m.ArtifactsView }))
+);
+const AuthGateModal = lazy(() =>
+  import('./components/AuthGateModal').then((m) => ({ default: m.AuthGateModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const ConnectorsModal = lazy(() =>
+  import('./components/ConnectorsModal').then((m) => ({ default: m.ConnectorsModal }))
+);
+const FileWorkspaceModal = lazy(() =>
+  import('./components/FileWorkspaceModal').then((m) => ({ default: m.FileWorkspaceModal }))
+);
+const HostedSiteViewer = lazy(() =>
+  import('./components/HostedSiteViewer').then((m) => ({ default: m.HostedSiteViewer }))
+);
+const ImageLightbox = lazy(() =>
+  import('./components/ImageLightbox').then((m) => ({ default: m.ImageLightbox }))
+);
+const ProjectsView = lazy(() =>
+  import('./components/ProjectsView').then((m) => ({ default: m.ProjectsView }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const TerminalStudioView = lazy(() =>
+  import('./components/TerminalStudioView').then((m) => ({ default: m.TerminalStudioView }))
+);
+const VoiceModeModal = lazy(() =>
+  import('./components/VoiceModeModal').then((m) => ({ default: m.VoiceModeModal }))
+);
+
+function ObsidianTabFallback() {
+  return (
+    <div className="flex flex-1 items-center justify-center bg-[#08080C] p-6">
+      <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#101017] px-4 py-2.5 text-xs text-[#9693A0]">
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#E05267]" />
+        <span>Carregando módulo LOID...</span>
+      </div>
+    </div>
+  );
+}
 import type {
   AppSettings,
   AppViewTab,
@@ -79,6 +117,13 @@ import {
 } from './utils/chatLogic';
 import { readGenericAttachmentFile } from './utils/fileAnalysis';
 import { optimizeImageFile, runImageOcr } from './utils/imageResize';
+import {
+  CONNECTORS_STORAGE_KEY,
+  buildSafeConnectorsPromptContext,
+  parseStoredConnectorStates,
+  type ConnectorConnectionState,
+  type ConnectorId,
+} from './utils/connectors';
 
 const FALLBACK_MODELS: LoidModelOption[] = [
   {
@@ -246,31 +291,14 @@ const TAB_ORDER: Record<AppViewTab, number> = {
   artifacts: 3,
 };
 
-const VIEW_TRANSITION_VARIANTS = {
-  enter: (dir: number) => ({
-    opacity: 0,
-    x: dir * 24,
-    scale: 0.988,
-    filter: 'blur(4px)',
-  }),
-  center: {
-    opacity: 1,
-    x: 0,
-    scale: 1,
-    filter: 'blur(0px)',
-  },
-  exit: (dir: number) => ({
-    opacity: 0,
-    x: dir * -20,
-    scale: 0.988,
-    filter: 'blur(3px)',
-  }),
-};
-
 export default function App() {
   const hostedRouteSlug = getHostedRouteSlug();
   if (hostedRouteSlug) {
-    return <HostedSiteViewer slug={hostedRouteSlug} />;
+    return (
+      <Suspense fallback={<ObsidianTabFallback />}>
+        <HostedSiteViewer slug={hostedRouteSlug} />
+      </Suspense>
+    );
   }
   return <LoidWorkspaceApp />;
 }
@@ -338,10 +366,50 @@ function LoidWorkspaceApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);
+  const [connectorsModalOpen, setConnectorsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [fileWorkspaceOpen, setFileWorkspaceOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [connectors, setConnectors] = useState<Record<ConnectorId, ConnectorConnectionState>>(() =>
+    parseStoredConnectorStates(localStorage.getItem(CONNECTORS_STORAGE_KEY))
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONNECTORS_STORAGE_KEY, JSON.stringify(connectors));
+    } catch {
+      // storage quota
+    }
+  }, [connectors]);
+
+  const activeConnectorsCount = useMemo(
+    () => Object.values(connectors).filter((c) => Boolean(c.connected)).length,
+    [connectors]
+  );
+
+  const handleUpdateConnector = useCallback(
+    (id: ConnectorId, patch: Partial<ConnectorConnectionState>) => {
+      setConnectors((prev) => {
+        const existing = prev[id] || { id, connected: false, fields: {} };
+        return {
+          ...prev,
+          [id]: {
+            ...existing,
+            ...patch,
+            id,
+            fields: {
+              ...(existing.fields || {}),
+              ...(patch.fields || {}),
+            },
+            updatedAt: Date.now(),
+          },
+        };
+      });
+    },
+    []
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const genericFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -408,10 +476,15 @@ function LoidWorkspaceApp() {
     };
   }, []);
 
+  useEffect(() => installPerformanceProfile(), []);
+
   useEffect(() => {
-    serializeConversationsWithQuotaFallback(conversations, (key, val) => {
-      localStorage.setItem(key, val);
-    });
+    const timer = window.setTimeout(() => {
+      serializeConversationsWithQuotaFallback(conversations, (key, val) => {
+        localStorage.setItem(key, val);
+      });
+    }, 320);
+    return () => window.clearTimeout(timer);
   }, [conversations]);
 
   useEffect(() => {
@@ -423,19 +496,25 @@ function LoidWorkspaceApp() {
   }, [settings]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(WORKSPACE_FILES_STORAGE_KEY, JSON.stringify(workspaceFiles.slice(0, 30)));
-    } catch {
-      // Ignore storage quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(WORKSPACE_FILES_STORAGE_KEY, JSON.stringify(workspaceFiles.slice(0, 40)));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 260);
+    return () => window.clearTimeout(timer);
   }, [workspaceFiles]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects.slice(0, 30)));
-    } catch {
-      // Ignore storage quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects.slice(0, 30)));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 260);
+    return () => window.clearTimeout(timer);
   }, [projects]);
 
   useEffect(() => {
@@ -718,11 +797,13 @@ function LoidWorkspaceApp() {
           })),
         }));
 
+        const safeConnectorsContext = buildSafeConnectorsPromptContext(connectors);
         const combinedInstruction = [
           settings.customInstruction?.trim(),
           activeProject?.instruction?.trim()
             ? `[Contexto do Projeto "${activeProject.name}"]: ${activeProject.instruction.trim()}`
             : '',
+          safeConnectorsContext ? `[Conectores e Integrações Conectadas]:\n${safeConnectorsContext}` : '',
         ]
           .filter(Boolean)
           .join('\n\n');
@@ -918,27 +999,29 @@ function LoidWorkspaceApp() {
   );
 
   const handleOpenFileInWorkspace = useCallback((filename: string, language: string, code: string) => {
-    const existing = workspaceFiles.find((f) => f.name === filename);
-    if (existing) {
-      const updated = workspaceFiles.map((f) =>
-        f.id === existing.id ? { ...f, content: code, language, updatedAt: Date.now() } : f
-      );
-      setWorkspaceFiles(updated);
-      setActiveWorkspaceFileId(existing.id);
-    } else {
+    const newId = makeId('wfile');
+    let resolvedId = newId;
+    setWorkspaceFiles((prev) => {
+      const existing = prev.find((f) => f.name === filename);
+      if (existing) {
+        resolvedId = existing.id;
+        return prev.map((f) =>
+          f.id === existing.id ? { ...f, content: code, language, updatedAt: Date.now() } : f
+        );
+      }
       const fresh: WorkspaceFile = {
-        id: makeId('wfile'),
+        id: newId,
         name: filename,
         language,
         content: code,
         updatedAt: Date.now(),
         source: 'loid',
       };
-      setWorkspaceFiles((prev) => [fresh, ...prev.slice(0, 29)]);
-      setActiveWorkspaceFileId(fresh.id);
-    }
+      return [fresh, ...prev.slice(0, 35)];
+    });
+    setActiveWorkspaceFileId(resolvedId);
     setFileWorkspaceOpen(true);
-  }, [workspaceFiles]);
+  }, []);
 
   const handleAskLoidToEdit = useCallback(
     (file: WorkspaceFile, instruction: string) => {
@@ -1132,6 +1215,7 @@ function LoidWorkspaceApp() {
         isOpenMobile={mobileSidebarOpen}
         totalCatalogEndpoints={health?.totalCatalogEndpoints}
         workspaceFilesCount={workspaceFiles.length}
+        activeConnectorsCount={activeConnectorsCount}
         authSession={authSession}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNewChat={handleNewChat}
@@ -1143,6 +1227,7 @@ function LoidWorkspaceApp() {
         onDeleteConversation={handleDeleteConversation}
         onClearHistory={handleClearHistory}
         onOpenApiHub={() => setApiHubOpen(true)}
+        onOpenConnectors={() => setConnectorsModalOpen(true)}
         onOpenFileWorkspace={() => navigateToTab('terminal')}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenAuth={handleOpenAuthModal}
@@ -1273,18 +1358,15 @@ function LoidWorkspaceApp() {
         </header>
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <AnimatePresence mode="wait" custom={tabDirection} initial={false}>
-            {activeTab === 'projects' && (
-              <motion.div
-                key="tab-projects"
-                custom={tabDirection}
-                variants={VIEW_TRANSITION_VARIANTS}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-              >
+          {activeTab === 'projects' && (
+            <motion.div
+              key="tab-projects"
+              initial={{ opacity: 0, x: tabDirection * 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+            >
+              <Suspense fallback={<ObsidianTabFallback />}>
                 <ProjectsView
                   projects={projects}
                   conversations={conversations}
@@ -1301,20 +1383,19 @@ function LoidWorkspaceApp() {
                     navigateToTab('chat');
                   }}
                 />
-              </motion.div>
-            )}
+              </Suspense>
+            </motion.div>
+          )}
 
-            {activeTab === 'terminal' && (
-              <motion.div
-                key="tab-terminal"
-                custom={tabDirection}
-                variants={VIEW_TRANSITION_VARIANTS}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-              >
+          {activeTab === 'terminal' && (
+            <motion.div
+              key="tab-terminal"
+              initial={{ opacity: 0, x: tabDirection * 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+            >
+              <Suspense fallback={<ObsidianTabFallback />}>
                 <TerminalStudioView
                   files={workspaceFiles}
                   activeFileId={activeWorkspaceFileId}
@@ -1325,20 +1406,19 @@ function LoidWorkspaceApp() {
                     handleAskLoidToEdit(file, instr);
                   }}
                 />
-              </motion.div>
-            )}
+              </Suspense>
+            </motion.div>
+          )}
 
-            {activeTab === 'artifacts' && (
-              <motion.div
-                key="tab-artifacts"
-                custom={tabDirection}
-                variants={VIEW_TRANSITION_VARIANTS}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-              >
+          {activeTab === 'artifacts' && (
+            <motion.div
+              key="tab-artifacts"
+              initial={{ opacity: 0, x: tabDirection * 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+            >
+              <Suspense fallback={<ObsidianTabFallback />}>
                 <ArtifactsView
                   artifacts={artifacts}
                   onOpenFile={(filename, language, code) => {
@@ -1351,49 +1431,48 @@ function LoidWorkspaceApp() {
                     navigateToTab('chat');
                   }}
                 />
-              </motion.div>
-            )}
+              </Suspense>
+            </motion.div>
+          )}
 
-            {activeTab === 'chat' && (
-              <motion.div
-                key="tab-chat"
-                custom={tabDirection}
-                variants={VIEW_TRANSITION_VARIANTS}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto"
-              >
-                {!activeConversation || activeConversation.messages.length === 0 ? (
-                  <WelcomeScreen
-                    userName={settings.userName}
-                    activeProjectName={activeProject?.name}
-                    totalCatalogEndpoints={health?.totalCatalogEndpoints}
-                    models={models}
-                    selectedModelId={selectedModel}
-                    onSelectModel={handleChangeModel}
-                    onSelectPrompt={(prompt) => setInputValue(prompt)}
-                    onSendDirectPrompt={(prompt) => handleSend(prompt)}
-                    onOpenApiHub={() => setApiHubOpen(true)}
-                    onOpenVoiceMode={() => setVoiceModeOpen(true)}
-                    onOpenTerminal={() => navigateToTab('terminal')}
-                  />
-                ) : (
-                  <MessageList
-                    messages={activeConversation.messages}
-                    isStreaming={isStreaming}
-                    voiceName={settings.voiceName}
-                    onRetryLast={handleRetryLast}
-                    onOpenLightbox={setLightboxImage}
-                    onOpenFileInWorkspace={(filename, language, code) => {
-                      handleOpenFileInWorkspace(filename, language, code);
-                    }}
-                  />
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {activeTab === 'chat' && (
+            <motion.div
+              key="tab-chat"
+              initial={{ opacity: 0, x: tabDirection * 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+            >
+              {!activeConversation || activeConversation.messages.length === 0 ? (
+                <WelcomeScreen
+                  userName={settings.userName}
+                  activeProjectName={activeProject?.name}
+                  totalCatalogEndpoints={health?.totalCatalogEndpoints}
+                  activeConnectorsCount={activeConnectorsCount}
+                  models={models}
+                  selectedModelId={selectedModel}
+                  onSelectModel={handleChangeModel}
+                  onSelectPrompt={(prompt) => setInputValue(prompt)}
+                  onSendDirectPrompt={(prompt) => handleSend(prompt)}
+                  onOpenApiHub={() => setApiHubOpen(true)}
+                  onOpenConnectors={() => setConnectorsModalOpen(true)}
+                  onOpenVoiceMode={() => setVoiceModeOpen(true)}
+                  onOpenTerminal={() => navigateToTab('terminal')}
+                />
+              ) : (
+                <MessageList
+                  messages={activeConversation.messages}
+                  isStreaming={isStreaming}
+                  voiceName={settings.voiceName}
+                  onRetryLast={handleRetryLast}
+                  onOpenLightbox={setLightboxImage}
+                  onOpenFileInWorkspace={(filename, language, code) => {
+                    handleOpenFileInWorkspace(filename, language, code);
+                  }}
+                />
+              )}
+            </motion.div>
+          )}
         </div>
 
         {activeTab === 'chat' && (
@@ -1427,6 +1506,8 @@ function LoidWorkspaceApp() {
               onOpenVoiceMode={() => setVoiceModeOpen(true)}
               onOpenTerminal={() => navigateToTab('terminal')}
               onOpenApiHub={() => setApiHubOpen(true)}
+              onOpenConnectors={() => setConnectorsModalOpen(true)}
+              activeConnectorsCount={activeConnectorsCount}
               onPrefillPrompt={(prefix) => setInputValue(prefix)}
               selectedMode={selectedMode}
               onChangeMode={handleChangeMode}
@@ -1479,84 +1560,114 @@ function LoidWorkspaceApp() {
         </nav>
       </main>
 
-      <SettingsModal
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        onSaveSettings={(next) => {
-          setSettings(next);
-          if (!activeConversation) {
-            setSelectedModel(next.defaultModel);
-            setSelectedMode(next.defaultMode);
-          }
-        }}
-        models={models}
-        modes={modes}
-        presets={presets}
-        voices={voices}
-        health={health}
-        hasActiveConversation={Boolean(activeConversation?.messages.length)}
-        onExportActive={handleExportActive}
-        onClearAllHistory={handleClearHistory}
-        onOpenApiHub={() => setApiHubOpen(true)}
-        authSession={authSession}
-        onOpenAuth={() => {
-          setSettingsOpen(false);
-          handleOpenAuthModal();
-        }}
-        onSignOut={handleSignOut}
-      />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <SettingsModal
+            isOpen={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            settings={settings}
+            onSaveSettings={(next) => {
+              setSettings(next);
+              if (!activeConversation) {
+                setSelectedModel(next.defaultModel);
+                setSelectedMode(next.defaultMode);
+              }
+            }}
+            models={models}
+            modes={modes}
+            presets={presets}
+            voices={voices}
+            health={health}
+            hasActiveConversation={Boolean(activeConversation?.messages.length)}
+            onExportActive={handleExportActive}
+            onClearAllHistory={handleClearHistory}
+            onOpenApiHub={() => setApiHubOpen(true)}
+            authSession={authSession}
+            onOpenAuth={() => {
+              setSettingsOpen(false);
+              handleOpenAuthModal();
+            }}
+            onSignOut={handleSignOut}
+          />
+        )}
 
-      <ApiHubModal
-        isOpen={apiHubOpen}
-        onClose={() => setApiHubOpen(false)}
-        onSendResultToChat={handleSendApiResultToChat}
-      />
+        {apiHubOpen && (
+          <ApiHubModal
+            isOpen={apiHubOpen}
+            onClose={() => setApiHubOpen(false)}
+            onSendResultToChat={handleSendApiResultToChat}
+          />
+        )}
 
-      <FileWorkspaceModal
-        isOpen={fileWorkspaceOpen}
-        onClose={() => setFileWorkspaceOpen(false)}
-        files={workspaceFiles}
-        activeFileId={activeWorkspaceFileId}
-        onSelectFile={setActiveWorkspaceFileId}
-        onSaveFiles={setWorkspaceFiles}
-        onAskLoidToEdit={handleAskLoidToEdit}
-      />
+        {fileWorkspaceOpen && (
+          <FileWorkspaceModal
+            isOpen={fileWorkspaceOpen}
+            onClose={() => setFileWorkspaceOpen(false)}
+            files={workspaceFiles}
+            activeFileId={activeWorkspaceFileId}
+            onSelectFile={setActiveWorkspaceFileId}
+            onSaveFiles={setWorkspaceFiles}
+            onAskLoidToEdit={handleAskLoidToEdit}
+          />
+        )}
 
-      <VoiceModeModal
-        isOpen={voiceModeOpen}
-        onClose={() => setVoiceModeOpen(false)}
-        settings={settings}
-        selectedModel={selectedModel}
-        selectedMode={selectedMode}
-        onAppendVoiceExchange={handleAppendVoiceExchange}
-      />
+        {voiceModeOpen && (
+          <VoiceModeModal
+            isOpen={voiceModeOpen}
+            onClose={() => setVoiceModeOpen(false)}
+            settings={settings}
+            selectedModel={selectedModel}
+            selectedMode={selectedMode}
+            onAppendVoiceExchange={handleAppendVoiceExchange}
+          />
+        )}
 
-      <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
+        {lightboxImage && (
+          <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
+        )}
 
-      <CommandPalette
-        isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-        models={models}
-        selectedModelId={selectedModel}
-        onSelectModel={handleChangeModel}
-        onNewChat={handleNewChat}
-        onOpenStudios={() => navigateToTab('terminal')}
-        onOpenApiHub={() => setApiHubOpen(true)}
-        onOpenVoiceMode={() => setVoiceModeOpen(true)}
-        onRunPrompt={(prompt) => handleSend(prompt)}
-      />
+        {commandPaletteOpen && (
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            models={models}
+            selectedModelId={selectedModel}
+            onSelectModel={handleChangeModel}
+            onNewChat={handleNewChat}
+            onOpenStudios={() => navigateToTab('terminal')}
+            onOpenApiHub={() => setApiHubOpen(true)}
+            onOpenConnectors={() => setConnectorsModalOpen(true)}
+            onOpenVoiceMode={() => setVoiceModeOpen(true)}
+            onRunPrompt={(prompt) => handleSend(prompt)}
+          />
+        )}
 
-      <AuthGateModal
-        isOpen={authModalOpen}
-        canDismiss={Boolean(authSession)}
-        currentSession={authSession}
-        defaultName={settings.userName}
-        onClose={() => {
-          if (authSession) setAuthModalOpen(false);
-        }}
-        onAuthenticated={handleAuthenticated}
-      />
+        {connectorsModalOpen && (
+          <ConnectorsModal
+            isOpen={connectorsModalOpen}
+            onClose={() => setConnectorsModalOpen(false)}
+            connectors={connectors}
+            onUpdateConnector={handleUpdateConnector}
+            onSendSummaryToChat={(prompt) => {
+              setInputValue(prompt);
+              handleSend(prompt);
+            }}
+          />
+        )}
+
+        {authModalOpen && (
+          <AuthGateModal
+            isOpen={authModalOpen}
+            canDismiss={Boolean(authSession)}
+            currentSession={authSession}
+            defaultName={settings.userName}
+            onClose={() => {
+              if (authSession) setAuthModalOpen(false);
+            }}
+            onAuthenticated={handleAuthenticated}
+          />
+        )}
+      </Suspense>
 
       {toasts.length > 0 && (
         <div

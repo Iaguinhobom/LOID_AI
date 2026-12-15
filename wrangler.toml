@@ -11,3 +11,22 @@ directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/s/*"]
+
+# ==============================================================================
+# Persistência durável para Sites & Jogos publicados em /s/:slug
+# ------------------------------------------------------------------------------
+# Sem estes bindings, o Worker funciona em modo efêmero (Edge Cache / memória).
+# Para ativar persistência permanente no Cloudflare:
+#   1) Crie o KV: npx wrangler kv namespace create LOID_SITES_KV
+#   2) Crie o R2: npx wrangler r2 bucket create loid-sites-assets
+#   3) Descomente os blocos abaixo preenchendo o "id" retornado pelo passo 1
+#      (ou vincule LOID_SITES_KV e LOID_SITES_R2 direto no Painel Cloudflare).
+# ==============================================================================
+
+# [[kv_namespaces]]
+# binding = "LOID_SITES_KV"
+# id = "COLE_AQUI_O_ID_DO_KV_LOID_SITES_KV"
+
+# [[r2_buckets]]
+# binding = "LOID_SITES_R2"
+# bucket_name = "loid-sites-assets"

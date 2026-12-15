@@ -62,7 +62,8 @@ function collectProjectFiles(rootDir: string): Array<{ relPath: string; absPath:
         entry.name === 'dist' ||
         entry.name === '.git' ||
         entry.name === 'package-lock.template.json' ||
-        entry.name.startsWith('.env')
+        entry.name.startsWith('.env') ||
+        (dirRel === 'public/assets' && entry.name === 'aistudio')
       ) {
         continue;
       }

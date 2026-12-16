@@ -1,24 +1,8 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  getDocFromServer,
-  getFirestore,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
+import type { FirebaseApp } from 'firebase/app';
+import type { Auth, GoogleAuthProvider } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import type { LoidAuthSession } from './utils/authSession';
-
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({
-  prompt: 'select_account',
-});
 
 export enum OperationType {
   CREATE = 'create',
@@ -46,21 +30,59 @@ export interface FirestoreErrorInfo {
   };
 }
 
+interface FirebaseServices {
+  app: FirebaseApp;
+  auth: Auth;
+  db: Firestore;
+  googleProvider: GoogleAuthProvider;
+}
+
+let cachedServicesPromise: Promise<FirebaseServices> | null = null;
+
+/**
+ * Lazily initializes Firebase App, Auth and Firestore ONLY when an auth/sync flow
+ * actually needs them. Eliminates unused Firebase JS weight and unauthenticated
+ * probe requests during first paint on mobile PageSpeed.
+ */
+export async function getFirebaseServices(): Promise<FirebaseServices> {
+  if (!cachedServicesPromise) {
+    cachedServicesPromise = (async () => {
+      const [{ initializeApp, getApps, getApp }, { getAuth, GoogleAuthProvider }, { getFirestore }] =
+        await Promise.all([
+          import('firebase/app'),
+          import('firebase/auth'),
+          import('firebase/firestore'),
+        ]);
+
+      const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      const googleProvider = new GoogleAuthProvider();
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+      return { app, auth, db, googleProvider };
+    })();
+  }
+  return cachedServicesPromise;
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
-  path: string | null
+  path: string | null,
+  authInstance?: Auth
 ): never {
+  const user = authInstance?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: user?.uid,
+      email: user?.email,
+      emailVerified: user?.emailVerified,
+      isAnonymous: user?.isAnonymous,
+      tenantId: user?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        user?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -72,22 +94,25 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
+export async function subscribeFirebaseAuthState(
+  callback: (firebaseUser: import('firebase/auth').User | null) => void
+): Promise<() => void> {
+  const [{ onAuthStateChanged }, { auth }] = await Promise.all([
+    import('firebase/auth'),
+    getFirebaseServices(),
+  ]);
+  return onAuthStateChanged(auth, callback);
 }
-
-void testConnection();
 
 export async function syncUserProfileToFirestore(
   uid: string,
   session: LoidAuthSession
 ): Promise<void> {
+  const [{ doc, getDoc, serverTimestamp, setDoc, updateDoc }, { auth, db }] = await Promise.all([
+    import('firebase/firestore'),
+    getFirebaseServices(),
+  ]);
+
   if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) return;
 
   const cleanName = (session.displayName || 'Usuário LOID').trim().slice(0, 48) || 'Usuário LOID';
@@ -112,7 +137,7 @@ export async function syncUserProfileToFirestore(
       });
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, profilePath);
+    handleFirestoreError(error, OperationType.WRITE, profilePath, auth);
   }
 
   const emailVal =
@@ -145,6 +170,6 @@ export async function syncUserProfileToFirestore(
       });
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, contactPath);
+    handleFirestoreError(error, OperationType.WRITE, contactPath, auth);
   }
 }

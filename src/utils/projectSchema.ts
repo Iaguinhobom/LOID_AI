@@ -1,6 +1,6 @@
 export type ProjectKind = 'website' | 'game';
 export type ProjectFramework = 'static' | 'react-vite';
-export type ProjectFileType = 'html' | 'css' | 'js' | 'json' | 'svg' | 'txt';
+export type ProjectFileType = 'html' | 'css' | 'js' | 'json' | 'svg' | 'md' | 'txt';
 
 export interface ProjectFileEntry {
   path: string;
@@ -30,6 +30,7 @@ export function inferProjectFileType(filepath: string): ProjectFileType {
   if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.ts') || lower.endsWith('.tsx')) return 'js';
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.svg')) return 'svg';
+  if (lower.endsWith('.md')) return 'md';
   return 'txt';
 }
 
@@ -233,9 +234,37 @@ export function resolveRelativeProjectAsset(
   );
 }
 
+function rewriteRelativeEsModuleImports(
+  code: string,
+  fromFilePath: string,
+  files: ProjectFileEntry[]
+): string {
+  const resolveSpec = (rawSpec: string): string => {
+    if (!rawSpec.startsWith('./') && !rawSpec.startsWith('../') && !rawSpec.startsWith('/')) {
+      return rawSpec;
+    }
+    const target = resolveRelativeProjectAsset(files, rawSpec, fromFilePath);
+    return target ? `@loid/${target.path}` : rawSpec;
+  };
+
+  let out = code.replace(
+    /(\b(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?)(["'])([^"']+)\2/g,
+    (_m, prefix, q, spec) => `${prefix}${q}${resolveSpec(spec)}${q}`
+  );
+  out = out.replace(
+    /(\bimport\s*\(\s*)(["'])([^"']+)\2(\s*\))/g,
+    (_m, prefix, q, spec, suffix) => `${prefix}${q}${resolveSpec(spec)}${q}${suffix}`
+  );
+  return out;
+}
+
+function isEsModuleCode(code: string): boolean {
+  return /^\s*(?:import|export)\s+/m.test(code);
+}
+
 /**
- * Bundles a multi-file static website or game into a self-contained HTML string for sandboxed iframe srcDoc preview,
- * inlining linked CSS/JS files from the project and wiring multi-page link switching via postMessage.
+ * Bundles a multi-file static website or modular ES-module game into a self-contained HTML string
+ * for sandboxed iframe srcDoc preview, inlining CSS/JS and resolving ES module imports via importmap.
  */
 export function bundleProjectForSrcDoc(
   files: ProjectFileEntry[],
@@ -262,15 +291,43 @@ export function bundleProjectForSrcDoc(
     return `<style data-loid-file="${asset.path}">\n${asset.content}\n</style>`;
   });
 
-  // Inline matching <script src="..."></script> tags from project files
-  html = html.replace(/<script\b([^>]*?)src=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (full, _pre, src) => {
+  const jsFiles = files.filter((f) => f.type === 'js');
+  const jsonFiles = files.filter((f) => f.type === 'json');
+  const hasModuleScriptTag = /<script\b[^>]*type=["']module["'][^>]*>/i.test(html);
+  const usesEsModules = hasModuleScriptTag || jsFiles.some((f) => isEsModuleCode(f.content));
+
+  if (usesEsModules) {
+    const imports: Record<string, string> = {};
+    for (const jf of jsFiles) {
+      const rewritten = rewriteRelativeEsModuleImports(jf.content, jf.path, files);
+      imports[`@loid/${jf.path}`] = `data:text/javascript;charset=utf-8,${encodeURIComponent(rewritten)}`;
+    }
+    for (const jsonF of jsonFiles) {
+      imports[`@loid/${jsonF.path}`] = `data:text/javascript;charset=utf-8,${encodeURIComponent(
+        `export default ${jsonF.content.trim() || '{}'};`
+      )}`;
+    }
+    const importMapTag = `<script type="importmap">\n${JSON.stringify({ imports }, null, 2).replace(/<\/script>/gi, '<\\/script>')}\n</script>`;
+    if (/<head\b[^>]*>/i.test(html)) {
+      html = html.replace(/<head\b([^>]*)>/i, `<head$1>\n${importMapTag}`);
+    } else {
+      html = `${importMapTag}\n${html}`;
+    }
+  }
+
+  // Inline or rewrite <script src="..."></script> tags from project files
+  html = html.replace(/<script\b([^>]*?)src=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (full, pre, src, post) => {
     const asset = resolveRelativeProjectAsset(files, src, entry.path);
     if (!asset || asset.type !== 'js') return full;
+    const isModuleTag = /type=["']module["']/i.test(`${pre} ${post}`) || isEsModuleCode(asset.content);
+    if (usesEsModules && isModuleTag) {
+      return `<script type="module" data-loid-file="${asset.path}">import '@loid/${asset.path}';</script>`;
+    }
     const safeJs = asset.content.replace(/<\/script>/gi, '<\\/script>');
     return `<script data-loid-file="${asset.path}">\n${safeJs}\n</script>`;
   });
 
-  // Fallback: if project has CSS/JS files that weren't explicitly referenced via tags, inject them safely
+  // Fallback: if project has CSS/non-module JS files that weren't referenced via tags, inject them safely
   for (const cssFile of files.filter((f) => f.type === 'css')) {
     if (!html.includes(`data-loid-file="${cssFile.path}"`) && !html.includes(cssFile.path)) {
       const styleTag = `<style data-loid-file="${cssFile.path}">\n${cssFile.content}\n</style>`;
@@ -278,7 +335,8 @@ export function bundleProjectForSrcDoc(
     }
   }
 
-  for (const jsFile of files.filter((f) => f.type === 'js')) {
+  for (const jsFile of jsFiles) {
+    if (usesEsModules && isEsModuleCode(jsFile.content)) continue;
     if (!html.includes(`data-loid-file="${jsFile.path}"`) && !html.includes(jsFile.path)) {
       const safeJs = jsFile.content.replace(/<\/script>/gi, '<\\/script>');
       const scriptTag = `<script data-loid-file="${jsFile.path}">\n${safeJs}\n</script>`;

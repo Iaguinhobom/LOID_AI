@@ -10,7 +10,7 @@ command = "npm run build"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/s/*"]
+run_worker_first = ["/api/*", "/s/*", "/robots.txt", "/llms.txt", "/sitemap.xml", "/.well-known/*"]
 
 # ==============================================================================
 # Persistência durável para Sites & Jogos publicados em /s/:slug

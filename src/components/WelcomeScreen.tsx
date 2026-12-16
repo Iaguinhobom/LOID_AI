@@ -11,6 +11,7 @@ import {
   PlugZap,
   Sparkles,
   TerminalSquare,
+  Video,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { LoidModelOption } from '../types/chat';
@@ -30,6 +31,7 @@ interface WelcomeScreenProps {
   onOpenConnectors?: () => void;
   onOpenVoiceMode?: () => void;
   onOpenTerminal?: () => void;
+  onOpenSoraStudio?: () => void;
 }
 
 const NATURAL_SUGGESTIONS = [
@@ -77,10 +79,15 @@ export function WelcomeScreen({
   onOpenConnectors,
   onOpenVoiceMode,
   onOpenTerminal,
+  onOpenSoraStudio,
 }: WelcomeScreenProps) {
   const cleanName = userName?.trim();
   const greeting = getGreetingForHour();
-  const featuredModels = models.slice(0, 6);
+  const sortedModels = [...models].sort((a, b) => {
+    const rank = (av?: string) => (av === 'verified' ? 0 : av === 'degraded' ? 1 : av === 'unverified' ? 2 : 3);
+    return rank(a.availability) - rank(b.availability);
+  });
+  const featuredModels = sortedModels.slice(0, 6);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const galaxyStageRef = useRef<HTMLDivElement | null>(null);
 
@@ -168,15 +175,24 @@ export function WelcomeScreen({
           <circle cx="28" cy="152" r="2" fill="#E05267" />
         </svg>
 
-        {/* Native transparent RGBA PNG (no black matte, no CSS filter/mask overhead) */}
-        <img
-          src="/assets/loid-galaxy.png"
-          alt="LOID AI"
-          width={625}
-          height={450}
-          decoding="async"
-          className="loid-galaxy-animated pointer-events-none relative h-28 w-36 select-none object-contain drop-shadow-[0_6px_22px_rgba(200,50,73,0.22)] sm:h-48 sm:w-60"
-        />
+        {/* Native transparent RGBA WebP/PNG with high-priority LCP preload */}
+        <picture>
+          <source
+            type="image/webp"
+            srcSet="/assets/loid-galaxy-320.webp 320w, /assets/loid-galaxy.webp 625w"
+            sizes="(max-width: 640px) 144px, 240px"
+          />
+          <img
+            src="/assets/loid-galaxy.png"
+            alt="LOID AI"
+            width={625}
+            height={450}
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
+            className="loid-galaxy-animated pointer-events-none relative h-28 w-36 select-none object-contain drop-shadow-[0_6px_22px_rgba(200,50,73,0.22)] sm:h-48 sm:w-60"
+          />
+        </picture>
       </div>
 
       {activeProjectName && (
@@ -253,13 +269,24 @@ export function WelcomeScreen({
           </button>
         )}
 
+        {onOpenSoraStudio && (
+          <button
+            type="button"
+            onClick={onOpenSoraStudio}
+            className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-semibold text-[#F3F2F4]"
+          >
+            <Video className="h-3.5 w-3.5 text-[#E05267]" />
+            <span>Vídeo Sora AI</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => onSelectPrompt('cria uma imagem de um guerreiro galáctico vermelho neon')}
           className="loid-liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4]"
         >
           <ImagePlus className="h-3.5 w-3.5 text-[#E05267]" />
-          <span>Nano Banana</span>
+          <span>Imagem IA</span>
         </button>
 
         <button
@@ -320,8 +347,22 @@ export function WelcomeScreen({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-[#F3F2F4]">
-                        {m.name}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {m.availability && (
+                          <span
+                            aria-hidden="true"
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              m.availability === 'verified'
+                                ? 'bg-emerald-400'
+                                : m.availability === 'degraded'
+                                  ? 'bg-amber-400'
+                                  : 'bg-rose-400/75'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate text-xs font-semibold text-[#F3F2F4]">
+                          {m.name}
+                        </span>
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-[#E05267]">
                         {m.badge}

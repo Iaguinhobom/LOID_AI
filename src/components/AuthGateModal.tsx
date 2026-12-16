@@ -248,14 +248,14 @@ export function AuthGateModal({
                   setTab(item.id);
                   setError(null);
                 }}
-                className={`flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-all ${
+                className={`flex min-h-[40px] min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-semibold transition-all sm:gap-1.5 sm:px-2 sm:text-xs ${
                   active
                     ? 'loid-liquid-accent text-white'
                     : 'text-[#9693A0] hover:bg-white/[0.05] hover:text-[#F3F2F4]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span>{item.label}</span>
               </button>
             );
           })}

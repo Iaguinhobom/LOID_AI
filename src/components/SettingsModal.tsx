@@ -132,6 +132,42 @@ export function SettingsModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
+  const [downloadingZip, setDownloadingZip] = useState(false);
+  const [zipFeedback, setZipFeedback] = useState<string | null>(null);
+
+  const handleDownloadProjectZip = async () => {
+    if (downloadingZip) return;
+    setDownloadingZip(true);
+    setZipFeedback(null);
+    try {
+      const res = await fetch('/api/dev-export/LOID_AI_ATUALIZADO.zip', {
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        setZipFeedback('Indisponível neste ambiente.');
+        return;
+      }
+      const ctype = res.headers.get('content-type') || '';
+      if (!ctype.includes('zip') && !ctype.includes('octet-stream')) {
+        setZipFeedback('Sessão expirada; recarregue o preview.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'LOID_AI_ATUALIZADO.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setZipFeedback('Download iniciado (LOID_AI_ATUALIZADO.zip).');
+    } catch {
+      setZipFeedback('Falha ao baixar pacote.');
+    } finally {
+      setDownloadingZip(false);
+    }
+  };
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -302,6 +338,34 @@ export function SettingsModal({
                       </button>
                     );
                   })
+                )}
+              </div>
+
+              {/* Direct in-session project ZIP export (no extra login prompt) */}
+              <div className="loid-glass rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#F3F2F4]">Código-fonte completo (.zip)</p>
+                    <p className="mt-0.5 text-xs text-[#9693A0]">
+                      Baixa LOID_AI_ATUALIZADO.zip direto pela sessão atual.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadProjectZip}
+                    disabled={downloadingZip}
+                    className="loid-liquid-accent inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white disabled:opacity-60"
+                  >
+                    {downloadingZip ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{downloadingZip ? 'Gerando…' : 'Baixar ZIP'}</span>
+                  </button>
+                </div>
+                {zipFeedback && (
+                  <p className="mt-2 text-[11px] font-medium text-[#E05267]">{zipFeedback}</p>
                 )}
               </div>
             </div>
@@ -555,6 +619,29 @@ export function SettingsModal({
               </div>
 
               <div className="loid-glass rounded-2xl p-4">
+                <h3 className="text-sm font-semibold text-[#F3F2F4]">Baixar código do projeto</h3>
+                <p className="mt-1 text-xs text-[#9693A0]">
+                  Gera o pacote LOID_AI_ATUALIZADO.zip direto sem abrir nova tela de login.
+                </p>
+                <button
+                  type="button"
+                  disabled={downloadingZip}
+                  onClick={handleDownloadProjectZip}
+                  className="loid-liquid-accent mt-3 inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  {downloadingZip ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  <span>{downloadingZip ? 'Gerando ZIP…' : 'Baixar Projeto (.zip)'}</span>
+                </button>
+                {zipFeedback && (
+                  <p className="mt-2 text-[11px] font-medium text-[#E05267]">{zipFeedback}</p>
+                )}
+              </div>
+
+              <div className="loid-glass rounded-2xl p-4">
                 <h3 className="text-sm font-semibold text-[#F3F2F4]">Limpar conversas</h3>
                 <p className="mt-1 text-xs text-[#9693A0]">
                   Apaga as conversas salvas localmente neste navegador.
@@ -610,7 +697,7 @@ export function SettingsModal({
                 <p className="mt-1 text-xs text-[#9693A0]">
                   {health?.totalCatalogEndpoints
                     ? `${health.totalCatalogEndpoints} rotas integradas do LOID prontas para uso.`
-                    : '590+ rotas integradas do LOID prontas para uso.'}
+                    : 'Catálogo unificado LOID com modo simples e avançado pronto para uso.'}
                 </p>
                 <button
                   type="button"

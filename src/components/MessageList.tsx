@@ -251,8 +251,15 @@ export function MessageList({
                 </div>
 
                 {message.modelName && (
-                  <span className="font-mono text-[11px] text-[#9693A0]">
-                    {message.modelName}
+                  <span
+                    title={
+                      message.fallbackUsed && message.requestedModelName
+                        ? `${message.requestedModelName} indisponível; respondido por ${message.modelName}`
+                        : message.modelName
+                    }
+                    className="font-mono text-[11px] text-[#9693A0]"
+                  >
+                    {message.fallbackUsed ? `Alternado · ${message.modelName}` : message.modelName}
                   </span>
                 )}
               </div>

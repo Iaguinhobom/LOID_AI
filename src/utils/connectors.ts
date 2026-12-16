@@ -17,11 +17,26 @@ export type ConnectorId =
   | 'firebase'
   | 'http-webhook';
 
+export type ConnectorAuthStatus =
+  | 'disconnected'
+  | 'pending'
+  | 'configured_untested'
+  | 'verified'
+  | 'error';
+
+export interface DiscoveredConnectorResource {
+  id: string;
+  name: string;
+  url?: string;
+  kind?: string;
+}
+
 export interface ConnectorFieldSpec {
   key: string;
   label: string;
   placeholder: string;
-  type?: 'text' | 'password' | 'url' | 'email' | 'tel';
+  type?: 'text' | 'password' | 'url' | 'email' | 'tel' | 'select';
+  options?: Array<{ value: string; label: string }>;
   required?: boolean;
   secret?: boolean;
   help?: string;
@@ -35,7 +50,9 @@ export interface ConnectorDefinition {
   categoryLabel: string;
   supportsServerTest: boolean;
   supportsQuickSend: boolean;
+  oauthSupported?: boolean;
   sendLabel?: string;
+  confirmBeforeSend?: boolean;
   fields: ConnectorFieldSpec[];
 }
 
@@ -43,7 +60,17 @@ export interface ConnectorConnectionState {
   id: ConnectorId;
   enabled?: boolean;
   connected: boolean;
+  authStatus?: ConnectorAuthStatus;
   fields: Record<string, string>;
+  secretConfiguredKeys?: string[];
+  oauthConnected?: boolean;
+  accountInfo?: {
+    username?: string;
+    name?: string;
+    email?: string;
+    avatarUrl?: string;
+  };
+  discoveredResources?: DiscoveredConnectorResource[];
   lastTestedAt?: number;
   lastStatusText?: string;
   updatedAt?: number;
@@ -64,18 +91,19 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'github',
     name: 'GitHub',
-    shortDesc: 'Repositórios, commits, issues e contexto direto do seu código.',
+    shortDesc: 'Repositórios, commits e contexto via OAuth ou token no cofre do servidor.',
     category: 'git',
     categoryLabel: 'Git & Código',
     supportsServerTest: true,
     supportsQuickSend: false,
+    oauthSupported: true,
     fields: [
-      { key: 'username', label: 'Usuário ou Organização', placeholder: 'Ex.: Iaguinhobom', required: true },
+      { key: 'username', label: 'Usuário ou Organização', placeholder: 'Ex.: Iaguinhobom' },
       { key: 'repo', label: 'Repositório padrão', placeholder: 'Ex.: Iaguinhobom/LOID_AI' },
       {
         key: 'token',
         label: 'Personal Access Token (opcional)',
-        placeholder: 'ghp_… (para repos privados)',
+        placeholder: 'ghp_… (salvo só no servidor)',
         type: 'password',
         secret: true,
       },
@@ -84,40 +112,58 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'gitlab',
     name: 'GitLab',
-    shortDesc: 'Projetos GitLab, pipelines e repositórios remotos.',
+    shortDesc: 'Projetos GitLab, pipelines e repositórios via OAuth ou token.',
     category: 'git',
     categoryLabel: 'Git & Código',
     supportsServerTest: true,
     supportsQuickSend: false,
+    oauthSupported: true,
     fields: [
       { key: 'host', label: 'Servidor GitLab', placeholder: 'https://gitlab.com', type: 'url' },
-      { key: 'project', label: 'Projeto (namespace/repo)', placeholder: 'Ex.: meu-usuario/meu-app', required: true },
-      { key: 'token', label: 'Access Token (opcional)', placeholder: 'glpat-…', type: 'password', secret: true },
+      { key: 'project', label: 'Projeto (namespace/repo)', placeholder: 'Ex.: meu-usuario/meu-app' },
+      {
+        key: 'token',
+        label: 'Access Token (opcional)',
+        placeholder: 'glpat-… (salvo só no servidor)',
+        type: 'password',
+        secret: true,
+      },
     ],
   },
   {
     id: 'gitea',
-    name: 'Outros Gits (Gitea / Bitbucket)',
-    shortDesc: 'Conecte Forgejo, Gitea self-hosted ou Bitbucket.',
+    name: 'Gitea / Forgejo / Bitbucket',
+    shortDesc: 'Conecte instâncias Gitea/Forgejo ou repositórios Bitbucket.',
     category: 'git',
     categoryLabel: 'Git & Código',
     supportsServerTest: true,
     supportsQuickSend: false,
     fields: [
+      {
+        key: 'providerSubtype',
+        label: 'Provedor Git',
+        placeholder: 'gitea',
+        type: 'select',
+        options: [
+          { value: 'gitea', label: 'Gitea / Forgejo / Codeberg' },
+          { value: 'bitbucket', label: 'Bitbucket Cloud' },
+        ],
+      },
       { key: 'baseUrl', label: 'URL base do Git', placeholder: 'https://codeberg.org ou https://bitbucket.org', type: 'url', required: true },
       { key: 'repo', label: 'Dono / Repositório', placeholder: 'Ex.: usuario/projeto', required: true },
-      { key: 'token', label: 'Token de acesso (opcional)', placeholder: 'Token da instância', type: 'password', secret: true },
+      { key: 'token', label: 'Token de acesso (opcional)', placeholder: 'Salvo só no servidor', type: 'password', secret: true },
     ],
   },
   {
     id: 'whatsapp',
     name: 'WhatsApp',
-    shortDesc: 'Verifique contato e envie mensagens rápidas direto no WhatsApp.',
+    shortDesc: 'Atalho rápido wa.me ou disparo autenticado via gateway/API webhook.',
     category: 'messaging',
     categoryLabel: 'Mensagens & E-mail',
     supportsServerTest: true,
     supportsQuickSend: true,
-    sendLabel: 'Abrir no WhatsApp',
+    confirmBeforeSend: true,
+    sendLabel: 'Abrir / Enviar',
     fields: [
       {
         key: 'phone',
@@ -125,19 +171,27 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
         placeholder: 'Ex.: 5511999999999',
         type: 'tel',
         required: true,
-        help: 'Somente dígitos com código do país (55 para Brasil).',
+        help: 'Sem webhook, gera apenas link direto wa.me (sem automação de API).',
       },
       { key: 'defaultMessage', label: 'Mensagem padrão', placeholder: 'Olá! Enviado via LOID AI.' },
+      {
+        key: 'webhookUrl',
+        label: 'Gateway / Webhook API (opcional)',
+        placeholder: 'https://… (salvo só no servidor)',
+        type: 'url',
+        secret: true,
+      },
     ],
   },
   {
     id: 'email',
-    name: 'E-mail (Gmail / SMTP Webhook)',
-    shortDesc: 'Prepare e-mails rápidos ou dispare via webhook SMTP.',
+    name: 'E-mail (mailto: / Webhook SMTP)',
+    shortDesc: 'Abra rascunhos locais via mailto: ou dispare via webhook SMTP seguro.',
     category: 'messaging',
     categoryLabel: 'Mensagens & E-mail',
     supportsServerTest: true,
     supportsQuickSend: true,
+    confirmBeforeSend: true,
     sendLabel: 'Enviar E-mail',
     fields: [
       { key: 'to', label: 'E-mail de destino', placeholder: 'Ex.: contato@empresa.com', type: 'email', required: true },
@@ -145,27 +199,29 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
       {
         key: 'webhookUrl',
         label: 'Webhook SMTP / Resend / Apps Script (opcional)',
-        placeholder: 'https://… (opcional para disparo automático)',
+        placeholder: 'https://… (salvo só no servidor)',
         type: 'url',
+        secret: true,
       },
     ],
   },
   {
     id: 'discord',
     name: 'Discord',
-    shortDesc: 'Envie mensagens, alertas e resumos em canais via Webhook.',
+    shortDesc: 'Conecte via OAuth ou envie alertas em canais via Webhook seguro.',
     category: 'messaging',
     categoryLabel: 'Mensagens & E-mail',
     supportsServerTest: true,
     supportsQuickSend: true,
+    oauthSupported: true,
+    confirmBeforeSend: true,
     sendLabel: 'Enviar no Discord',
     fields: [
       {
         key: 'webhookUrl',
         label: 'URL do Webhook do Canal',
-        placeholder: 'https://discord.com/api/webhooks/…',
+        placeholder: 'https://discord.com/api/webhooks/… (salvo só no servidor)',
         type: 'url',
-        required: true,
         secret: true,
       },
       { key: 'botName', label: 'Nome de exibição', placeholder: 'LOID AI' },
@@ -174,33 +230,35 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'telegram',
     name: 'Telegram Bot',
-    shortDesc: 'Dispare mensagens e logs direto para um chat ou grupo Telegram.',
+    shortDesc: 'Valide via getMe e dispare mensagens pelo servidor com segurança.',
     category: 'messaging',
     categoryLabel: 'Mensagens & E-mail',
     supportsServerTest: true,
     supportsQuickSend: true,
+    confirmBeforeSend: true,
     sendLabel: 'Enviar no Telegram',
     fields: [
-      { key: 'botToken', label: 'Bot Token (@BotFather)', placeholder: '123456:ABC-DEF…', type: 'password', required: true, secret: true },
+      { key: 'botToken', label: 'Bot Token (@BotFather)', placeholder: '123456:ABC-DEF… (salvo só no servidor)', type: 'password', required: true, secret: true },
       { key: 'chatId', label: 'Chat ID ou @canal', placeholder: 'Ex.: 987654321 ou @meucanal', required: true },
     ],
   },
   {
     id: 'slack',
     name: 'Slack',
-    shortDesc: 'Integre notificações e entregas do LOID em canais Slack.',
+    shortDesc: 'Autentique via OAuth ou use Incoming Webhook protegido no servidor.',
     category: 'messaging',
     categoryLabel: 'Mensagens & E-mail',
     supportsServerTest: true,
     supportsQuickSend: true,
+    oauthSupported: true,
+    confirmBeforeSend: true,
     sendLabel: 'Enviar no Slack',
     fields: [
       {
         key: 'webhookUrl',
         label: 'Incoming Webhook URL',
-        placeholder: 'https://hooks.slack.com/services/…',
+        placeholder: 'https://hooks.slack.com/services/… (salvo só no servidor)',
         type: 'url',
-        required: true,
         secret: true,
       },
     ],
@@ -208,46 +266,61 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'google-drive',
     name: 'Google Drive',
-    shortDesc: 'Vincule pastas e documentos de referência ao seu workspace.',
+    shortDesc: 'Conecte via OAuth Google (leitura real de arquivos) ou salve pasta de referência.',
     category: 'productivity',
     categoryLabel: 'Workspace',
-    supportsServerTest: false,
+    supportsServerTest: true,
     supportsQuickSend: false,
+    oauthSupported: true,
     fields: [
-      { key: 'folderUrl', label: 'Link da pasta ou arquivo', placeholder: 'https://drive.google.com/drive/folders/…', type: 'url', required: true },
+      { key: 'folderUrl', label: 'Link da pasta ou arquivo', placeholder: 'https://drive.google.com/drive/folders/…', type: 'url' },
       { key: 'label', label: 'Nome da pasta / workspace', placeholder: 'Ex.: Documentos do Projeto' },
     ],
   },
   {
     id: 'notion',
     name: 'Notion',
-    shortDesc: 'Consulte páginas e bases do Notion ou mantenha o link ativo.',
+    shortDesc: 'Conecte via OAuth Notion ou Integration Token no cofre do servidor.',
     category: 'productivity',
     categoryLabel: 'Workspace',
     supportsServerTest: true,
     supportsQuickSend: false,
+    oauthSupported: true,
     fields: [
-      { key: 'pageOrDbId', label: 'ID da Página ou Database', placeholder: '32 caracteres hex do Notion', required: true },
-      { key: 'token', label: 'Integration Token', placeholder: 'secret_… ou ntn_…', type: 'password', secret: true },
+      { key: 'pageOrDbId', label: 'ID da Página ou Database (opcional)', placeholder: '32 caracteres hex do Notion' },
+      { key: 'token', label: 'Integration Token', placeholder: 'secret_… ou ntn_… (salvo só no servidor)', type: 'password', secret: true },
     ],
   },
   {
     id: 'trello',
     name: 'Trello / Linear',
-    shortDesc: 'Mantenha quadros de tarefas e cards sincronizados com o chat.',
+    shortDesc: 'Sincronize via OAuth Linear, API Trello/Linear ou salve URL de quadro.',
     category: 'productivity',
     categoryLabel: 'Workspace',
-    supportsServerTest: false,
+    supportsServerTest: true,
     supportsQuickSend: false,
+    oauthSupported: true,
     fields: [
-      { key: 'boardUrl', label: 'URL do Board ou Time', placeholder: 'https://trello.com/b/… ou https://linear.app/…', type: 'url', required: true },
+      {
+        key: 'providerSubtype',
+        label: 'Plataforma',
+        placeholder: 'linear',
+        type: 'select',
+        options: [
+          { value: 'linear', label: 'Linear (OAuth ou API Token)' },
+          { value: 'trello', label: 'Trello (API Key + Token ou URL)' },
+        ],
+      },
+      { key: 'boardUrl', label: 'URL do Board ou Time', placeholder: 'https://linear.app/… ou https://trello.com/b/…', type: 'url' },
       { key: 'boardName', label: 'Nome do quadro', placeholder: 'Ex.: Roadmap LOID' },
+      { key: 'apiKey', label: 'Trello API Key (opcional)', placeholder: 'Apenas Trello · salvo só no servidor', type: 'password', secret: true },
+      { key: 'token', label: 'Token de API (opcional)', placeholder: 'lin_api_… ou Trello token', type: 'password', secret: true },
     ],
   },
   {
     id: 'cloudflare',
     name: 'Cloudflare Workers',
-    shortDesc: 'Monitore saúde e deploy do seu Worker em produção.',
+    shortDesc: 'Verifique saúde real (`/api/health`) do seu Worker em produção.',
     category: 'cloud',
     categoryLabel: 'Deploy & Cloud',
     supportsServerTest: true,
@@ -265,19 +338,20 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'vercel-netlify',
     name: 'Vercel / Netlify Deploy Hook',
-    shortDesc: 'Dispare deploys automáticos de frontend com 1 toque.',
+    shortDesc: 'Conecte Vercel via OAuth ou salve Deploy Hook protegido para publicar.',
     category: 'cloud',
     categoryLabel: 'Deploy & Cloud',
     supportsServerTest: true,
     supportsQuickSend: true,
+    oauthSupported: true,
+    confirmBeforeSend: true,
     sendLabel: 'Disparar Deploy',
     fields: [
       {
         key: 'hookUrl',
         label: 'URL do Deploy Hook',
-        placeholder: 'https://api.vercel.com/v1/integrations/deploy/…',
+        placeholder: 'https://api.vercel.com/v1/integrations/deploy/… (salvo só no servidor)',
         type: 'url',
-        required: true,
         secret: true,
       },
       { key: 'projectName', label: 'Nome do projeto', placeholder: 'Ex.: Meu Site' },
@@ -286,47 +360,129 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   {
     id: 'firebase',
     name: 'Firebase Auth & Firestore',
-    shortDesc: 'Banco na nuvem e login Google/E-mail nativos do LOID.',
+    shortDesc: 'Sincronização de conta Google/E-mail gerenciada no login nativo do LOID.',
     category: 'cloud',
     categoryLabel: 'Deploy & Cloud',
-    supportsServerTest: false,
+    supportsServerTest: true,
     supportsQuickSend: false,
     fields: [
-      { key: 'projectAlias', label: 'Alias / Ambiente', placeholder: 'loid-ai-prod' },
+      { key: 'projectAlias', label: 'Alias / Ambiente', placeholder: 'loid-ai-prod', required: true },
     ],
   },
   {
     id: 'http-webhook',
     name: 'Webhook REST Universal',
-    shortDesc: 'Conecte qualquer API HTTP/JSON externa (n8n, Make, Zapier).',
+    shortDesc: 'Conecte APIs externas (n8n, Make, Zapier) com segredos isolados no servidor.',
     category: 'automation',
     categoryLabel: 'Webhooks',
     supportsServerTest: true,
     supportsQuickSend: true,
+    confirmBeforeSend: true,
     sendLabel: 'Testar / Disparar',
     fields: [
       { key: 'url', label: 'URL do Endpoint', placeholder: 'https://meu-n8n.com/webhook/…', type: 'url', required: true },
-      { key: 'method', label: 'Método (GET ou POST)', placeholder: 'POST' },
-      { key: 'authHeader', label: 'Authorization Header (opcional)', placeholder: 'Bearer …', type: 'password', secret: true },
+      {
+        key: 'method',
+        label: 'Método HTTP',
+        placeholder: 'POST',
+        type: 'select',
+        options: [
+          { value: 'POST', label: 'POST (envio com confirmação)' },
+          { value: 'GET', label: 'GET (consulta / ping)' },
+        ],
+      },
+      { key: 'authHeader', label: 'Authorization Header (opcional)', placeholder: 'Bearer … (salvo só no servidor)', type: 'password', secret: true },
     ],
   },
 ];
+
+const SECRET_KEY_NAMES = new Set([
+  'token',
+  'botToken',
+  'apiKey',
+  'apiToken',
+  'authHeader',
+  'oauthAccessToken',
+  'webhookUrl',
+  'deployHookUrl',
+  'hookUrl',
+  'smtpWebhook',
+]);
+
+export function looksLikeSecretValue(key: string, val: string): boolean {
+  if (SECRET_KEY_NAMES.has(key)) return true;
+  if (/token|secret|password|authHeader|webhookUrl|deployHookUrl|hookUrl|apiKey/i.test(key)) return true;
+  const trimmed = val.trim();
+  if (!trimmed) return false;
+  return /^(?:ghp_|github_pat_|glpat-|secret_|ntn_|xox[bap]-|lin_api_|Bearer\s+\S+|\d{6,}:[A-Za-z0-9_-]{18,})/i.test(
+    trimmed
+  );
+}
+
+export function stripConnectorSecrets(
+  states: Record<ConnectorId, ConnectorConnectionState>
+): Record<ConnectorId, ConnectorConnectionState> {
+  const cleaned = {} as Record<ConnectorId, ConnectorConnectionState>;
+  for (const def of CONNECTOR_CATALOG) {
+    const st = states[def.id];
+    const safeFields: Record<string, string> = {};
+    const secretKeys = new Set(st?.secretConfiguredKeys || []);
+
+    if (st?.fields && typeof st.fields === 'object') {
+      for (const spec of def.fields) {
+        const raw = st.fields[spec.key];
+        if (typeof raw !== 'string') continue;
+        const val = raw.trim().slice(0, 600);
+        if (!val) continue;
+        if (spec.secret || spec.type === 'password' || looksLikeSecretValue(spec.key, val)) {
+          secretKeys.add(spec.key);
+          continue;
+        }
+        safeFields[spec.key] = val;
+      }
+    }
+
+    cleaned[def.id] = {
+      id: def.id,
+      enabled: Boolean(st?.enabled),
+      connected: Boolean(st?.connected),
+      authStatus: st?.authStatus || (st?.connected ? 'configured_untested' : 'disconnected'),
+      fields: safeFields,
+      secretConfiguredKeys: Array.from(secretKeys),
+      oauthConnected: Boolean(st?.oauthConnected),
+      accountInfo: st?.accountInfo,
+      discoveredResources: Array.isArray(st?.discoveredResources) ? st.discoveredResources.slice(0, 20) : [],
+      lastTestedAt: st?.lastTestedAt,
+      lastStatusText: st?.lastStatusText,
+      updatedAt: st?.updatedAt,
+    };
+  }
+  return cleaned;
+}
 
 export function createDefaultConnectorStates(): Record<ConnectorId, ConnectorConnectionState> {
   const out = {} as Record<ConnectorId, ConnectorConnectionState>;
   for (const def of CONNECTOR_CATALOG) {
     out[def.id] = {
       id: def.id,
-      enabled: def.id === 'firebase',
-      connected: def.id === 'firebase',
+      enabled: false,
+      connected: false,
+      authStatus: 'disconnected',
+      secretConfiguredKeys: [],
+      oauthConnected: false,
+      discoveredResources: [],
       fields:
         def.id === 'gitlab'
           ? { host: 'https://gitlab.com' }
-          : def.id === 'http-webhook'
-            ? { method: 'POST' }
-            : def.id === 'firebase'
-              ? { projectAlias: 'LOID Cloud Sync' }
-              : {},
+          : def.id === 'gitea'
+            ? { providerSubtype: 'gitea' }
+            : def.id === 'trello'
+              ? { providerSubtype: 'linear' }
+              : def.id === 'http-webhook'
+                ? { method: 'POST' }
+                : def.id === 'firebase'
+                  ? { projectAlias: 'LOID Cloud Sync' }
+                  : {},
     };
   }
   return out;
@@ -344,37 +500,70 @@ export function parseStoredConnectorStates(
       const item = parsed[def.id];
       if (!item || typeof item !== 'object') continue;
       const sanitizedFields: Record<string, string> = { ...defaults[def.id].fields };
+      const detectedSecrets: string[] = [];
+
       if (item.fields && typeof item.fields === 'object') {
         for (const f of def.fields) {
           const val = item.fields[f.key];
-          if (typeof val === 'string') {
-            sanitizedFields[f.key] = val.slice(0, 600);
+          if (typeof val !== 'string') continue;
+          const trimmed = val.trim().slice(0, 600);
+          if (!trimmed) continue;
+          if (f.secret || f.type === 'password' || looksLikeSecretValue(f.key, trimmed)) {
+            detectedSecrets.push(f.key);
+            continue;
           }
+          sanitizedFields[f.key] = trimmed;
         }
       }
+
+      const rawStatus = item.authStatus;
+      const validStatus: ConnectorAuthStatus =
+        rawStatus === 'verified' ||
+        rawStatus === 'configured_untested' ||
+        rawStatus === 'pending' ||
+        rawStatus === 'error'
+          ? rawStatus
+          : Boolean(item.connected) && typeof item.lastTestedAt === 'number'
+            ? 'configured_untested'
+            : 'disconnected';
+
       defaults[def.id] = {
         id: def.id,
-        enabled: Boolean(item.enabled),
-        connected: Boolean(item.connected),
+        enabled: Boolean(item.enabled) && validStatus !== 'disconnected',
+        connected: validStatus === 'verified' || validStatus === 'configured_untested',
+        authStatus: validStatus,
         fields: sanitizedFields,
+        secretConfiguredKeys: Array.from(
+          new Set([
+            ...(Array.isArray(item.secretConfiguredKeys) ? item.secretConfiguredKeys : []),
+            ...detectedSecrets,
+          ])
+        ),
+        oauthConnected: Boolean(item.oauthConnected),
+        accountInfo: item.accountInfo,
+        discoveredResources: Array.isArray(item.discoveredResources) ? item.discoveredResources.slice(0, 20) : [],
         lastTestedAt: typeof item.lastTestedAt === 'number' ? item.lastTestedAt : undefined,
         lastStatusText:
           typeof item.lastStatusText === 'string' ? item.lastStatusText.slice(0, 200) : undefined,
+        updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : undefined,
       };
     }
   } catch {
     // ignore malformed storage
   }
-  return defaults;
+  return stripConnectorSecrets(defaults);
 }
 
 export function validateConnectorFields(
   def: ConnectorDefinition,
-  fields: Record<string, string>
+  fields: Record<string, string>,
+  secretConfiguredKeys: string[] = [],
+  oauthConnected = false
 ): { ok: true } | { ok: false; error: string } {
   for (const spec of def.fields) {
     const val = (fields[spec.key] || '').trim();
-    if (spec.required && !val) {
+    const storedOnServer = secretConfiguredKeys.includes(spec.key) || (oauthConnected && Boolean(spec.secret));
+    if (spec.required && !val && !storedOnServer) {
       return { ok: false, error: `Preencha o campo obrigatório "${spec.label}".` };
     }
     if (val && spec.type === 'url') {
@@ -382,6 +571,17 @@ export function validateConnectorFields(
         const u = new URL(val);
         if (u.protocol !== 'https:' && u.protocol !== 'http:') {
           return { ok: false, error: `"${spec.label}" precisa começar com https:// ou http://.` };
+        }
+        const host = u.hostname.toLowerCase();
+        if (
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === '0.0.0.0' ||
+          host === '::1' ||
+          host.endsWith('.local') ||
+          host.endsWith('.internal')
+        ) {
+          return { ok: false, error: `Endereços locais/privados não são permitidos em "${spec.label}".` };
         }
       } catch {
         return { ok: false, error: `URL inválida em "${spec.label}".` };
@@ -428,13 +628,19 @@ export function buildSafeConnectorsPromptContext(
     if (!st || st.enabled === false || !st.connected) continue;
 
     const publicBits: string[] = [];
+    if (st.accountInfo?.username) publicBits.push(`Conta: @${st.accountInfo.username}`);
+    else if (st.accountInfo?.name) publicBits.push(`Conta: ${st.accountInfo.name}`);
+
     for (const field of def.fields) {
       if (field.secret || field.type === 'password') continue;
       const val = (st.fields[field.key] || '').trim();
-      if (val) publicBits.push(`${field.label}: ${val}`);
+      if (val && !looksLikeSecretValue(field.key, val)) {
+        publicBits.push(`${field.label}: ${val}`);
+      }
     }
+    const statusLabel = st.authStatus === 'verified' ? 'Verificado' : 'Configurado';
     lines.push(
-      `- ${def.name}${publicBits.length > 0 ? ` (${publicBits.join(' | ')})` : ' (Conectado)'}`
+      `- ${def.name} [${statusLabel}]${publicBits.length > 0 ? ` (${publicBits.join(' | ')})` : ''}`
     );
   }
   if (lines.length === 0) return '';

@@ -247,8 +247,8 @@ function FileArtifactCard({
   projectFiles?: ProjectFileEntry[];
   onOpenFileInWorkspace?: (filename: string, language: string, code: string) => void;
 }) {
-  const playableGame = isPlayableGameArtifact(filename, language, code);
-  const websiteHtml = !playableGame && isWebsiteHtmlArtifact(filename, language, code);
+  const playableGame = isPlayableGameArtifact(filename, language, code, projectFiles);
+  const websiteHtml = !playableGame && isWebsiteHtmlArtifact(filename, language, code, projectFiles);
   const [viewMode, setViewMode] = useState<'play' | 'code'>(
     playableGame || websiteHtml ? 'play' : 'code'
   );

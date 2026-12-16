@@ -1,12 +1,4 @@
 import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-} from 'firebase/auth';
-import { auth, googleProvider, syncUserProfileToFirestore } from '../firebase';
-import {
   AUTH_ACCOUNTS_STORAGE_KEY,
   createEmailAuthSession,
   createGoogleAuthSession,
@@ -28,6 +20,11 @@ export async function signInWithGoogleAccount(): Promise<
   { ok: true; session: LoidAuthSession } | { ok: false; error: string }
 > {
   try {
+    const [{ signInWithPopup }, { getFirebaseServices, syncUserProfileToFirestore }] = await Promise.all([
+      import('firebase/auth'),
+      import('../firebase'),
+    ]);
+    const { auth, googleProvider } = await getFirebaseServices();
     const result = await signInWithPopup(auth, googleProvider);
     const user = result.user;
     const session = createGoogleAuthSession({
@@ -117,6 +114,12 @@ export async function signInWithEmailPasswordAuth(params: {
   }
 
   try {
+    const [
+      { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile },
+      { getFirebaseServices, syncUserProfileToFirestore },
+    ] = await Promise.all([import('firebase/auth'), import('../firebase')]);
+    const { auth } = await getFirebaseServices();
+
     if (params.mode === 'register') {
       const cred = await createUserWithEmailAndPassword(auth, check.email, check.password);
       if (check.displayName) {
@@ -165,8 +168,6 @@ export async function signInWithEmailPasswordAuth(params: {
       return { ok: false, error: 'Muitas tentativas seguidas. Aguarde um instante e tente de novo.' };
     }
 
-    // Fallback when Email/Password provider isn't enabled in Firebase Console yet:
-    // still enforces real account registration + salted PBKDF2-SHA256 password verification.
     if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation' || !code) {
       emailPasswordProviderUnavailable = true;
       return handleLocalEmailPasswordFallback({
@@ -184,6 +185,11 @@ export async function signInWithEmailPasswordAuth(params: {
 
 export async function signOutFirebaseSession(): Promise<void> {
   try {
+    const [{ signOut }, { getFirebaseServices }] = await Promise.all([
+      import('firebase/auth'),
+      import('../firebase'),
+    ]);
+    const { auth } = await getFirebaseServices();
     if (auth.currentUser) {
       await signOut(auth);
     }

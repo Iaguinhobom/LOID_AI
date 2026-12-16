@@ -17,6 +17,7 @@ import {
   Sparkles,
   Square,
   TerminalSquare,
+  Video,
   X,
   Zap,
 } from 'lucide-react';
@@ -55,6 +56,8 @@ interface ComposerProps {
   onOpenTerminal: () => void;
   onOpenApiHub: () => void;
   onOpenConnectors: () => void;
+  onOpenSoraStudio?: () => void;
+  totalCatalogEndpoints?: number;
   activeConnectorsCount?: number;
   onPrefillPrompt: (prefix: string) => void;
   selectedMode: LoidModeId;
@@ -85,6 +88,8 @@ export function Composer({
   onOpenTerminal,
   onOpenApiHub,
   onOpenConnectors,
+  onOpenSoraStudio,
+  totalCatalogEndpoints,
   activeConnectorsCount = 0,
   onPrefillPrompt,
   selectedMode,
@@ -216,9 +221,23 @@ export function Composer({
         textareaRef.current?.focus();
       },
     },
+    ...(onOpenSoraStudio
+      ? [
+          {
+            id: 'sora-video',
+            label: 'Gerar Vídeo · Sora AI',
+            sub: 'Cria vídeo MP4 com apenas um prompt, sem tokens',
+            icon: Video,
+            onClick: () => {
+              setToolsOpen(false);
+              onOpenSoraStudio();
+            },
+          },
+        ]
+      : []),
     {
       id: 'imagine',
-      label: 'Criar imagem (Nano Banana)',
+      label: 'Criar imagem com IA',
       sub: 'Gera arte em alta definição',
       icon: Sparkles,
       onClick: () => {
@@ -260,8 +279,10 @@ export function Composer({
     },
     {
       id: 'apis',
-      label: 'Central de APIs (590+)',
-      sub: 'Explorar mais de 590 rotas integradas do LOID',
+      label: totalCatalogEndpoints ? `Central de APIs (${totalCatalogEndpoints})` : 'Central de APIs',
+      sub: totalCatalogEndpoints
+        ? `Modo simples + ${totalCatalogEndpoints} rotas integradas`
+        : 'Modo simples e avançado com catálogo unificado',
       icon: Compass,
       onClick: () => {
         setToolsOpen(false);

@@ -192,7 +192,11 @@ export function TerminalStudioView({
     for (const f of files) {
       if (f.id === activeGameFile.id) continue;
       const type = inferProjectFileType(f.name);
-      if ((type === 'css' || type === 'js' || type === 'json') && f.name.includes('game')) {
+      const isModularGameAsset =
+        f.name.startsWith('src/') ||
+        f.name.includes('game') ||
+        f.name === 'loid.project.json';
+      if ((type === 'css' || type === 'js' || type === 'json') && isModularGameAsset) {
         entries.push({ path: f.name, content: f.content, type });
       }
     }

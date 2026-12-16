@@ -10,7 +10,6 @@ import {
   Sparkles,
   TerminalSquare,
 } from 'lucide-react';
-import { onAuthStateChanged } from 'firebase/auth';
 import { MotionConfig, motion } from 'motion/react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Composer } from './components/Composer';
@@ -18,7 +17,6 @@ import { LoidSelect } from './components/LoidSelect';
 import { MessageList } from './components/MessageList';
 import { Sidebar } from './components/Sidebar';
 import { WelcomeScreen } from './components/WelcomeScreen';
-import { auth, syncUserProfileToFirestore } from './firebase';
 import {
   AUTH_SESSION_STORAGE_KEY,
   createEmailAuthSession,
@@ -61,6 +59,9 @@ const ProjectsView = lazy(() =>
 );
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const SoraStudioModal = lazy(() =>
+  import('./components/SoraStudioModal').then((m) => ({ default: m.SoraStudioModal }))
 );
 const TerminalStudioView = lazy(() =>
   import('./components/TerminalStudioView').then((m) => ({ default: m.TerminalStudioView }))
@@ -121,97 +122,112 @@ import {
   CONNECTORS_STORAGE_KEY,
   buildSafeConnectorsPromptContext,
   parseStoredConnectorStates,
+  stripConnectorSecrets,
   type ConnectorConnectionState,
   type ConnectorId,
 } from './utils/connectors';
 
+const FAVORITE_MODELS_STORAGE_KEY = 'loid_ai_favorite_models_v1';
+
 const FALLBACK_MODELS: LoidModelOption[] = [
+  {
+    id: 'gpt-5.4-mini',
+    name: 'GPT-5.4 Mini',
+    model: 'gpt-5.4-mini',
+    providerLabel: 'LOID · Neural',
+    badge: 'Recomendado',
+    description: 'Motor principal equilibrado para conversação, código, visão OCR e arquivos.',
+    origin: 'neural',
+    tier: 'default',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'claude-haiku-5-5',
+    name: 'Claude Haiku 4.5',
+    model: 'claude-haiku-4.5',
+    providerLabel: 'LOID · Claude',
+    badge: 'Claude',
+    description: 'Escrita natural, refatoração limpa e excelente compreensão de contexto.',
+    origin: 'neural',
+    tier: 'default',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'qwen3.8-27b',
+    name: 'Qwen 3.8 27B',
+    model: 'qwen',
+    providerLabel: 'LOID · Qwen',
+    badge: 'Rápido',
+    description: 'Modelo rápido e preciso em português para perguntas do dia a dia.',
+    origin: 'neural',
+    tier: 'fast',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'qwen-coder',
+    name: 'Qwen3 Coder (Jogos & Código)',
+    model: 'qwen-coder',
+    providerLabel: 'LOID · Coder',
+    badge: 'Game Forge',
+    description: 'Especializado em jogos HTML5 2D/3D/Pixel Art, Canvas, Three.js e software.',
+    origin: 'neural',
+    tier: 'code',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    source: 'builtin',
+  },
+  {
+    id: 'gpt-oss-120b',
+    name: 'GPT OSS 120B (Groq)',
+    model: 'gpt-oss-120b',
+    providerLabel: 'LOID · Groq',
+    badge: 'Ultra Rápido',
+    description: 'Motor de 120B em alta velocidade para raciocínio e código.',
+    origin: 'neural',
+    tier: 'reasoning',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    supportsReasoning: true,
+    source: 'builtin',
+  },
+  {
+    id: 'warmgpt-normal',
+    name: 'WarmGPT (Sessão Contínua)',
+    model: 'warmgpt',
+    providerLabel: 'LOID · WarmGPT',
+    badge: 'Memória',
+    description: 'Mantém contexto contínuo da conversa por sessão.',
+    origin: 'neural',
+    tier: 'session',
+    availability: 'verified',
+    supportsVision: true,
+    supportsFileReading: true,
+    supportsSessionMemory: true,
+    source: 'builtin',
+  },
   {
     id: 'omega-gpt-4o-mini',
     name: 'GPT-4o Mini Vision',
     model: 'gpt-4o-mini',
     providerLabel: 'LOID · Vision',
-    badge: 'Padrão',
-    description: 'Leitura visual real de imagens, objetos, símbolos e letras, além de respostas rápidas.',
+    badge: 'Vision',
+    description: 'Leitura visual de imagens, objetos, símbolos e letras com fallback automático.',
+    origin: 'core',
+    tier: 'vision',
+    availability: 'unverified',
     supportsVision: true,
     supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'omega-deepseek',
-    name: 'DeepSeek V3.2',
-    model: 'deepseek-v3.2',
-    providerLabel: 'LOID · DeepSeek',
-    badge: 'Código & Lógica',
-    description: 'Excelente para programação, criação/edição de arquivos e raciocínio analítico.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'omega-claude',
-    name: 'Claude Haiku',
-    model: 'claude',
-    providerLabel: 'LOID · Neural',
-    badge: 'Claude',
-    description: 'Escrita natural, refatoração elegante e excelente compreensão de contexto.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'omega-qwen3-80b',
-    name: 'Qwen3 80B',
-    model: 'qwen',
-    providerLabel: 'LOID · Core',
-    badge: '80B',
-    description: 'Modelo Qwen3 de alta capacidade com excelente fluência em português.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'omega-qwen3-coder',
-    name: 'Qwen3 Coder (Jogos & Código)',
-    model: 'qwen3-coder',
-    providerLabel: 'LOID · Coder',
-    badge: 'Game Forge',
-    description: 'Motor especializado em jogos HTML5 2D/3D/Pixel Art, Canvas, Three.js e software complexo.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'omega-gemini2',
-    name: 'Gemini 2.0',
-    model: 'gemini2',
-    providerLabel: 'LOID · Gemini',
-    badge: 'Gemini 2.0',
-    description: 'Versátil para arquitetura de sistemas, jogos interativos e respostas avançadas.',
-    supportsVision: true,
-    supportsFileReading: true,
-    source: 'builtin',
-  },
-  {
-    id: 'nano-banana',
-    name: 'Nano Banana (Imagem)',
-    model: 'nano-banana-pro',
-    providerLabel: 'LOID · Nano Banana',
-    badge: 'Imagens',
-    description: 'Geração de imagens em alta definição com Nano Banana Pro.',
-    supportsVision: false,
-    supportsFileReading: false,
-    source: 'builtin',
-  },
-  {
-    id: 'veo3-video',
-    name: 'Veo (Vídeo IA)',
-    model: 'veo-ai',
-    providerLabel: 'LOID · Veo',
-    badge: 'Vídeos',
-    description: 'Geração de vídeos MP4 com som direto de comandos de texto.',
-    supportsVision: false,
-    supportsFileReading: false,
     source: 'builtin',
   },
 ];
@@ -335,6 +351,17 @@ function LoidWorkspaceApp() {
   const [presets, setPresets] = useState<PresetOption[]>(FALLBACK_PRESETS);
   const [voices, setVoices] = useState<VoiceOption[]>(FALLBACK_VOICES);
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [modelFilter, setModelFilter] = useState<string>('all');
+  const [refreshingModels, setRefreshingModels] = useState(false);
+  const [favoriteModels, setFavoriteModels] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITE_MODELS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [selectedModel, setSelectedModel] = useState<ModelId>(settings.defaultModel);
   const [selectedMode, setSelectedMode] = useState<LoidModeId>(settings.defaultMode);
@@ -366,6 +393,8 @@ function LoidWorkspaceApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);
+  const [soraModalOpen, setSoraModalOpen] = useState(false);
+  const [soraInitialPrompt, setSoraInitialPrompt] = useState('');
   const [connectorsModalOpen, setConnectorsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [fileWorkspaceOpen, setFileWorkspaceOpen] = useState(false);
@@ -378,14 +407,60 @@ function LoidWorkspaceApp() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(CONNECTORS_STORAGE_KEY, JSON.stringify(connectors));
+      const sanitized = stripConnectorSecrets(connectors);
+      localStorage.setItem(CONNECTORS_STORAGE_KEY, JSON.stringify(sanitized));
     } catch {
       // storage quota
     }
   }, [connectors]);
 
+  const mergeServerConnectorSnapshots = useCallback(
+    (serverMap: Record<string, Partial<ConnectorConnectionState>>) => {
+      setConnectors((prev) => {
+        const next = { ...prev };
+        for (const [rawId, snap] of Object.entries(serverMap)) {
+          const id = rawId as ConnectorId;
+          if (!next[id] || !snap) continue;
+          next[id] = {
+            ...next[id],
+            enabled: snap.enabled ?? next[id].enabled,
+            connected: snap.connected ?? next[id].connected,
+            authStatus: snap.authStatus ?? next[id].authStatus,
+            fields: {
+              ...(next[id].fields || {}),
+              ...(snap.fields || {}),
+            },
+            secretConfiguredKeys: snap.secretConfiguredKeys ?? next[id].secretConfiguredKeys,
+            oauthConnected: snap.oauthConnected ?? next[id].oauthConnected,
+            accountInfo: snap.accountInfo ?? next[id].accountInfo,
+            discoveredResources: snap.discoveredResources ?? next[id].discoveredResources,
+            lastTestedAt: snap.lastTestedAt ?? next[id].lastTestedAt,
+            lastStatusText: snap.lastStatusText ?? next[id].lastStatusText,
+            updatedAt: snap.updatedAt ?? Date.now(),
+          };
+        }
+        return stripConnectorSecrets(next);
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/connectors/status', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; connectors?: Record<string, Partial<ConnectorConnectionState>> } | null) => {
+        if (!active || !data?.ok || !data.connectors) return;
+        mergeServerConnectorSnapshots(data.connectors);
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [mergeServerConnectorSnapshots]);
+
   const activeConnectorsCount = useMemo(
-    () => Object.values(connectors).filter((c) => Boolean(c.connected)).length,
+    () => Object.values(connectors).filter((c) => Boolean(c.connected && c.enabled !== false)).length,
     [connectors]
   );
 
@@ -393,7 +468,7 @@ function LoidWorkspaceApp() {
     (id: ConnectorId, patch: Partial<ConnectorConnectionState>) => {
       setConnectors((prev) => {
         const existing = prev[id] || { id, connected: false, fields: {} };
-        return {
+        const updated = {
           ...prev,
           [id]: {
             ...existing,
@@ -406,6 +481,7 @@ function LoidWorkspaceApp() {
             updatedAt: Date.now(),
           },
         };
+        return stripConnectorSecrets(updated);
       });
     },
     []
@@ -442,6 +518,20 @@ function LoidWorkspaceApp() {
   }, []);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITE_MODELS_STORAGE_KEY, JSON.stringify(favoriteModels));
+    } catch {
+      // ignore quota
+    }
+  }, [favoriteModels]);
+
+  const handleToggleFavoriteModel = useCallback((modelId: string) => {
+    setFavoriteModels((prev) =>
+      prev.includes(modelId) ? prev.filter((id) => id !== modelId) : [...prev, modelId]
+    );
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     Promise.all([
       fetch('/api/models', { cache: 'no-store' })
@@ -454,7 +544,25 @@ function LoidWorkspaceApp() {
       if (cancelled) return;
       if (modelsData) {
         if (Array.isArray(modelsData.models) && modelsData.models.length > 0) {
-          setModels(modelsData.models);
+          const list = modelsData.models as LoidModelOption[];
+          setModels(list);
+          if (!activeId) {
+            setSelectedModel((curr) => {
+              const currentObj = list.find((m) => m.id === curr);
+              if (
+                !currentObj ||
+                currentObj.availability === 'unavailable' ||
+                (curr === 'omega-gpt-4o-mini' && currentObj.availability !== 'verified')
+              ) {
+                return (
+                  list.find((m) => m.id === 'gpt-5.4-mini' && m.availability === 'verified')?.id ||
+                  list.find((m) => m.availability === 'verified')?.id ||
+                  list[0].id
+                );
+              }
+              return curr;
+            });
+          }
         }
         if (Array.isArray(modelsData.modes) && modelsData.modes.length > 0) {
           setModes(modelsData.modes);
@@ -474,7 +582,27 @@ function LoidWorkspaceApp() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activeId]);
+
+  const handleRefreshModels = useCallback(async () => {
+    if (refreshingModels) return;
+    setRefreshingModels(true);
+    try {
+      const res = await fetch('/api/models/refresh', { method: 'POST', cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && Array.isArray(data.models) && data.models.length > 0) {
+        setModels(data.models);
+        showToast(
+          `Lista atualizada (${data.discoverySummary?.verifiedCount ?? data.models.length} motores verificados).`,
+          'info'
+        );
+      }
+    } catch {
+      showToast('Não foi possível atualizar a lista de modelos agora.', 'error');
+    } finally {
+      setRefreshingModels(false);
+    }
+  }, [refreshingModels, showToast]);
 
   useEffect(() => installPerformanceProfile(), []);
 
@@ -538,38 +666,57 @@ function LoidWorkspaceApp() {
     }
   }, [activeConversation]);
 
+  const shouldLoadFirebase =
+    authModalOpen || authSession?.method === 'google' || authSession?.method === 'email';
+
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (!firebaseUser) return;
-      const isGoogle = firebaseUser.providerData.some((p) => p.providerId === 'google.com');
-      let hydrated: LoidAuthSession | null = null;
-      if (isGoogle) {
-        hydrated = createGoogleAuthSession({
-          uid: firebaseUser.uid,
-          email: firebaseUser.email || `${firebaseUser.uid}@google.user`,
-          displayName: firebaseUser.displayName,
-          photoUrl: firebaseUser.photoURL,
-        });
-      } else if (firebaseUser.email) {
-        const res = createEmailAuthSession(
-          firebaseUser.email,
-          firebaseUser.displayName || '',
-          firebaseUser.uid
-        );
-        if (res.ok) hydrated = res.session;
-      }
-      if (!hydrated) return;
-      setAuthSession((prev) => {
-        if (prev && prev.uid === hydrated!.uid && prev.method === hydrated!.method) {
-          return prev;
-        }
-        return hydrated;
-      });
-      setAuthModalOpen(false);
-      void syncUserProfileToFirestore(firebaseUser.uid, hydrated).catch(() => {});
-    });
-    return () => unsubscribe();
-  }, []);
+    if (!shouldLoadFirebase) return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+
+    import('./firebase')
+      .then(({ subscribeFirebaseAuthState, syncUserProfileToFirestore }) =>
+        subscribeFirebaseAuthState((firebaseUser) => {
+          if (!active || !firebaseUser) return;
+          const isGoogle = firebaseUser.providerData.some((p) => p.providerId === 'google.com');
+          let hydrated: LoidAuthSession | null = null;
+          if (isGoogle) {
+            hydrated = createGoogleAuthSession({
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || `${firebaseUser.uid}@google.user`,
+              displayName: firebaseUser.displayName,
+              photoUrl: firebaseUser.photoURL,
+            });
+          } else if (firebaseUser.email) {
+            const res = createEmailAuthSession(
+              firebaseUser.email,
+              firebaseUser.displayName || '',
+              firebaseUser.uid
+            );
+            if (res.ok) hydrated = res.session;
+          }
+          if (!hydrated) return;
+          setAuthSession((prev) => {
+            if (prev && prev.uid === hydrated!.uid && prev.method === hydrated!.method) {
+              return prev;
+            }
+            return hydrated;
+          });
+          setAuthModalOpen(false);
+          void syncUserProfileToFirestore(firebaseUser.uid, hydrated).catch(() => {});
+        })
+      )
+      .then((unsub) => {
+        if (active) unsubscribe = unsub;
+        else unsub();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [shouldLoadFirebase]);
 
   const handleNewChat = useCallback(() => {
     if (abortControllerRef.current) {
@@ -813,6 +960,7 @@ function LoidWorkspaceApp() {
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
           body: JSON.stringify({
+            conversationId: convId,
             model: modelToUse,
             mode: modeToUse,
             preset: settings.preset,
@@ -860,6 +1008,8 @@ function LoidWorkspaceApp() {
               text?: string;
               error?: string;
               modelName?: string;
+              requestedModelName?: string;
+              fallbackUsed?: boolean;
             };
             try {
               parsed = JSON.parse(jsonStr);
@@ -871,8 +1021,11 @@ function LoidWorkspaceApp() {
               accumulated += parsed.text;
               updateAssistantMessage({ content: accumulated });
             } else if (parsed.type === 'done' && parsed.modelName) {
-              // Silently reflect the healthy model that answered in the message corner
-              updateAssistantMessage({ modelName: parsed.modelName });
+              updateAssistantMessage({
+                modelName: parsed.modelName,
+                requestedModelName: parsed.requestedModelName,
+                fallbackUsed: Boolean(parsed.fallbackUsed),
+              });
             } else if (parsed.type === 'error') {
               throw new Error(parsed.error || 'Erro ao gerar resposta.');
             }
@@ -1285,16 +1438,48 @@ function LoidWorkspaceApp() {
               searchable
               align="right"
               className="w-[126px] sm:w-[210px]"
-              menuWidthClassName="w-[min(calc(100vw-24px),320px)]"
-              options={models.map((m) => ({
-                value: m.id,
-                label: m.name,
-                badge: m.badge,
-                subtitle: m.providerLabel,
-                description: m.description,
-                supportsVision: m.supportsVision,
-                supportsFileReading: m.supportsFileReading,
-              }))}
+              menuWidthClassName="w-[min(calc(100vw-24px),360px)]"
+              headerTitle="Modelos de Chat"
+              headerSubtitle={`${models.filter((m) => m.availability === 'verified').length} verificados agora`}
+              filterPills={[
+                { id: 'all', label: 'Todos' },
+                { id: 'verified', label: 'Verificados' },
+                { id: 'fast', label: 'Rápido' },
+                { id: 'reasoning', label: 'Raciocínio' },
+                { id: 'code', label: 'Código' },
+                { id: 'session', label: 'Sessão' },
+                { id: 'favorites', label: 'Favoritos' },
+              ]}
+              activeFilter={modelFilter}
+              onChangeFilter={setModelFilter}
+              favoriteIds={favoriteModels}
+              onToggleFavorite={handleToggleFavoriteModel}
+              onRefresh={handleRefreshModels}
+              refreshing={refreshingModels}
+              options={models
+                .filter((m) => {
+                  if (modelFilter === 'verified') return m.availability === 'verified';
+                  if (modelFilter === 'fast') return m.tier === 'fast';
+                  if (modelFilter === 'reasoning') return m.supportsReasoning || m.tier === 'reasoning';
+                  if (modelFilter === 'code') return m.tier === 'code';
+                  if (modelFilter === 'session') return m.supportsSessionMemory || m.tier === 'session';
+                  if (modelFilter === 'favorites') return favoriteModels.includes(m.id);
+                  return true;
+                })
+                .map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                  badge: m.badge,
+                  subtitle: m.providerLabel,
+                  description: m.description,
+                  availability: m.availability,
+                  availabilityReason: m.availabilityReason,
+                  tier: m.tier,
+                  supportsVision: m.supportsVision,
+                  supportsFileReading: m.supportsFileReading,
+                  supportsReasoning: m.supportsReasoning,
+                  supportsSessionMemory: m.supportsSessionMemory,
+                }))}
             />
 
             {/* Independent Mode segmented toggle */}
@@ -1327,7 +1512,11 @@ function LoidWorkspaceApp() {
               type="button"
               onClick={() => setApiHubOpen(true)}
               aria-label="Abrir Central de APIs"
-              title="Central de APIs (590+)"
+              title={
+                health?.totalCatalogEndpoints
+                  ? `Central de APIs (${health.totalCatalogEndpoints})`
+                  : 'Central de APIs'
+              }
               className="loid-liquid-btn hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D8D8E0] hover:text-[#F3F2F4] md:inline-flex"
             >
               <Compass className="h-3.5 w-3.5 text-[#E05267]" />
@@ -1458,6 +1647,10 @@ function LoidWorkspaceApp() {
                   onOpenConnectors={() => setConnectorsModalOpen(true)}
                   onOpenVoiceMode={() => setVoiceModeOpen(true)}
                   onOpenTerminal={() => navigateToTab('terminal')}
+                  onOpenSoraStudio={() => {
+                    setSoraInitialPrompt('');
+                    setSoraModalOpen(true);
+                  }}
                 />
               ) : (
                 <MessageList
@@ -1507,6 +1700,11 @@ function LoidWorkspaceApp() {
               onOpenTerminal={() => navigateToTab('terminal')}
               onOpenApiHub={() => setApiHubOpen(true)}
               onOpenConnectors={() => setConnectorsModalOpen(true)}
+              onOpenSoraStudio={() => {
+                setSoraInitialPrompt('');
+                setSoraModalOpen(true);
+              }}
+              totalCatalogEndpoints={health?.totalCatalogEndpoints}
               activeConnectorsCount={activeConnectorsCount}
               onPrefillPrompt={(prefix) => setInputValue(prefix)}
               selectedMode={selectedMode}
@@ -1596,6 +1794,19 @@ function LoidWorkspaceApp() {
             isOpen={apiHubOpen}
             onClose={() => setApiHubOpen(false)}
             onSendResultToChat={handleSendApiResultToChat}
+            onOpenSoraStudio={(initial) => {
+              setSoraInitialPrompt(initial || '');
+              setSoraModalOpen(true);
+            }}
+          />
+        )}
+
+        {soraModalOpen && (
+          <SoraStudioModal
+            isOpen={soraModalOpen}
+            initialPrompt={soraInitialPrompt}
+            onClose={() => setSoraModalOpen(false)}
+            onSendVideoToChat={handleSendApiResultToChat}
           />
         )}
 
@@ -1637,6 +1848,11 @@ function LoidWorkspaceApp() {
             onOpenStudios={() => navigateToTab('terminal')}
             onOpenApiHub={() => setApiHubOpen(true)}
             onOpenConnectors={() => setConnectorsModalOpen(true)}
+            onOpenSoraStudio={() => {
+              setSoraInitialPrompt('');
+              setSoraModalOpen(true);
+            }}
+            totalCatalogEndpoints={health?.totalCatalogEndpoints}
             onOpenVoiceMode={() => setVoiceModeOpen(true)}
             onRunPrompt={(prompt) => handleSend(prompt)}
           />
@@ -1648,6 +1864,7 @@ function LoidWorkspaceApp() {
             onClose={() => setConnectorsModalOpen(false)}
             connectors={connectors}
             onUpdateConnector={handleUpdateConnector}
+            onSyncFromServer={mergeServerConnectorSnapshots}
             onSendSummaryToChat={(prompt) => {
               setInputValue(prompt);
               handleSend(prompt);

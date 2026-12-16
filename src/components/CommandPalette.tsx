@@ -11,6 +11,7 @@ import {
   Search,
   Sparkles,
   TerminalSquare,
+  Video,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +33,8 @@ interface CommandPaletteProps {
   onOpenStudios: () => void;
   onOpenApiHub: () => void;
   onOpenConnectors?: () => void;
+  onOpenSoraStudio?: () => void;
+  totalCatalogEndpoints?: number;
   onOpenVoiceMode: () => void;
   onRunPrompt: (prompt: string) => void;
 }
@@ -55,6 +58,8 @@ export function CommandPalette({
   onOpenStudios,
   onOpenApiHub,
   onOpenConnectors,
+  onOpenSoraStudio,
+  totalCatalogEndpoints,
   onOpenVoiceMode,
   onRunPrompt,
 }: CommandPaletteProps) {
@@ -145,11 +150,28 @@ export function CommandPalette({
           onClose();
         },
       },
+      ...(onOpenSoraStudio
+        ? [
+            {
+              id: 'open-sora',
+              group: 'Espaços',
+              label: 'Sora AI · Gerador de Vídeos',
+              hint: 'Criar vídeo MP4 apenas com um prompt',
+              icon: Video,
+              onExecute: () => {
+                onOpenSoraStudio();
+                onClose();
+              },
+            },
+          ]
+        : []),
       {
         id: 'open-apis',
         group: 'Espaços',
-        label: 'Central de APIs (590+)',
-        hint: 'Explorar mais de 590 rotas integradas do LOID',
+        label: totalCatalogEndpoints ? `Central de APIs (${totalCatalogEndpoints})` : 'Central de APIs',
+        hint: totalCatalogEndpoints
+          ? `Modo simples e ${totalCatalogEndpoints} rotas integradas do LOID`
+          : 'Modo simples e avançado de APIs do LOID',
         icon: Compass,
         onExecute: () => {
           onOpenApiHub();
@@ -218,12 +240,15 @@ export function CommandPalette({
     onClose,
     onNewChat,
     onOpenApiHub,
+    onOpenConnectors,
+    onOpenSoraStudio,
     onOpenStudios,
     onOpenVoiceMode,
     onRunPrompt,
     onSelectModel,
     publishedSites,
     selectedModelId,
+    totalCatalogEndpoints,
   ]);
 
   const filtered = useMemo(() => {

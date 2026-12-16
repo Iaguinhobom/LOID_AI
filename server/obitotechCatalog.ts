@@ -2545,5 +2545,1271 @@ export const OBITOTECH_CATALOG_ITEMS: ObitoTechEndpointSpec[] = [
     "method": "GET",
     "desc": "Live API health check with the developer and GitHub project link. This endpoint is pinned at the top of the explorer.",
     "params": []
+  },
+  {
+    "cat": "search",
+    "name": "Similar Image",
+    "path": "/search/similarimage",
+    "method": "GET",
+    "desc": "Find similar images by image URL, or POST a direct upload (multipart file field image, or JSON {image: base64}). Video and sticker uploads use their first frame.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://i.imgur.com/8Km9tLL.jpg",
+        "h": "image URL"
+      },
+      {
+        "n": "limit",
+        "t": "number",
+        "r": true,
+        "d": "20",
+        "h": "1-40"
+      }
+    ]
+  },
+  {
+    "cat": "textpro",
+    "name": "Ephoto Effects",
+    "path": "/tools/ephoto/effects",
+    "method": "GET",
+    "desc": "List all 48 Ephoto 360 text effects with their categories.",
+    "params": []
+  },
+  {
+    "cat": "textpro",
+    "name": "Ephoto Categories",
+    "path": "/tools/ephoto/categories",
+    "method": "GET",
+    "desc": "List the 10 Ephoto 360 effect categories and the effects in each.",
+    "params": []
+  },
+  {
+    "cat": "ai",
+    "name": "Image Analyze",
+    "path": "/ai/analyze",
+    "method": "GET",
+    "desc": "Analyze an image by URL, or POST a direct upload (multipart file field image, or JSON {image: base64, q}). Multiple vision sources with failover.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://images.pexels.com/photos/45201/kitty-cat-kitten-pet-45201.jpeg?w=400",
+        "h": "image URL"
+      },
+      {
+        "n": "q",
+        "t": "string",
+        "r": false,
+        "d": "What is in this image?",
+        "h": "question (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "Strict Chat Completions (GET)",
+    "path": "/v1/duck/chat/completions",
+    "method": "GET",
+    "desc": "OpenAI-compatible chat via GET ?body=<json>; same models and response shape as the POST route.",
+    "params": [
+      {
+        "n": "body",
+        "t": "string",
+        "r": true,
+        "d": "{\"model\":\"claude-haiku-5-5\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}",
+        "h": "JSON: model + messages (claude-haiku-5-5, mistral-small-2603, gpt-6-luna, gpt-5.4-mini)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "Copilot",
+    "path": "/ai/copilot",
+    "method": "GET",
+    "desc": "Microsoft Copilot / Bing AI chat. Copilot providers only.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "What is the capital of Kenya?",
+        "h": "Ask anything..."
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "Gemini",
+    "path": "/ai/gemini",
+    "method": "GET",
+    "desc": "Google Gemini chat.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "What is the capital of Kenya?",
+        "h": "Ask anything..."
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "DeepSeek",
+    "path": "/ai/deepseek",
+    "method": "GET",
+    "desc": "DeepSeek chat.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "What is the capital of Kenya?",
+        "h": "Ask anything..."
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "WarmGPT",
+    "path": "/ai/warmgpt",
+    "method": "GET",
+    "desc": "WarmGPT chat with session memory and personas.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "Hello, who are you?",
+        "h": "Ask anything..."
+      },
+      {
+        "n": "session",
+        "t": "string",
+        "r": false,
+        "d": "obito-default",
+        "h": "session id for memory"
+      },
+      {
+        "n": "persona",
+        "t": "string",
+        "r": false,
+        "d": "normal",
+        "e": [
+          "normal",
+          "concise",
+          "detailed",
+          "creative"
+        ],
+        "h": ""
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "WarmGPT History",
+    "path": "/ai/warmgpt/history",
+    "method": "GET",
+    "desc": "WarmGPT conversation history for a session.",
+    "params": [
+      {
+        "n": "session",
+        "t": "string",
+        "r": false,
+        "d": "obito-default",
+        "h": "session id"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "WarmGPT Clear",
+    "path": "/ai/warmgpt/clear",
+    "method": "GET",
+    "desc": "Clear WarmGPT memory for a session.",
+    "params": [
+      {
+        "n": "session",
+        "t": "string",
+        "r": false,
+        "d": "obito-default",
+        "h": "session id"
+      }
+    ]
+  },
+  {
+    "cat": "downloader",
+    "name": "Universal Audio Download",
+    "path": "/downloader/universal-audio",
+    "method": "GET",
+    "desc": "Universal audio download: paste a link from any platform.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://youtu.be/dQw4w9WgXcQ",
+        "h": "any platform link"
+      }
+    ]
+  },
+  {
+    "cat": "downloader",
+    "name": "Universal Video Download",
+    "path": "/downloader/universal-video",
+    "method": "GET",
+    "desc": "Universal video download: paste a link from any platform.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://youtu.be/dQw4w9WgXcQ",
+        "h": "any platform link"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Football Leagues",
+    "path": "/sports/football/leagues",
+    "method": "GET",
+    "desc": "List supported football leagues and their codes.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "Football Standings",
+    "path": "/sports/football/standings",
+    "method": "GET",
+    "desc": "League table with position, played, won, drawn, lost, goals and points.",
+    "params": [
+      {
+        "n": "league",
+        "t": "string",
+        "r": true,
+        "d": "epl",
+        "h": "epl, laliga, seriea, bundesliga, ligue1, ucl..."
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Football Fixtures",
+    "path": "/sports/football/fixtures",
+    "method": "GET",
+    "desc": "Fixtures and results for a league, optionally by date.",
+    "params": [
+      {
+        "n": "league",
+        "t": "string",
+        "r": true,
+        "d": "epl",
+        "h": "league code"
+      },
+      {
+        "n": "date",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "YYYYMMDD (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Football Live",
+    "path": "/sports/football/live",
+    "method": "GET",
+    "desc": "Live in-play matches across the top leagues.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "Football Team Search",
+    "path": "/sports/football/team",
+    "method": "GET",
+    "desc": "Team information with badge and stadium.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Arsenal",
+        "h": "team name"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "F1 Standings",
+    "path": "/sports/f1/standings",
+    "method": "GET",
+    "desc": "Formula 1 drivers championship standings.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "F1 Next Race",
+    "path": "/sports/f1/next",
+    "method": "GET",
+    "desc": "Next Formula 1 Grand Prix with session times.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "Football Today",
+    "path": "/sports/football/today",
+    "method": "GET",
+    "desc": "All football matches today, top leagues first.",
+    "params": [
+      {
+        "n": "date",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "YYYY-MM-DD (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Football Top Scorers",
+    "path": "/sports/football/topscorers",
+    "method": "GET",
+    "desc": "Goals and assists leaders for a league.",
+    "params": [
+      {
+        "n": "league",
+        "t": "string",
+        "r": true,
+        "d": "epl",
+        "h": "league code"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Player Search",
+    "path": "/sports/football/player",
+    "method": "GET",
+    "desc": "Search players, or full details with honours and former teams by id.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Haaland",
+        "h": "player name"
+      },
+      {
+        "n": "id",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "player id for details + honours (alternative)"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Match Detail",
+    "path": "/sports/football/match",
+    "method": "GET",
+    "desc": "Match detail with lineup and timeline when available.",
+    "params": [
+      {
+        "n": "id",
+        "t": "string",
+        "r": true,
+        "d": "2533746",
+        "h": "event id"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Venue Search",
+    "path": "/sports/football/venue",
+    "method": "GET",
+    "desc": "Stadium/venue search with capacity and location.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Emirates Stadium",
+        "h": "venue name"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Event Search",
+    "path": "/sports/football/events",
+    "method": "GET",
+    "desc": "Search football events by teams.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Arsenal vs Chelsea",
+        "h": "Arsenal vs Chelsea"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "Football Search",
+    "path": "/sports/football/search",
+    "method": "GET",
+    "desc": "Unified search: teams, players and leagues.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Arsenal",
+        "h": "team, player or league"
+      }
+    ]
+  },
+  {
+    "cat": "sports",
+    "name": "FIFA Rankings",
+    "path": "/sports/fifa/rankings",
+    "method": "GET",
+    "desc": "FIFA men's world rankings, top 50.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "NBA Scores",
+    "path": "/sports/nba/scores",
+    "method": "GET",
+    "desc": "Today's NBA games and scores.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "NBA Standings",
+    "path": "/sports/nba/standings",
+    "method": "GET",
+    "desc": "NBA conference standings.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "NFL Scores",
+    "path": "/sports/nfl/scores",
+    "method": "GET",
+    "desc": "Today's NFL games and scores.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "NFL Standings",
+    "path": "/sports/nfl/standings",
+    "method": "GET",
+    "desc": "NFL division standings.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "Cricket Today",
+    "path": "/sports/cricket/today",
+    "method": "GET",
+    "desc": "Today's cricket matches.",
+    "params": []
+  },
+  {
+    "cat": "sports",
+    "name": "Sports News",
+    "path": "/sports/news",
+    "method": "GET",
+    "desc": "Latest sports headlines.",
+    "params": [
+      {
+        "n": "football",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "1 for football only (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "sticker",
+    "name": "Sticker Search",
+    "path": "/sticker/search",
+    "method": "GET",
+    "desc": "Search Tenor GIF stickers with a bounded result count. Legacy alias: /search/sticker.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "cat",
+        "h": "keyword"
+      },
+      {
+        "n": "limit",
+        "t": "number",
+        "r": true,
+        "d": "10",
+        "h": "1-50"
+      }
+    ]
+  },
+  {
+    "cat": "sticker",
+    "name": "Telegram Sticker Pack",
+    "path": "/sticker/telegram",
+    "method": "GET",
+    "desc": "Telegram sticker pack metadata with proxied sticker file URLs.",
+    "params": [
+      {
+        "n": "name",
+        "t": "string",
+        "r": true,
+        "d": "HotCherry",
+        "h": "pack name"
+      },
+      {
+        "n": "url",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "https://t.me/addstickers/... (alternative)"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Translate",
+    "path": "/tools/translate",
+    "method": "GET",
+    "desc": "Translate text between languages.",
+    "params": [
+      {
+        "n": "text",
+        "t": "string",
+        "r": true,
+        "d": "Hello, how are you?",
+        "h": "text to translate"
+      },
+      {
+        "n": "to",
+        "t": "string",
+        "r": true,
+        "d": "sw",
+        "h": "target language code"
+      },
+      {
+        "n": "from",
+        "t": "string",
+        "r": true,
+        "d": "auto",
+        "h": "source language code"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Whois",
+    "path": "/tools/whois",
+    "method": "GET",
+    "desc": "Domain registration lookup: registrar, dates, status, nameservers.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "google.com",
+        "h": "domain name"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Reverse IP",
+    "path": "/tools/reverseip",
+    "method": "GET",
+    "desc": "Hostname and ISP information for an IP address.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "8.8.8.8",
+        "h": "IP address"
+      }
+    ]
+  },
+  {
+    "cat": "anime",
+    "name": "Anime Random Info",
+    "path": "/anime/info/random",
+    "method": "GET",
+    "desc": "Random popular anime with score, episodes, genres and synopsis.",
+    "params": []
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Search",
+    "path": "/movie/search",
+    "method": "GET",
+    "desc": "Search movies and series by title with poster, year and ID.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Avengers",
+        "h": "movie title"
+      },
+      {
+        "n": "type",
+        "t": "string",
+        "r": true,
+        "d": "movie",
+        "e": [
+          "movie",
+          "series",
+          "all"
+        ],
+        "h": "movie, series or all"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Details",
+    "path": "/movie/details",
+    "method": "GET",
+    "desc": "Full details: rating, genres, cast, director, plot, runtime, box office.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Avengers Endgame",
+        "h": "movie title"
+      },
+      {
+        "n": "id",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "IMDb ID e.g. tt4154796 (alternative)"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Trending",
+    "path": "/movie/trending",
+    "method": "GET",
+    "desc": "Trending current-year movies ranked by rating.",
+    "params": []
+  },
+  {
+    "cat": "movie",
+    "name": "Movie New Releases",
+    "path": "/movie/new",
+    "method": "GET",
+    "desc": "New movie releases for a year.",
+    "params": [
+      {
+        "n": "year",
+        "t": "number",
+        "r": false,
+        "d": "",
+        "h": "year (optional, default current)"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Top Rated",
+    "path": "/movie/top",
+    "method": "GET",
+    "desc": "All-time top-rated movies with live details.",
+    "params": []
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Similar",
+    "path": "/movie/similar",
+    "method": "GET",
+    "desc": "Similar movies by genre.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Avengers",
+        "h": "movie title"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Actor",
+    "path": "/movie/actor",
+    "method": "GET",
+    "desc": "Actor lookup with photo, birthday and titles.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Tom Cruise",
+        "h": "actor name"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Movie Trailer",
+    "path": "/movie/trailer",
+    "method": "GET",
+    "desc": "Official trailer video link and thumbnail.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Avengers Endgame",
+        "h": "movie title"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Series Search",
+    "path": "/movie/series/search",
+    "method": "GET",
+    "desc": "Search TV series with rating, genres, network and poster.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Breaking Bad",
+        "h": "series title"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Series Details",
+    "path": "/movie/series/details",
+    "method": "GET",
+    "desc": "Series details: status, premiered, rating, summary.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Breaking Bad",
+        "h": "series title"
+      },
+      {
+        "n": "id",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "series ID (alternative)"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Series Seasons",
+    "path": "/movie/series/seasons",
+    "method": "GET",
+    "desc": "All seasons and episodes with air dates and ratings.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Breaking Bad",
+        "h": "series title"
+      },
+      {
+        "n": "id",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "series ID (alternative)"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "TV Schedule",
+    "path": "/movie/series/schedule",
+    "method": "GET",
+    "desc": "Today's TV schedule with air times and networks.",
+    "params": [
+      {
+        "n": "country",
+        "t": "string",
+        "r": true,
+        "d": "US",
+        "h": "country code"
+      },
+      {
+        "n": "date",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "YYYY-MM-DD (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Drama Search",
+    "path": "/movie/drama/search",
+    "method": "GET",
+    "desc": "Search drama series.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Squid Game",
+        "h": "drama title"
+      }
+    ]
+  },
+  {
+    "cat": "movie",
+    "name": "Kids Movies",
+    "path": "/movie/kids",
+    "method": "GET",
+    "desc": "Family and animation movies for kids.",
+    "params": []
+  },
+  {
+    "cat": "tools",
+    "name": "CapCut",
+    "path": "/tools/capcut",
+    "method": "GET",
+    "desc": "Search CapCut templates with cover, video and usage count, or fetch one template by id.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "anime edit",
+        "h": "template keywords"
+      },
+      {
+        "n": "id",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "(optional) template ID instead of q"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "CapCut Template",
+    "path": "/tools/capcut/template/:id",
+    "method": "GET",
+    "desc": "CapCut template details with direct video link.",
+    "params": [
+      {
+        "n": "id",
+        "t": "string",
+        "r": true,
+        "d": "7661330745083972871",
+        "h": "template ID"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Remove Background",
+    "path": "/tools/removebg",
+    "method": "GET",
+    "desc": "Remove image background, returns transparent PNG as base64.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=800",
+        "h": "image URL"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "OCR",
+    "path": "/tools/ocr",
+    "method": "GET",
+    "desc": "Extract text from an image.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://tesseract.projectnaptha.com/img/eng_bw.png",
+        "h": "image URL"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Summarize",
+    "path": "/tools/summarize",
+    "method": "GET",
+    "desc": "Summarize a block of text.",
+    "params": [
+      {
+        "n": "text",
+        "t": "string",
+        "r": true,
+        "d": "The quick brown fox jumps over the lazy dog. This sentence is used to test summarization of a longer piece of text with several ideas in it.",
+        "h": "text to summarize"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Humanize",
+    "path": "/tools/humanize",
+    "method": "GET",
+    "desc": "Rewrite text to sound natural and human.",
+    "params": [
+      {
+        "n": "text",
+        "t": "string",
+        "r": true,
+        "d": "The utilization of advanced technological solutions can significantly improve operational efficiency.",
+        "h": "text to humanize"
+      }
+    ]
+  },
+  {
+    "cat": "voice",
+    "name": "Transcribe",
+    "path": "/tools/transcribe",
+    "method": "GET",
+    "desc": "Transcribe audio or a YouTube video to text with segments.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+        "h": "audio or YouTube URL"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Temp Mail Create",
+    "path": "/tools/tempmail/create",
+    "method": "GET",
+    "desc": "Create a disposable email address with password and token.",
+    "params": []
+  },
+  {
+    "cat": "tools",
+    "name": "Temp Mail Inbox",
+    "path": "/tools/tempmail/inbox",
+    "method": "GET",
+    "desc": "List messages by email address only — no id or password needed. Create an address first, send mail to it, then check here.",
+    "params": [
+      {
+        "n": "email",
+        "t": "string",
+        "r": false,
+        "d": "",
+        "h": "address from /tools/tempmail/create (leave empty to create one)"
+      }
+    ]
+  },
+  {
+    "cat": "tools",
+    "name": "Temp Mail Message",
+    "path": "/tools/tempmail/message",
+    "method": "GET",
+    "desc": "Read a message by email address + index — no id needed. Index 0 is the latest.",
+    "params": [
+      {
+        "n": "email",
+        "t": "string",
+        "r": true,
+        "d": "",
+        "h": "your temp email address"
+      },
+      {
+        "n": "index",
+        "t": "number",
+        "r": true,
+        "d": "0",
+        "h": "0 = latest message"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "AI Video",
+    "path": "/ai/video",
+    "method": "GET",
+    "desc": "Text-to-video generation on multiple sources. Returns a task; poll AI Video Status or pass wait to get the video URL directly.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "a cat dancing on a beach at sunset",
+        "h": "video prompt"
+      },
+      {
+        "n": "wait",
+        "t": "number",
+        "r": false,
+        "d": "90",
+        "h": "seconds to wait for completion (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "AI Sora Video",
+    "path": "/ai/sora",
+    "method": "GET",
+    "desc": "Best-quality text-to-video route. Returns a task; poll AI Video Status or pass wait.",
+    "params": [
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": true,
+        "d": "a drone shot flying over a waterfall at sunrise",
+        "h": "video prompt"
+      },
+      {
+        "n": "wait",
+        "t": "number",
+        "r": false,
+        "d": "90",
+        "h": "seconds to wait for completion (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "AI Image to Video",
+    "path": "/ai/video/image",
+    "method": "GET",
+    "desc": "Animate an image into a video. GET with url, or POST a direct image upload / base64.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://cdn2.thecatapi.com/images/0XYvRd7oD.jpg",
+        "h": "image URL"
+      },
+      {
+        "n": "prompt",
+        "t": "string",
+        "r": false,
+        "d": "the cat slowly turns its head",
+        "h": "motion description (optional)"
+      },
+      {
+        "n": "wait",
+        "t": "number",
+        "r": false,
+        "d": "60",
+        "h": "seconds to wait (optional)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "VideoMate Templates",
+    "path": "/ai/videomate/templates",
+    "method": "GET",
+    "desc": "List photo style templates for VideoMate generation.",
+    "params": []
+  },
+  {
+    "cat": "ai",
+    "name": "VideoMate",
+    "path": "/ai/videomate",
+    "method": "POST",
+    "desc": "Apply a photo style template. POST a direct image upload with the style id.",
+    "params": [
+      {
+        "n": "style",
+        "t": "string",
+        "r": true,
+        "d": "6093",
+        "h": "style id from templates"
+      },
+      {
+        "n": "file",
+        "t": "file",
+        "r": true,
+        "d": "",
+        "h": "Image file upload (multipart)"
+      }
+    ]
+  },
+  {
+    "cat": "ai",
+    "name": "AI Video Status",
+    "path": "/ai/video/:id",
+    "method": "GET",
+    "desc": "Check AI video task status and get the video URL.",
+    "params": [
+      {
+        "n": "id",
+        "t": "string",
+        "r": true,
+        "d": "",
+        "h": "task ID from AI Video"
+      }
+    ]
+  },
+  {
+    "cat": "downloader",
+    "name": "Threads",
+    "path": "/downloader/threads",
+    "method": "GET",
+    "desc": "Download Threads post video or images.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://www.threads.com/@zuck/post/Dgps-VkkfXs",
+        "h": "Threads post URL"
+      }
+    ]
+  },
+  {
+    "cat": "downloader",
+    "name": "Snapchat",
+    "path": "/downloader/snapchat",
+    "method": "GET",
+    "desc": "Download Snapchat spotlight video.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://www.snapchat.com/@aja_issaxy/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYZXVpdG9ob3Z5AaASGTlwAaASGQ3TAAAAAQ",
+        "h": "Snapchat spotlight URL"
+      }
+    ]
+  },
+  {
+    "cat": "downloader",
+    "name": "Reddit",
+    "path": "/downloader/reddit",
+    "method": "GET",
+    "desc": "Download Reddit post images or video.",
+    "params": [
+      {
+        "n": "url",
+        "t": "string",
+        "r": true,
+        "d": "https://www.reddit.com/r/aww/comments/1yj16zp/my_dog_on_a_plane",
+        "h": "Reddit post URL"
+      }
+    ]
+  },
+  {
+    "cat": "fun",
+    "name": "Canvas Effects",
+    "path": "/fun/canvas",
+    "method": "GET",
+    "desc": "List all fun canvas image effects.",
+    "params": []
+  },
+  {
+    "cat": "fun",
+    "name": "Canvas Heart",
+    "path": "/fun/canvas/heart",
+    "method": "GET",
+    "desc": "Heart-shaped avatar image (PNG). Effects: heart, circle, jail, triggered, passed, comrade, glass, horny, lolice, lied, tonikawa, simpcard and pride flags.",
+    "params": [
+      {
+        "n": "avatar",
+        "t": "string",
+        "r": true,
+        "d": "https://i.imgur.com/8Km9tLL.jpg",
+        "h": "avatar image URL"
+      }
+    ]
+  },
+  {
+    "cat": "fun",
+    "name": "Canvas Tweet",
+    "path": "/fun/canvas/tweet",
+    "method": "GET",
+    "desc": "Fake tweet card image (PNG). Also youtube-comment, namecard, oogway, its-so-stupid.",
+    "params": [
+      {
+        "n": "avatar",
+        "t": "string",
+        "r": true,
+        "d": "https://i.imgur.com/8Km9tLL.jpg",
+        "h": "avatar image URL"
+      },
+      {
+        "n": "username",
+        "t": "string",
+        "r": true,
+        "d": "davetech",
+        "h": "username"
+      },
+      {
+        "n": "displayname",
+        "t": "string",
+        "r": true,
+        "d": "Dave Tech",
+        "h": "display name"
+      },
+      {
+        "n": "comment",
+        "t": "string",
+        "r": true,
+        "d": "Hello from Dave Tech APIs",
+        "h": "tweet text"
+      }
+    ]
+  },
+  {
+    "cat": "anime",
+    "name": "Anime Search Info",
+    "path": "/anime/info/search",
+    "method": "GET",
+    "desc": "Search anime by title with full details.",
+    "params": [
+      {
+        "n": "q",
+        "t": "string",
+        "r": true,
+        "d": "Naruto",
+        "h": "anime title"
+      }
+    ]
   }
 ];

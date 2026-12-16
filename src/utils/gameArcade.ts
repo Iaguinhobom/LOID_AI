@@ -1,6 +1,13 @@
+import type { ProjectFileEntry } from './projectSchema';
+
 export type GameDimensionTag = '3D' | 'Pixel Art' | '2D';
 
-export function isPlayableGameArtifact(filename: string, language: string, code: string): boolean {
+export function isPlayableGameArtifact(
+  filename: string,
+  language: string,
+  code: string,
+  projectFiles?: ProjectFileEntry[]
+): boolean {
   const lowerName = (filename || '').toLowerCase();
   const lowerLang = (language || '').toLowerCase();
   const isHtml =
@@ -11,23 +18,39 @@ export function isPlayableGameArtifact(filename: string, language: string, code:
 
   if (!isHtml || !code || code.trim().length < 80) return false;
 
+  const combinedContent = projectFiles?.length
+    ? `${code}\n${projectFiles.map((f) => `${f.path}\n${f.content}`).join('\n')}`
+    : code;
+
+  const hasManifestGame = Boolean(
+    projectFiles?.some(
+      (f) => f.path === 'loid.project.json' && /"projectType"\s*:\s*"game"/i.test(f.content)
+    )
+  );
+  if (hasManifestGame) return true;
+
   const hasGameName = /(?:game|jogo|arcade|rpg|space|pixel|runner|snake|tetris|chess|platform|loid_game)/i.test(
     lowerName
   );
   const hasInteractiveEngine =
-    /<canvas[\s>]/i.test(code) ||
-    /requestAnimationFrame\s*\(/i.test(code) ||
-    /three(?:\.min)?\.js|THREE\./i.test(code) ||
-    /getContext\s*\(\s*['"](?:2d|webgl|webgl2)['"]\s*\)/i.test(code);
+    /<canvas[\s>]/i.test(combinedContent) ||
+    /requestAnimationFrame\s*\(/i.test(combinedContent) ||
+    /three(?:\.min)?\.js|THREE\./i.test(combinedContent) ||
+    /getContext\s*\(\s*['"](?:2d|webgl|webgl2)['"]\s*\)/i.test(combinedContent);
 
   const hasGameLoopTerms =
-    /\b(?:gameOver|gameLoop|player|score|lives|enemies|paddle|brick|asteroid)\b/i.test(code) &&
-    /addEventListener\s*\(\s*['"](?:keydown|keyup|pointerdown)['"]/i.test(code);
+    /\b(?:gameOver|gameLoop|player|score|lives|enemies|paddle|brick|asteroid|gameState)\b/i.test(combinedContent) &&
+    /addEventListener\s*\(\s*['"](?:keydown|keyup|pointerdown)['"]/i.test(combinedContent);
 
   return hasInteractiveEngine || hasGameLoopTerms || (hasGameName && /<script[\s>]/i.test(code));
 }
 
-export function isWebsiteHtmlArtifact(filename: string, language: string, code: string): boolean {
+export function isWebsiteHtmlArtifact(
+  filename: string,
+  language: string,
+  code: string,
+  projectFiles?: ProjectFileEntry[]
+): boolean {
   const lowerName = (filename || '').toLowerCase();
   const lowerLang = (language || '').toLowerCase();
   const isHtml =
@@ -37,17 +60,21 @@ export function isWebsiteHtmlArtifact(filename: string, language: string, code: 
     lowerName.endsWith('.htm');
 
   if (!isHtml || !code || code.trim().length < 120) return false;
-  if (isPlayableGameArtifact(filename, language, code)) return false;
+  if (isPlayableGameArtifact(filename, language, code, projectFiles)) return false;
 
   return /<!doctype\s+html|<html[\s>]|<body[\s>]|<(?:header|main|section|nav|footer)\b/i.test(code);
 }
 
-export function detectGameDimensionTag(code: string, filename = ''): GameDimensionTag {
-  const combined = `${filename}\n${code}`;
+export function detectGameDimensionTag(
+  code: string,
+  filename = '',
+  projectFiles?: ProjectFileEntry[]
+): GameDimensionTag {
+  const combined = `${filename}\n${code}\n${(projectFiles || []).map((f) => f.content).join('\n')}`;
   if (/three(?:\.min)?\.js|THREE\.|webgl2?|WebGLRenderer/i.test(combined)) {
     return '3D';
   }
-  if (/imageSmoothingEnabled\s*=\s*false|image-rendering:\s*pixelated|pixel\s*art|chiptune/i.test(combined)) {
+  if (/imageSmoothingEnabled\s*=\s*false|image-rendering:\s*pixelated|pixel[-_\s]*art|chiptune/i.test(combined)) {
     return 'Pixel Art';
   }
   return '2D';
@@ -89,15 +116,23 @@ const ARCADE_BRIDGE_SCRIPT = `<script>
     } catch (err) {}
   }
 
-  window.addEventListener('error', function(e) {
+  function showArcadeErr(msg) {
     try {
+      try { window.parent.postMessage({ source: 'loid-preview', type: 'runtime-error', error: String(msg || 'Erro no jogo') }, '*'); } catch (_) {}
       if (document.getElementById('loid-arcade-err')) return;
       var box = document.createElement('div');
       box.id = 'loid-arcade-err';
       box.style.cssText = 'position:fixed;bottom:10px;left:10px;right:10px;z-index:99999;padding:10px 14px;border-radius:10px;background:rgba(20,12,16,0.94);border:1px solid rgba(200,50,73,0.6);color:#f3f2f4;font:12px/1.4 system-ui,sans-serif;';
-      box.textContent = 'Aviso do Arcade: ' + (e.message || 'Erro de script ao iniciar jogo.');
+      box.textContent = 'Aviso do Arcade: ' + (msg || 'Erro de script ao iniciar jogo.');
       document.body && document.body.appendChild(box);
     } catch (_) {}
+  }
+
+  window.addEventListener('error', function(e) {
+    showArcadeErr(e.message || 'Erro de script ao iniciar jogo.');
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    showArcadeErr((e.reason && e.reason.message) || String(e.reason || 'Falha assíncrona no jogo'));
   });
 
   if (document.readyState === 'loading') {

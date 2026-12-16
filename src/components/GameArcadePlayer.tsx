@@ -70,6 +70,8 @@ export function GameArcadePlayer({
   const [publishing, setPublishing] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
 
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+
   const effectiveFiles = useMemo<ProjectFileEntry[]>(() => {
     if (projectFiles && projectFiles.length > 0) return projectFiles;
     return [
@@ -82,8 +84,8 @@ export function GameArcadePlayer({
   }, [projectFiles, filename, code]);
 
   const dimensionTag = useMemo(
-    () => detectGameDimensionTag(code, filename),
-    [code, filename]
+    () => detectGameDimensionTag(code, filename, effectiveFiles),
+    [code, filename, effectiveFiles]
   );
 
   const bridgedHtml = useMemo(() => {
@@ -93,6 +95,21 @@ export function GameArcadePlayer({
         : code;
     return injectArcadeBridgeHtml(rawHtml);
   }, [effectiveFiles, filename, code]);
+
+  useEffect(() => {
+    setRuntimeError(null);
+  }, [bridgedHtml, resetSeed]);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const d = ev?.data as { source?: string; type?: string; error?: string } | null;
+      if (d?.source === 'loid-preview' && d.type === 'runtime-error' && d.error) {
+        setRuntimeError(String(d.error).slice(0, 180));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 
   const postToActiveFrame = useCallback(
     (payload: Record<string, unknown>) => {
@@ -257,7 +274,7 @@ export function GameArcadePlayer({
           onPointerUp={() => sendVirtualKey(TOUCH_KEYS.up, 'keyup')}
           onPointerLeave={() => sendVirtualKey(TOUCH_KEYS.up, 'keyup')}
           onPointerCancel={() => sendVirtualKey(TOUCH_KEYS.up, 'keyup')}
-          className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
         >
           <ChevronUp className="h-4 w-4" />
         </button>
@@ -272,7 +289,7 @@ export function GameArcadePlayer({
           onPointerUp={() => sendVirtualKey(TOUCH_KEYS.left, 'keyup')}
           onPointerLeave={() => sendVirtualKey(TOUCH_KEYS.left, 'keyup')}
           onPointerCancel={() => sendVirtualKey(TOUCH_KEYS.left, 'keyup')}
-          className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -286,7 +303,7 @@ export function GameArcadePlayer({
           onPointerUp={() => sendVirtualKey(TOUCH_KEYS.down, 'keyup')}
           onPointerLeave={() => sendVirtualKey(TOUCH_KEYS.down, 'keyup')}
           onPointerCancel={() => sendVirtualKey(TOUCH_KEYS.down, 'keyup')}
-          className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
         >
           <ChevronDown className="h-4 w-4" />
         </button>
@@ -300,7 +317,7 @@ export function GameArcadePlayer({
           onPointerUp={() => sendVirtualKey(TOUCH_KEYS.right, 'keyup')}
           onPointerLeave={() => sendVirtualKey(TOUCH_KEYS.right, 'keyup')}
           onPointerCancel={() => sendVirtualKey(TOUCH_KEYS.right, 'keyup')}
-          className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.14] bg-[#191923] text-[#F3F2F4] active:bg-[#C83249]"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -463,6 +480,12 @@ export function GameArcadePlayer({
               <ExternalLink className="h-3 w-3" />
               <span>Abrir</span>
             </a>
+          </div>
+        )}
+
+        {runtimeError && (
+          <div className="border-b border-[#C83249]/45 bg-[#C83249]/15 px-3 py-1.5 text-[11px] text-[#F8B4BF]">
+            Erro em execução: {runtimeError}
           </div>
         )}
 

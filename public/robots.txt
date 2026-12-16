@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /.well-known/ari.json
+Disallow: /api/
+Disallow: /s/
+
+Sitemap: https://loid-ai.my-loid.workers.dev/sitemap.xml

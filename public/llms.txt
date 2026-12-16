@@ -1,0 +1,18 @@
+# LOID AI
+
+> Plataforma web multimodal criada por Iago Oliveira com chat multi-modelo, geração de vídeo (Sora AI), geração de imagens, criação de sites e jogos ao vivo, síntese de voz neural e catálogo unificado de APIs sem chave.
+
+## Principais Recursos
+- Chat multimodal com leitura de arquivos, OCR e visão computacional
+- Roteamento dinâmico e failover honesto entre modelos ativos (GPT-5.4 Mini, Claude Haiku 4.5, Qwen 3.8 27B, Qwen Coder, GPT-OSS 120B/20B, Compound, WarmGPT)
+- Geração de vídeos com Sora AI gerenciada no servidor com player MP4 e download direto
+- Geração de imagens com AI Imagine e Nano Banana
+- LOID Studios para criação e hospedagem instantânea de sites e jogos HTML5 em `/s/:slug`
+- Central de APIs em Modo Simples (guiado por tarefa) e Modo Avançado (catálogo completo)
+- Conectores externos (GitHub, GitLab, Discord, Slack, Telegram, E-mail e outros)
+
+## Rotas Públicas & Descoberta
+- Aplicação principal: `/`
+- Catálogo público de APIs: `/api/catalog`
+- Manifesto ARI: `/.well-known/ari.json`
+- Mapa do site: `/sitemap.xml`

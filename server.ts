@@ -24,6 +24,7 @@ import {
   executeConnectorAction,
   fetchMediaWithSafeRedirects,
   getAllAvailableModels,
+  getDynamicChatModelsSnapshot,
   isAllowedMediaProxyTarget,
   parseCustomProviders,
   resolveSystemInstruction,
@@ -33,6 +34,18 @@ import {
   transcribeWithWhisper,
   validateAndNormalizeMessages,
 } from './server/aiService';
+import {
+  LLMS_TXT_CONTENT,
+  ROBOTS_TXT_CONTENT,
+  buildAriManifestJson,
+  buildSitemapXml,
+} from './server/seoAssets';
+import {
+  checkSoraVideoStatus,
+  memorySoraJobStore,
+  startSoraVideoGeneration,
+  toPublicSoraJob,
+} from './server/soraService';
 import {
   HOSTED_SITE_SECURITY_HEADERS,
   MAX_SITE_VERSIONS,
@@ -52,6 +65,27 @@ import {
   type HostedSiteRecord,
 } from './server/siteHosting';
 import { buildProjectZipBuffer } from './server/devZipExporter';
+import {
+  CONNECTOR_SESSION_COOKIE,
+  OAUTH_PROVIDER_CONFIGS,
+  OAUTH_STATE_NONCE_COOKIE,
+  completeOAuthCodeExchange,
+  consumePendingOAuthState,
+  createOAuthAuthorizationRequest,
+  discoverConnectorResources,
+  getCookieOptionsForRequest,
+  getExistingVaultSession,
+  getMergedFieldsWithVaultSecrets,
+  getPublicConnectorsSnapshotMap,
+  isAllowedRequestOrigin,
+  parseCookieHeader,
+  removeConnectorFromVault,
+  renderOAuthCallbackHtml,
+  resolveVaultSession,
+  saveConnectorCredentialsToVault,
+  updateConnectorVerificationInVault,
+  type OAuthProviderId,
+} from './server/connectorVault';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,6 +147,7 @@ function sanitizeDownloadFilename(raw: string, fallback = 'loid-media'): string 
 async function startServer() {
   hydrateHostedSitesFromDisk();
   const app = express();
+  app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
 
   app.use(express.json({ limit: '28mb' }));
@@ -133,10 +168,44 @@ async function startServer() {
     });
   });
 
-  app.get('/api/models', (_req: Request, res: Response) => {
+  const resolveOrigin = (req: Request): string => {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'loid-ai.my-loid.workers.dev').split(',')[0].trim();
+    return `${proto}://${host}`;
+  };
+
+  app.get('/robots.txt', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(ROBOTS_TXT_CONTENT);
+  });
+
+  app.get('/llms.txt', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(LLMS_TXT_CONTENT);
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapXml(resolveOrigin(req)));
+  });
+
+  app.get('/.well-known/ari.json', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.send(buildAriManifestJson(resolveOrigin(req)));
+  });
+
+  app.get('/api/models', async (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
+    const snapshot = await getDynamicChatModelsSnapshot(process.env.PROVIDERS_JSON, false).catch(() => null);
     res.json({
-      models: getAllAvailableModels(process.env.PROVIDERS_JSON),
+      models: snapshot ? snapshot.models : getAllAvailableModels(process.env.PROVIDERS_JSON),
+      mediaTools: snapshot?.mediaTools || [],
+      discoverySummary: snapshot?.discoverySummary || null,
       modes: LOID_MODES.map(({ id, label, description }) => ({
         id,
         label,
@@ -154,6 +223,61 @@ async function startServer() {
         gender,
       })),
     });
+  });
+
+  app.post('/api/models/refresh', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const snapshot = await getDynamicChatModelsSnapshot(process.env.PROVIDERS_JSON, true);
+    res.json({
+      ok: true,
+      models: snapshot.models,
+      mediaTools: snapshot.mediaTools,
+      discoverySummary: snapshot.discoverySummary,
+    });
+  });
+
+  // Sora AI server-managed async flow (browser NEVER sees or sends provider tokens)
+  app.post('/api/sora/generate', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body || {}) as { prompt?: string; mode?: 'sora' | 'video' };
+    const result = await startSoraVideoGeneration({
+      prompt: body?.prompt || '',
+      mode: body?.mode === 'video' ? 'video' : 'sora',
+      store: memorySoraJobStore,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, job: result.job });
+  });
+
+  app.get('/api/sora/status/:loidTaskId', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await checkSoraVideoStatus({
+      loidTaskId: String(req.params.loidTaskId || ''),
+      store: memorySoraJobStore,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, job: result.job });
+  });
+
+  app.get('/api/sora/history', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const jobs = await memorySoraJobStore.list();
+    res.json({ ok: true, jobs: jobs.slice(0, 20).map(toPublicSoraJob) });
+  });
+
+  app.delete('/api/sora/history/:loidTaskId', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const id = String(req.params.loidTaskId || '').trim();
+    if (id && memorySoraJobStore.delete) {
+      await memorySoraJobStore.delete(id);
+    }
+    res.json({ ok: true });
   });
 
   app.get('/api/tts/voices', async (_req: Request, res: Response) => {
@@ -565,13 +689,227 @@ async function startServer() {
   app.post('/api/apis/run', handleApiRun);
   app.post('/api/obitotech/run', handleApiRun);
 
-  app.post('/api/connectors/execute', async (req: Request, res: Response) => {
+  app.get('/api/connectors/status', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    res.json({
+      ok: true,
+      connectors: getPublicConnectorsSnapshotMap(vault.sessionId),
+    });
+  });
+
+  app.post('/api/connectors/credentials', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      connectorId?: string;
+      fields?: Record<string, string>;
+      enabled?: boolean;
+      clearSecrets?: string[];
+    };
+    const id = String(body?.connectorId || '').trim().toLowerCase();
+    if (!id) {
+      res.status(400).json({ ok: false, error: 'connectorId obrigatório.' });
+      return;
+    }
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    const snapshot = saveConnectorCredentialsToVault(vault.sessionId, {
+      connectorId: id,
+      fields: body.fields,
+      enabled: body.enabled,
+      clearSecrets: body.clearSecrets,
+    });
+    res.json({ ok: true, connector: snapshot });
+  });
+
+  app.delete('/api/connectors/:id', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const existing = getExistingVaultSession(req.headers.cookie);
+    const id = String(req.params.id || '').trim().toLowerCase();
+    if (existing && id) {
+      removeConnectorFromVault(existing.sessionId, id);
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/connectors/discover', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const body = (req.body || {}) as { connectorId?: string };
+    const id = String(body?.connectorId || '').trim().toLowerCase();
+    const existing = getExistingVaultSession(req.headers.cookie);
+    if (!existing || !id) {
+      res.status(400).json({ ok: false, error: 'Sessão ou conector inválido.' });
+      return;
+    }
+    const merged = getMergedFieldsWithVaultSecrets(existing.sessionId, id, undefined);
+    const token = merged.oauthAccessToken || merged.token || '';
+    if (!token) {
+      res.json({ ok: true, resources: [] });
+      return;
+    }
+    const discovered = await discoverConnectorResources(id, token, merged);
+    const snapshot = updateConnectorVerificationInVault(existing.sessionId, id, {
+      connected: true,
+      authStatus: 'verified',
+      accountInfo: discovered.accountInfo,
+      discoveredResources: discovered.resources,
+      lastStatusText: `${discovered.resources.length} recursos sincronizados via API.`,
+    });
+    res.json({ ok: true, connector: snapshot, resources: discovered.resources });
+  });
+
+  app.get('/api/connectors/oauth/:provider/url', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const provider = String(req.params.provider || '').trim().toLowerCase() as OAuthProviderId;
+    if (!(provider in OAUTH_PROVIDER_CONFIGS)) {
+      res.status(400).json({ ok: false, oauthConfigured: false, message: 'Provedor OAuth não suportado.' });
+      return;
+    }
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    const oauthReq = createOAuthAuthorizationRequest(provider, vault.sessionId, req);
+    if (!oauthReq.ok) {
+      res.status(400).json(oauthReq);
+      return;
+    }
+    res.cookie(OAUTH_STATE_NONCE_COOKIE, oauthReq.nonce, {
+      ...getCookieOptionsForRequest(req, '/auth/callback'),
+      maxAge: 10 * 60 * 1000,
+    });
+    res.json({
+      ok: true,
+      oauthConfigured: true,
+      url: oauthReq.url,
+      callbackUrl: oauthReq.callbackUrl,
+    });
+  });
+
+  app.get(['/auth/callback', '/auth/callback/'], async (req: Request, res: Response) => {
+    const error = typeof req.query.error === 'string' ? req.query.error : undefined;
+    const code = typeof req.query.code === 'string' ? req.query.code : undefined;
+    const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const nonce = cookies[OAUTH_STATE_NONCE_COOKIE];
+
+    res.clearCookie(OAUTH_STATE_NONCE_COOKIE, getCookieOptionsForRequest(req, '/auth/callback'));
+
+    const pending = error || !code ? null : consumePendingOAuthState(state, nonce);
+    if (!pending || !code) {
+      res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, undefined, error || 'Estado OAuth inválido ou expirado.'));
+      return;
+    }
+
     try {
-      const result = await executeConnectorAction(req.body || {});
-      res.status(result.status || (result.ok ? 200 : 502)).json(result);
+      const exchanged = await completeOAuthCodeExchange({ pending, code, req });
+      if (!exchanged.ok) {
+        res.status(400).type('html').send(renderOAuthCallbackHtml(false, pending.connectorId, exchanged.error));
+        return;
+      }
+      res.type('html').send(renderOAuthCallbackHtml(true, exchanged.connectorId));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro interno ao trocar token OAuth.';
+      res.status(500).type('html').send(renderOAuthCallbackHtml(false, pending.connectorId, msg));
+    }
+  });
+
+  app.post('/api/connectors/execute', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, status: 403, message: 'Origem não autorizada.' });
+      return;
+    }
+    try {
+      const body = (req.body || {}) as {
+        connectorId?: string;
+        action?: 'test' | 'send';
+        fields?: Record<string, string>;
+        message?: string;
+        confirmed?: boolean;
+      };
+      const id = String(body?.connectorId || '').trim().toLowerCase();
+      const vault = resolveVaultSession(req.headers.cookie);
+      if (vault.isNew) {
+        res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+          ...getCookieOptionsForRequest(req, '/'),
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+        });
+      }
+
+      if (id && body.fields) {
+        saveConnectorCredentialsToVault(vault.sessionId, {
+          connectorId: id,
+          fields: body.fields,
+          enabled: true,
+        });
+      }
+
+      const mergedFields = id
+        ? getMergedFieldsWithVaultSecrets(vault.sessionId, id, body.fields)
+        : body.fields;
+
+      const result = await executeConnectorAction({
+        connectorId: id,
+        action: body.action,
+        fields: mergedFields,
+        message: body.message,
+        confirmed: Boolean(body.confirmed),
+      });
+
+      let snapshot = null;
+      if (id && !result.requiresConfirmation) {
+        let discovered: Awaited<ReturnType<typeof discoverConnectorResources>> | null = null;
+        const accessToken = mergedFields?.oauthAccessToken || mergedFields?.token || '';
+        if (result.ok && result.authStatus === 'verified' && accessToken) {
+          discovered = await discoverConnectorResources(id, accessToken, mergedFields).catch(() => null);
+        }
+        snapshot = updateConnectorVerificationInVault(vault.sessionId, id, {
+          connected: Boolean(result.ok),
+          enabled: Boolean(result.ok),
+          authStatus: result.authStatus,
+          lastStatusText: result.message,
+          accountInfo: discovered?.accountInfo,
+          discoveredResources: discovered?.resources,
+        });
+      }
+
+      res.status(result.status || (result.ok ? 200 : 502)).json({
+        ...result,
+        connector: snapshot,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Falha ao executar conector.';
-      res.status(500).json({ ok: false, status: 500, message });
+      res.status(500).json({ ok: false, status: 500, authStatus: 'error', message });
     }
   });
 
@@ -612,7 +950,7 @@ async function startServer() {
       '\n\nVocê está em uma conversa por voz em tempo real. Responda de forma natural, falada, clara e concisa, sem blocos de código longos ou marcações Markdown pesadas.';
 
     const chatRes = await runObitoTechChat({
-      modelId: body?.model || 'omega-gpt-4o-mini',
+      modelId: body?.model || 'gpt-5.4-mini',
       messages: [
         {
           role: 'user',
@@ -653,6 +991,7 @@ async function startServer() {
       preset?: string;
       customInstruction?: string;
       userName?: string;
+      conversationId?: string;
       messages?: unknown;
       stream?: boolean;
     };
@@ -881,6 +1220,7 @@ async function startServer() {
       modelId: body?.model,
       messages: validated.messages,
       systemInstruction,
+      conversationId: body?.conversationId,
       signal: abortController.signal,
     });
 
@@ -893,6 +1233,9 @@ async function startServer() {
         id: crypto.randomUUID(),
         model: result.usedModelId,
         modelName: result.usedModelName,
+        requestedModel: result.requestedModelId,
+        requestedModelName: result.requestedModelName,
+        fallbackUsed: result.fallbackUsed,
         content: result.text,
         usage: null,
       });
@@ -917,6 +1260,9 @@ async function startServer() {
         type: 'done',
         model: result.usedModelId,
         modelName: result.usedModelName,
+        requestedModel: result.requestedModelId,
+        requestedModelName: result.requestedModelName,
+        fallbackUsed: result.fallbackUsed,
       })}\n\n`
     );
     res.end();
@@ -943,8 +1289,19 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (/\.(?:webp|png|jpe?g|svg|woff2|js|css|map)$/i.test(filePath) && filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/index\.html$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

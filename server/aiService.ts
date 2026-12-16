@@ -8,6 +8,24 @@ import {
   UNIFIED_CATALOG_ITEMS,
   type BuiltinAiModelSpec,
 } from './apisConfig';
+import {
+  getStaticModelAvailability,
+  getUnifiedModelsSnapshot,
+  isCoreUpstreamKnownUnavailable,
+  type DynamicRegistrySnapshot,
+  type RegisteredAiModel,
+} from './modelRegistry';
+import {
+  buildAuthorialWebsiteFiles,
+  buildStructuredSiteBrief,
+  scoreAndFilterSiteImages,
+  type CuratedSiteAsset,
+  type SiteBrief,
+} from './sitePipeline';
+import {
+  buildModularGameFiles,
+  buildStructuredGameBrief,
+} from './gamePipeline';
 
 export interface IncomingImage {
   mimeType: string;
@@ -350,32 +368,82 @@ export function resolveBuiltinAiModel(modelId?: string): BuiltinAiModelSpec {
   return BUILTIN_AI_MODELS.find((m) => m.id === modelId) ?? BUILTIN_AI_MODELS[0];
 }
 
-export function getAllAvailableModels(providersJson?: string) {
-  const builtin = BUILTIN_AI_MODELS.map((m) => ({
-    id: m.id,
-    name: m.name,
-    model: m.model,
-    badge: m.badge,
-    description: m.description,
-    providerLabel: m.providerLabel,
-    supportsVision: m.supportsVision,
-    supportsFileReading: m.supportsFileReading,
-    source: 'builtin' as const,
-  }));
+export function getAllAvailableModels(providersJson?: string): RegisteredAiModel[] {
+  const now = Date.now();
+  const chatBuiltin = BUILTIN_AI_MODELS.filter(
+    (m) => m.kind !== 'imagine' && m.kind !== 'video'
+  );
+  const builtin: RegisteredAiModel[] = chatBuiltin.map((m) => {
+    const status = getStaticModelAvailability(m);
+    return {
+      id: m.id,
+      name: m.name,
+      model: m.model,
+      badge: m.badge,
+      description: m.description,
+      providerLabel: m.providerLabel,
+      origin: m.origin || 'neural',
+      supportsVision: m.supportsVision,
+      supportsFileReading: m.supportsFileReading,
+      supportsReasoning: Boolean(m.supportsReasoning),
+      supportsSessionMemory: Boolean(m.supportsSessionMemory),
+      tier: m.tier || 'default',
+      availability: status.availability,
+      availabilityReason: status.reason,
+      source: 'builtin' as const,
+      endpoint: m.endpoint,
+      kind: m.kind,
+      lastCheckedAt: now,
+    };
+  });
 
-  const custom = parseCustomProviders(providersJson).map((c) => ({
+  const custom: RegisteredAiModel[] = parseCustomProviders(providersJson).map((c) => ({
     id: c.id,
     name: c.name,
     model: c.model,
     badge: c.badge,
     description: c.description,
     providerLabel: 'Provedor Externo',
+    origin: 'custom' as const,
     supportsVision: c.supportsVision,
     supportsFileReading: true,
+    supportsReasoning: false,
+    supportsSessionMemory: false,
+    tier: 'default',
+    availability: 'verified',
+    availabilityReason: 'Provedor personalizado configurado.',
     source: 'custom' as const,
+    lastCheckedAt: now,
   }));
 
   return [...builtin, ...custom];
+}
+
+export async function getDynamicChatModelsSnapshot(
+  providersJson?: string,
+  forceRefresh = false
+): Promise<DynamicRegistrySnapshot> {
+  const now = Date.now();
+  const customModels: RegisteredAiModel[] = parseCustomProviders(providersJson).map((c) => ({
+    id: c.id,
+    name: c.name,
+    model: c.model,
+    badge: c.badge,
+    description: c.description,
+    providerLabel: 'Provedor Externo',
+    origin: 'custom',
+    supportsVision: c.supportsVision,
+    supportsFileReading: true,
+    supportsReasoning: false,
+    supportsSessionMemory: false,
+    tier: 'default',
+    availability: 'verified',
+    availabilityReason: 'Provedor personalizado configurado.',
+    source: 'custom',
+    lastCheckedAt: now,
+  }));
+
+  return getUnifiedModelsSnapshot({ customModels, forceRefresh });
 }
 
 /**
@@ -651,10 +719,29 @@ export function hasValidInlineScripts(html: string): boolean {
 export function isValidGameForgeResponse(rawText: string | null | undefined): boolean {
   if (!rawText || typeof rawText !== 'string') return false;
   const trimmed = rawText.trim();
-  if (trimmed.length < 450) return false;
+  if (trimmed.length < 400) return false;
   if (/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(trimmed)) {
     return false;
   }
+
+  // Modular multi-file response check (html + src/*.js / game.css / loid.project.json)
+  const blockRe = /```(html|htm|css|js|javascript|json):([^\s`\n]+)\n([\s\S]*?)```/gi;
+  const blocks: Array<{ lang: string; fname: string; body: string }> = [];
+  let bm: RegExpExecArray | null;
+  while ((bm = blockRe.exec(trimmed)) !== null) {
+    blocks.push({ lang: bm[1].toLowerCase(), fname: bm[2].trim(), body: bm[3].trim() });
+  }
+  if (blocks.length > 1 && blocks.some((b) => b.lang === 'html' || b.lang === 'htm')) {
+    const joined = blocks.map((b) => b.body).join('\n');
+    const htmlPart = blocks.find((b) => b.lang === 'html' || b.lang === 'htm')?.body || '';
+    const hasMarkup =
+      /<canvas\b/i.test(joined) ||
+      /\bTHREE\./.test(joined) ||
+      /\brequestAnimationFrame\s*\(/.test(joined);
+    if (!hasMarkup || !/<\/html>/i.test(htmlPart)) return false;
+    return hasValidInlineScripts(htmlPart);
+  }
+
   const extracted = extractHtmlBlockFromReply(trimmed);
   const htmlBody = extracted?.html || trimmed;
   if (hasLeadingDoubleDashCorruption(htmlBody)) return false;
@@ -677,6 +764,26 @@ export function normalizeGameForgeResponse(
   rawText: string,
   assets: LoidCuratedImageItem[] = []
 ): string {
+  const multiBlocks: Array<{ lang: string; fname: string; body: string }> = [];
+  const blockRe = /```(html|htm|css|js|javascript|json):([^\s`\n]+)\n([\s\S]*?)```/gi;
+  let bMatch: RegExpExecArray | null;
+  let firstIdx = -1;
+  while ((bMatch = blockRe.exec(rawText)) !== null) {
+    if (firstIdx === -1) firstIdx = bMatch.index;
+    const rawLang = bMatch[1].toLowerCase();
+    const lang = rawLang === 'htm' ? 'html' : rawLang === 'javascript' ? 'js' : rawLang;
+    const fname = bMatch[2].trim();
+    const rawBody = bMatch[3].trim();
+    if (!fname || !rawBody) continue;
+    const body = lang === 'html' ? repairIncompleteHtml(rawBody, 'game', assets) : rawBody;
+    multiBlocks.push({ lang, fname, body });
+  }
+  if (multiBlocks.length > 1 && multiBlocks.some((b) => b.lang === 'html')) {
+    const intro = (firstIdx > 0 ? rawText.slice(0, firstIdx).trim() : '') || 'Jogo modular multi-arquivo gerado pelo LOID Game Forge:';
+    const serialized = multiBlocks.map((b) => `\`\`\`${b.lang}:${b.fname}\n${b.body}\n\`\`\``).join('\n\n');
+    return `${intro}\n\n${serialized}`;
+  }
+
   const extracted = extractHtmlBlockFromReply(rawText);
   if (extracted && extracted.html) {
     const repaired = repairIncompleteHtml(extracted.html, 'game', assets);
@@ -760,6 +867,8 @@ export interface LoidCuratedImageItem {
   url: string;
   title: string;
   source: 'Pinterest' | 'Google' | 'Bing';
+  role?: 'hero' | 'offering' | 'gallery' | 'ambiance';
+  relevanceScore?: number;
 }
 
 const THEME_VISUAL_MAP: Array<[RegExp, string]> = [
@@ -830,12 +939,9 @@ export function isCleanCuratedImage(url: unknown, title: unknown): boolean {
   return true;
 }
 
-export async function searchLoidImagesAndTextures(
-  rawQuery: string,
-  kind: 'site' | 'game' = 'site'
+async function fetchProviderImagesForQuery(
+  searchTerm: string
 ): Promise<LoidCuratedImageItem[]> {
-  const searchTerm = extractVisualImageKeywords(rawQuery, kind);
-
   const collected: LoidCuratedImageItem[] = [];
   const seen = new Set<string>();
 
@@ -863,16 +969,15 @@ export async function searchLoidImagesAndTextures(
   bUrl.searchParams.set('limit', '8');
 
   const [pRes, gRes, bRes] = await Promise.allSettled([
-    fetch(pUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
-    fetch(gUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
-    fetch(bUrl.toString(), { signal: AbortSignal.timeout(4200) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(pUrl.toString(), { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(gUrl.toString(), { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(bUrl.toString(), { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)),
   ]);
 
   if (pRes.status === 'fulfilled' && pRes.value) {
     const arr = (pRes.value as { results?: Array<{ image?: string; thumb?: string; title?: unknown }> }).results || [];
     for (const item of arr) {
       if (!item || typeof item !== 'object') continue;
-      // Ignore Pinterest board header cards where title is an object { text, format }
       if (item.title && typeof item.title === 'object') continue;
       pushImage(item.image || item.thumb, item.title, 'Pinterest');
     }
@@ -897,7 +1002,32 @@ export async function searchLoidImagesAndTextures(
     }
   }
 
-  // Prefer crisp CDN hosts (Pinterest, Pexels, Unsplash, Pixabay) first
+  return collected;
+}
+
+export async function searchLoidImagesAndTextures(
+  rawQuery: string,
+  kind: 'site' | 'game' = 'site'
+): Promise<LoidCuratedImageItem[]> {
+  if (kind === 'site') {
+    const brief = buildStructuredSiteBrief(rawQuery);
+    const queries = brief.imageSearchSpec.queries.slice(0, 2);
+    const batches = await Promise.all(
+      queries.map((q) => fetchProviderImagesForQuery(q).catch(() => []))
+    );
+    const combinedRaw = batches.flat();
+    const relevanceReport = scoreAndFilterSiteImages(combinedRaw, brief);
+    return relevanceReport.approved.map((item) => ({
+      url: item.url,
+      title: item.title,
+      source: item.source,
+      role: item.role,
+      relevanceScore: item.relevanceScore,
+    }));
+  }
+
+  const searchTerm = extractVisualImageKeywords(rawQuery, kind);
+  const collected = await fetchProviderImagesForQuery(searchTerm);
   collected.sort((a, b) => {
     const rank = (u: string) =>
       /pinimg\.com|pexels\.com|unsplash\.com|pixabay\.com/i.test(u)
@@ -932,114 +1062,18 @@ export function buildResilientWebsiteFiles(
   rawQuery: string,
   images: LoidCuratedImageItem[] = []
 ): ResilientProjectFile[] {
-  const singleHtml = buildResilientWebsiteHtml(rawQuery, images);
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(singleHtml);
-  const fullTitle = titleMatch?.[1]?.trim() || 'Projeto LOID';
-  const brand = fullTitle.split('—')[0]?.trim() || 'LOID STUDIO';
-  const safeBrand = escapeHtmlAttr(brand);
-  const safeTitle = escapeHtmlAttr(fullTitle);
-  const heroImg = images[0]?.url || makeInlineVisualFallbackUri(brand, 'Sobre Nós', '#e11d48');
-  const fallbackUri = makeInlineVisualFallbackUri(brand, 'Sobre Nós', '#e11d48');
-
-  const sharedCss = `/* LOID Multi-File Project Styles */\n:root {\n  --loid-accent: #e11d48;\n  --loid-bg: #09090d;\n}\nhtml, body {\n  background-color: var(--loid-bg);\n  color: #f4f4f6;\n  scroll-behavior: smooth;\n}\n.loid-nav-active {\n  color: #ffffff;\n  font-weight: 700;\n  border-bottom: 2px solid var(--loid-accent);\n  padding-bottom: 2px;\n}\n`;
-
-  const sharedJs = `// LOID Multi-File Interactive Enhancer\n(function () {\n  const page = location.pathname.split('/').pop() || 'index.html';\n  document.querySelectorAll('header nav a').forEach(function (link) {\n    const href = (link.getAttribute('href') || '').replace('./', '');\n    if (href === page || (page === '' && href === 'index.html')) {\n      link.classList.add('loid-nav-active');\n    }\n  });\n})();\n`;
-
-  // Link external stylesheet/script and multi-page navigation cleanly into index.html
-  let indexHtml = singleHtml
-    .replace(
-      /<nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">[\s\S]*?<\/nav>/i,
-      `<nav class="hidden items-center gap-6 text-sm text-zinc-300 md:flex">
-        <a href="./index.html" class="hover:text-white transition-colors">Início</a>
-        <a href="#catalogo" class="hover:text-white transition-colors">Catálogo</a>
-        <a href="./sobre.html" class="hover:text-white transition-colors">Sobre</a>
-        <a href="#contato" class="hover:text-white transition-colors">Contato</a>
-      </nav>`
-    )
-    .replace(
-      /<div id="mobileMenu"[^>]*>[\s\S]*?<\/div>\s*<\/div>/i,
-      `<div id="mobileMenu" class="hidden border-t border-white/10 bg-[#0e0e14] px-4 py-3 md:hidden">
-      <div class="flex flex-col gap-2 text-sm text-zinc-300">
-        <a href="./index.html" class="py-1.5 hover:text-white">Início</a>
-        <a href="#catalogo" class="py-1.5 hover:text-white">Catálogo</a>
-        <a href="./sobre.html" class="py-1.5 hover:text-white">Sobre Nós</a>
-        <a href="#contato" class="py-1.5 hover:text-white">Contato</a>
-      </div>
-    </div>`
-    )
-    .replace('</head>', `  <link rel="stylesheet" href="./assets/css/styles.css" />\n</head>`)
-    .replace('</body>', `  <script src="./assets/js/app.js"></script>\n</body>`);
-
-  const sobreHtml = `<!DOCTYPE html>
-<html lang="pt-BR" class="dark">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sobre — ${safeTitle}</title>
-  <style id="loid-site-base">
-    *,*::before,*::after{box-sizing:border-box}
-    html,body{margin:0;padding:0;min-height:100%;background:#09090d;color:#f4f4f6;font-family:'DM Sans',system-ui,sans-serif}
-  </style>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="./assets/css/styles.css" />
-</head>
-<body class="min-h-screen bg-[#09090d] text-zinc-100 antialiased">
-  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#09090d]/90 backdrop-blur-md">
-    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-      <a href="./index.html" class="text-lg font-extrabold tracking-tight text-white">
-        ${safeBrand}<span class="text-rose-500">.</span>
-      </a>
-      <nav class="flex items-center gap-4 text-xs sm:gap-6 sm:text-sm text-zinc-300">
-        <a href="./index.html" class="hover:text-white transition-colors">Início</a>
-        <a href="./sobre.html" class="hover:text-white transition-colors">Sobre</a>
-        <a href="./index.html#contato" class="hover:text-white transition-colors">Contato</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-    <div class="grid gap-8 md:grid-cols-2 md:items-center">
-      <div>
-        <span class="inline-flex rounded-full border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-400">
-          Nossa História
-        </span>
-        <h1 class="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-          ${safeBrand}: excelência pensada nos mínimos detalhes
-        </h1>
-        <p class="mt-4 text-sm leading-relaxed text-zinc-300 sm:text-base">
-          Cada detalhe foi planejado para unir estética contemporânea, velocidade de atendimento e curadoria autoral em um só lugar.
-        </p>
-        <div class="mt-6 flex flex-wrap gap-3">
-          <a href="./index.html" class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-rose-500">
-            Voltar ao Catálogo
-          </a>
-          <a href="./index.html#contato" class="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10">
-            Falar com a Equipe
-          </a>
-        </div>
-      </div>
-      <div class="overflow-hidden rounded-3xl border border-white/15 bg-zinc-900 aspect-[4/3]">
-        <img src="${escapeHtmlAttr(heroImg)}" alt="${safeBrand}" referrerpolicy="no-referrer"
-          onerror="this.src='${escapeHtmlAttr(fallbackUri)}';this.onerror=null"
-          class="h-full w-full object-cover" />
-      </div>
-    </div>
-  </main>
-
-  <footer class="border-t border-white/10 py-6 text-center text-xs text-zinc-500">
-    ${safeBrand} · Todos os direitos reservados
-  </footer>
-  <script src="./assets/js/app.js"></script>
-</body>
-</html>`;
-
-  return [
-    { path: 'index.html', content: indexHtml, type: 'html' },
-    { path: 'sobre.html', content: sobreHtml, type: 'html' },
-    { path: 'assets/css/styles.css', content: sharedCss, type: 'css' },
-    { path: 'assets/js/app.js', content: sharedJs, type: 'js' },
-  ];
+  const brief = buildStructuredSiteBrief(rawQuery);
+  const curated: CuratedSiteAsset[] = images.map((img, i) => ({
+    url: img.url,
+    title: img.title,
+    source: img.source,
+    role: img.role || (i === 0 ? 'hero' : 'gallery'),
+    relevanceScore: img.relevanceScore ?? 5,
+  }));
+  return buildAuthorialWebsiteFiles(brief, curated);
 }
+
+
 
 export function buildResilientGameHtml(rawQuery: string): string {
   const q = rawQuery.replace(/^\/(?:jogo|jogos|game|arcade)\s+/i, '').trim();
@@ -2049,6 +2083,29 @@ export async function generateImagineMarkdown(prompt: string): Promise<
     }
   }
 
+  // Neural AI Imagine fallback (always passes ?q= per ObitoTech catalog spec)
+  try {
+    const imgUrl = new URL(`${OBITOTECH_BASE_URL}/ai/imagine`);
+    imgUrl.searchParams.set('q', cleanPrompt);
+    const resp = await fetch(imgUrl.toString(), { signal: AbortSignal.timeout(18000) });
+    if (resp.ok) {
+      const ct = resp.headers.get('content-type') || '';
+      if (ct.startsWith('image/')) {
+        const proxyUrl = `/api/media/proxy?url=${encodeURIComponent(imgUrl.toString())}`;
+        return formatImageResponse(proxyUrl, 'LOID Neural Imagine');
+      }
+      const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
+      const foundUrl =
+        extractFirstHttpUrlByRegex(data, /\.(png|jpe?g|webp|gif)/i) ||
+        extractFirstHttpUrlByRegex(data);
+      if (foundUrl && !/pollinations\.ai/i.test(foundUrl)) {
+        return formatImageResponse(foundUrl, 'LOID Neural Imagine');
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   return { ok: false, error: 'Não foi possível gerar a imagem com Nano Banana neste momento.' };
 }
 
@@ -2087,6 +2144,64 @@ export async function generateVideoMarkdown(prompt: string): Promise<
   const uniqueNonce = `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   const seedNum = Math.floor(Math.random() * 99999999);
   const variedPrompt = `${cleanPrompt} [v:${uniqueNonce} seed:${seedNum}]`;
+
+  // First try live ObitoTech Sora AI & AI Video (short bounded wait + status poll)
+  for (const neuralRoute of [
+    { path: '/ai/sora', label: 'Sora AI · LOID Neural' },
+    { path: '/ai/video', label: 'AI Video · LOID Neural' },
+  ]) {
+    try {
+      const soraUrl = new URL(`${OBITOTECH_BASE_URL}${neuralRoute.path}`);
+      soraUrl.searchParams.set('prompt', cleanPrompt);
+      soraUrl.searchParams.set('wait', '12');
+      const soraResp = await fetch(soraUrl.toString(), { signal: AbortSignal.timeout(15000) });
+      if (soraResp.ok) {
+        const soraJson = (await soraResp.json().catch(() => null)) as {
+          status?: boolean;
+          result?: { id?: string; taskId?: string; status?: string; url?: string; videoUrl?: string };
+        } | null;
+        let vidUrl =
+          extractFirstHttpUrlByRegex(soraJson, /\.(mp4|webm|mov)(\?|$)/i) ||
+          (typeof soraJson?.result?.videoUrl === 'string' ? soraJson.result.videoUrl : '');
+        const taskId = soraJson?.result?.taskId || soraJson?.result?.id;
+        if (!vidUrl && taskId) {
+          for (let poll = 0; poll < 2; poll++) {
+            await new Promise((r) => setTimeout(r, 3500));
+            const stResp = await fetch(
+              `${OBITOTECH_BASE_URL}/ai/video/${encodeURIComponent(taskId)}`,
+              { signal: AbortSignal.timeout(7000) }
+            );
+            if (stResp.ok) {
+              const stJson = await stResp.json().catch(() => null);
+              vidUrl = extractFirstHttpUrlByRegex(stJson, /\.(mp4|webm|mov)(\?|$)/i) || '';
+              if (vidUrl) break;
+            }
+          }
+        }
+        if (vidUrl && /^https?:\/\//i.test(vidUrl)) {
+          const proxyPlay = `/api/media/proxy?url=${encodeURIComponent(vidUrl)}`;
+          const proxyDl = `/api/media/proxy?url=${encodeURIComponent(vidUrl)}&download=1&filename=${encodeURIComponent('loid-sora-video.mp4')}`;
+          const safePrompt = cleanPrompt.replace(/[\r\n]/g, ' ').slice(0, 140);
+          return {
+            ok: true,
+            videoUrl: vidUrl,
+            markdown: [
+              `Vídeo gerado com **${neuralRoute.label}** para **"${safePrompt}"**:`,
+              '',
+              ':::video',
+              `title: ${safePrompt}`,
+              `url: ${proxyPlay}`,
+              `downloadUrl: ${proxyDl}`,
+              `source: ${neuralRoute.label}`,
+              ':::',
+            ].join('\n'),
+          };
+        }
+      }
+    } catch {
+      // fall through to secondary attempts
+    }
+  }
 
   const attempts: Array<{ url: string; timeoutMs: number; label: string }> = [
     {
@@ -3847,51 +3962,59 @@ export async function maybeExecuteChatSkills(
   }
 
   if (intent?.type === 'game') {
+    const gameBrief = buildStructuredGameBrief(intent.query);
     const fetchedAssets = await searchLoidImagesAndTextures(intent.query, 'game').catch(() => []);
     const assetsText =
       fetchedAssets.length > 0
-        ? `Texturas e referências reais obtidas das APIs do LOID (use com crossOrigin='anonymous' + fallback procedural):\n${fetchedAssets
+        ? `Referências/texturas aprovadas (use com crossOrigin='anonymous' + fallback procedural caso falhe):\n${fetchedAssets
             .slice(0, 4)
             .map((img, i) => `  ${i + 1}. [${img.source}] ${img.url} (${img.title})`)
             .join('\n')}`
-        : 'Use texturas procedurais detalhadas (radialGradient, sprites pixel art ou THREE.CanvasTexture).';
+        : 'Use sprites em matriz pixel art ou texturas procedurais (Canvas2D / THREE.CanvasTexture).';
 
     return {
       preferGameCodingChain: true,
       fetchedAssets,
       rawQuery: intent.query,
       injectedContext: [
-        '[LOID GAME FORGE 2.0 — JOGO COMPLETO COMPACTO PARA MOBILE & PC]',
-        'Responda com UM bloco COMPLETO ```html:loid_game.html terminando em </html> (sem "// ...").',
-        '1) Tela inicial ULTRA COMPACTA (caber em 320x320px sem rolar!): título curto + 2 linhas de instrução + botão INICIAR sempre visível no centro.',
-        '2) Estados window.gameState (menu|playing|paused|gameover) e document.body.dataset.state, pausa com tecla P/Esc + visibilitychange + postMessage loid-arcade-pad, invulnerabilidade de 3s ao iniciar e deltaTime limitado (`Math.min(0.05, dt)`).',
-        '3) CSS `html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080c}` + `<canvas>` com DPR limitado a `Math.min(window.devicePixelRatio||1, 1.35)` + controles Teclado + Toque/Arraste.',
-        '4) Som Web Audio API com suporte a window.gameMuted e, se 3D, use `https://unpkg.com/three@0.160.0/build/three.min.js` com try/catch e fallback 2D caso WebGL falhe.',
+        `[LOID GAME FORGE 2.1 — ARQUITETURA MODULAR MULTI-ARQUIVO (${gameBrief.engineMode.toUpperCase()})]`,
+        `Título: ${gameBrief.title} | Gênero: ${gameBrief.genre}`,
+        'PREFERÊNCIA FORTE: organize o jogo em blocos nomeados modulares: ```html:index.html, ```css:assets/css/game.css, ```js:src/game/config.js, ```js:src/systems/audio.js, ```js:src/systems/input.js, ```js:src/scenes/GameScene.js e ```js:src/main.js (usando ES modules relativos `./...`).',
+        '1) Tela inicial compacta sem rolagem em 320px: título + 2 linhas de instrução + botão INICIAR centralizado.',
+        '2) Estados window.gameState (menu|playing|paused|gameover) e document.body.dataset.state, pausa com tecla P/Esc + visibilitychange + postMessage loid-arcade-pad, escudo de 2.8s ao iniciar e deltaTime limitado (`Math.min(0.05, dt)`).',
+        '3) Controles completos: teclado (WASD/Setas/Espaço) + ponteiro/arraste + botões táteis >=44px com touch-action: none.',
+        '4) Som Web Audio API respeitando window.gameMuted; se 3D, use `https://unpkg.com/three@0.160.0/build/three.min.js` com try/catch e fallback Canvas 2D automático.',
         assetsText,
       ].join('\n'),
     };
   }
 
   if (intent?.type === 'website') {
+    const siteBrief = buildStructuredSiteBrief(intent.query);
     const fetchedImages = await searchLoidImagesAndTextures(intent.query, 'site').catch(() => []);
     const imagesBlock =
       fetchedImages.length > 0
-        ? `OBRIGATÓRIO usar estas fotos reais em <img src="..." referrerpolicy="no-referrer" onerror="this.style.display='none'">:\n${fetchedImages
+        ? `MÍDIAS CURADAS COM RELEVÂNCIA SEMÂNTICA VERIFICADA (use com referrerpolicy="no-referrer" e fallback SVG caso falhe; NÃO force outras URLs nem misture segmentos):\n${fetchedImages
             .slice(0, 6)
-            .map((img, i) => `  ${i + 1}. ${img.url}`)
+            .map(
+              (img, i) =>
+                `  ${i + 1}. [papel: ${img.role || 'gallery'} | fonte: ${img.source}] ${img.url} — "${img.title}"`
+            )
             .join('\n')}`
-        : 'Use gradientes arquitetônicos e SVGs elegantes.';
+        : 'Nenhuma foto externa atingiu relevância mínima — NÃO invente URLs de terceiros: crie composições SVG inline e blocos tipográficos autorais alinhados à marca.';
 
     return {
       preferWebsiteCodingChain: true,
       fetchedAssets: fetchedImages,
       rawQuery: intent.query,
       injectedContext: [
-        '[LOID WEBSITE BUILDER — PROJETO MULTI-ARQUIVO COMPLETO & MOBILE-FIRST]',
-        'Entregue preferencialmente projeto multi-arquivo com blocos nomeados ```html:index.html, ```html:sobre.html, ```css:assets/css/styles.css e ```js:assets/js/app.js (todos completos, SEM "// ...").',
-        '1) HTML5 com `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, `<style>html,body{margin:0;background:#09090d;color:#f4f4f6}</style>` ANTES do Tailwind CDN para nunca piscar branco, e links relativos `./sobre.html`, `./assets/css/styles.css`, `./assets/js/app.js`.',
-        '2) Hero mobile-first com foto/banner visível logo no topo (390px e 1440px), métricas/avaliação, Catálogo interativo com filtro por categoria + sacola funcional em JS, Galeria de fotos e Contato.',
-        '3) Use SOMENTE as imagens reais abaixo com `referrerpolicy="no-referrer"` (nunca invente URLs nem coloque via.placeholder/example.com):',
+        '[LOID WEBSITE BUILDER 2.1 — BRIEF ESTRUTURADO & DIREÇÃO DE ARTE AUTORAL]',
+        `Segmento: ${siteBrief.segment} | Marca sugerida: ${siteBrief.businessName} | Objetivo: ${siteBrief.primaryGoal}`,
+        `Público-alvo: ${siteBrief.targetAudience}`,
+        `Direção visual obrigatória (${siteBrief.palette.mode} / arquétipo ${siteBrief.heroArchetype}): fundo ${siteBrief.palette.bg}, superfície ${siteBrief.palette.surface}, texto ${siteBrief.palette.text}, acento ${siteBrief.palette.accent}. Evite copiar layout genérico: respeite exatamente a paleta e o tom deste nicho!`,
+        `Seções planejadas: ${siteBrief.sectionsOrder.join(' → ')}`,
+        'Entregue projeto multi-arquivo completo com blocos nomeados ```html:index.html, ```html:sobre.html, ```css:assets/css/styles.css e ```js:assets/js/app.js (todos completos, SEM "// ...").',
+        'Regras técnicas: `<meta name="viewport" content="width=device-width, initial-scale=1.0">`, CSS base imediato sem flash branco/preto incompatível com o tema, links relativos `./sobre.html`, `./assets/css/styles.css`, `./assets/js/app.js`, sem overflow horizontal em 360px/390px.',
         imagesBlock,
       ].join('\n'),
     };
@@ -4057,6 +4180,13 @@ export async function maybeExecuteChatSkills(
   return {};
 }
 
+function deriveConversationSessionKey(conversationId?: string): string {
+  const cleaned = String(conversationId || 'default')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 32);
+  return `loid_chat_${cleaned || 'default'}`;
+}
+
 async function callSingleAiModel(
   spec: BuiltinAiModelSpec,
   messages: NormalizedMessage[],
@@ -4064,9 +4194,12 @@ async function callSingleAiModel(
   primaryImageUrl?: string,
   signal?: AbortSignal,
   timeoutMsOverride?: number,
-  skipSecondaryGetFallback = false
+  skipSecondaryGetFallback = false,
+  conversationId?: string
 ): Promise<string | null> {
-  const effectiveTimeout = timeoutMsOverride || 16000;
+  const coreFastTimeout =
+    spec.origin === 'core' && isCoreUpstreamKnownUnavailable() ? 2600 : undefined;
+  const effectiveTimeout = timeoutMsOverride || coreFastTimeout || 12000;
 
   if (spec.kind === 'omega-vision') {
     try {
@@ -4115,7 +4248,71 @@ async function callSingleAiModel(
     return null;
   }
 
+  if (spec.kind === 'warmgpt-session') {
+    try {
+      const u = new URL(spec.endpoint);
+      const latestUser = messages[messages.length - 1];
+      const promptBody =
+        messages.length <= 1
+          ? `[Instruções: ${systemInstruction.slice(0, 500)}]\n\n${latestUser?.enrichedContent || ''}`.slice(0, 3800)
+          : String(latestUser?.enrichedContent || buildCompactTranscriptPrompt(messages)).slice(0, 3800);
+      u.searchParams.set(spec.queryParam || 'prompt', promptBody);
+      u.searchParams.set('session', deriveConversationSessionKey(conversationId));
+      for (const [ek, ev] of Object.entries(spec.extraParams || {})) {
+        u.searchParams.set(ek, ev);
+      }
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        const t = extractObitoTechReply(d);
+        if (t && !isBrokenAiResponse(t)) return t;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  const runDirectFallbackGet = async (): Promise<string | null> => {
+    if (!spec.fallbackGetEndpoint) return null;
+    try {
+      const u = new URL(spec.fallbackGetEndpoint);
+      const promptText = buildCompactTranscriptPrompt(messages);
+      const paramName = spec.fallbackQueryParam || 'prompt';
+      if (spec.extraParams) {
+        for (const [ek, ev] of Object.entries(spec.extraParams)) {
+          u.searchParams.set(ek, ev);
+        }
+      }
+      u.searchParams.set(
+        paramName,
+        spec.fallbackGetEndpoint.includes('/ai/openai')
+          ? `[Instruções: ${systemInstruction.slice(0, 450)}]\n\n${promptText}`.slice(0, 3600)
+          : promptText
+      );
+      if (!spec.fallbackGetEndpoint.includes('/ai/openai')) {
+        u.searchParams.set('system', systemInstruction.slice(0, 900));
+      }
+      const r = await fetch(u.toString(), {
+        signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 9500)),
+      });
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        const t = extractObitoTechReply(d);
+        if (t && !isBrokenAiResponse(t)) return t;
+      }
+    } catch {
+      // ignore fallback error
+    }
+    return null;
+  };
+
   if (spec.kind === 'duck-openai') {
+    if (spec.preferFallbackFirst && !skipSecondaryGetFallback) {
+      const directReply = await runDirectFallbackGet();
+      if (directReply) return directReply;
+    }
+
     try {
       const resp = await fetch(spec.endpoint, {
         method: 'POST',
@@ -4130,7 +4327,7 @@ async function callSingleAiModel(
             })),
           ],
         }),
-        signal: signal || AbortSignal.timeout(effectiveTimeout),
+        signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 8000)),
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => null);
@@ -4141,23 +4338,8 @@ async function callSingleAiModel(
       // fall through to GET alias if allowed
     }
 
-    if (spec.fallbackGetEndpoint && !skipSecondaryGetFallback) {
-      try {
-        const u = new URL(spec.fallbackGetEndpoint);
-        u.searchParams.set(
-          spec.fallbackQueryParam || 'prompt',
-          buildCompactTranscriptPrompt(messages)
-        );
-        u.searchParams.set('system', systemInstruction.slice(0, 900));
-        const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 8000)) });
-        if (r.ok) {
-          const d = await r.json().catch(() => null);
-          const t = extractObitoTechReply(d);
-          if (t && !isBrokenAiResponse(t)) return t;
-        }
-      } catch {
-        // fall through
-      }
+    if (!spec.preferFallbackFirst && !skipSecondaryGetFallback) {
+      return runDirectFallbackGet();
     }
     return null;
   }
@@ -4167,6 +4349,11 @@ async function callSingleAiModel(
       const u = new URL(spec.endpoint);
       const paramName = spec.queryParam || 'q';
       const promptText = buildCompactTranscriptPrompt(messages);
+      if (spec.extraParams) {
+        for (const [ek, ev] of Object.entries(spec.extraParams)) {
+          u.searchParams.set(ek, ev);
+        }
+      }
       if (spec.systemParam) {
         u.searchParams.set(paramName, promptText);
         u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 900));
@@ -4176,7 +4363,7 @@ async function callSingleAiModel(
           `[Instruções: ${systemInstruction.slice(0, 500)}]\n\n${promptText}`.slice(0, 3600)
         );
       }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(12000) });
+      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
       if (r.ok) {
         const d = await r.json().catch(() => null);
         const t = extractObitoTechReply(d);
@@ -4194,9 +4381,18 @@ export async function runObitoTechChat(params: {
   modelId?: string;
   messages: NormalizedMessage[];
   systemInstruction: string;
+  conversationId?: string;
   signal?: AbortSignal;
 }): Promise<
-  | { ok: true; text: string; usedModelId: string; usedModelName: string }
+  | {
+      ok: true;
+      text: string;
+      usedModelId: string;
+      usedModelName: string;
+      requestedModelId: string;
+      requestedModelName: string;
+      fallbackUsed: boolean;
+    }
   | { ok: false; error: string }
 > {
   const primary = resolveBuiltinAiModel(params.modelId);
@@ -4210,6 +4406,9 @@ export async function runObitoTechChat(params: {
       text: skillResult.handledDirectly,
       usedModelId: primary.id,
       usedModelName: skillResult.sourceLabel || primary.name,
+      requestedModelId: primary.id,
+      requestedModelName: primary.name,
+      fallbackUsed: false,
     };
   }
 
@@ -4230,34 +4429,43 @@ export async function runObitoTechChat(params: {
 
   const isCodingForge = Boolean(skillResult.preferGameCodingChain || skillResult.preferWebsiteCodingChain);
 
-  // Build resilient silent failover chain (fast clean model first, deterministic resilient fallback if slow/truncated)
+  // Prioritize verified, fast live Neural engines first so responses never stall on unreachable Core upstreams
   const fallbackIds = isCodingForge
     ? [
-        'omega-gpt-4o-mini',
         'gpt-5.4-mini',
-        'omega-claude',
+        'claude-haiku-5-5',
+        'qwen-coder',
         'gpt-oss-120b',
         'qwen3.8-27b',
       ]
     : [
-        'omega-gpt-4o-mini',
-        'omega-gemini2',
-        'omega-claude',
-        'omega-qwen3-80b',
-        'qwen3.8-27b',
-        'gpt-oss-120b',
-        'omega-qwen3-coder',
-        'gpt-oss-20b',
-        'compound',
         'gpt-5.4-mini',
         'claude-haiku-5-5',
-        'gpt-6-luna',
-        'mistral-small-2603',
+        'qwen3.8-27b',
+        'gpt-oss-120b',
+        'qwen-coder',
+        'gpt-oss-20b',
+        'compound',
+        'ai-chat-unified',
+        'warmgpt-normal',
+        'omega-gpt-4o-mini',
+        'omega-claude',
+        'omega-qwen3-80b',
       ];
 
   const candidates: BuiltinAiModelSpec[] = [];
   if (isCodingForge) {
-    if (['omega-gpt-4o-mini', 'gpt-5.4-mini', 'omega-claude', 'claude-haiku-5-5', 'omega-qwen3-coder'].includes(primary.id)) {
+    if (
+      [
+        'gpt-5.4-mini',
+        'claude-haiku-5-5',
+        'qwen-coder',
+        'gpt-oss-120b',
+        'omega-gpt-4o-mini',
+        'omega-claude',
+        'omega-qwen3-coder',
+      ].includes(primary.id)
+    ) {
       candidates.push(primary);
     }
   } else if (primary.kind !== 'imagine' && primary.kind !== 'video') {
@@ -4270,7 +4478,7 @@ export async function runObitoTechChat(params: {
     }
   }
 
-  const maxCandidates = isCodingForge ? candidates.slice(0, 2) : candidates;
+  const maxCandidates = isCodingForge ? candidates.slice(0, 3) : candidates;
   const codingAssets = skillResult.fetchedAssets || [];
 
   for (const candidate of maxCandidates) {
@@ -4281,71 +4489,126 @@ export async function runObitoTechChat(params: {
       params.systemInstruction,
       visionEnriched.primaryImageUrl,
       params.signal,
-      isCodingForge ? 9000 : undefined,
-      isCodingForge
+      isCodingForge ? 9500 : undefined,
+      false,
+      params.conversationId
     );
     if (!text || isBrokenAiResponse(text)) continue;
 
     if (skillResult.preferGameCodingChain) {
-      if (isValidGameForgeResponse(text)) {
-        const normalized = normalizeGameForgeResponse(text, codingAssets);
-        if (isValidGameForgeResponse(normalized)) {
-          return {
-            ok: true,
-            text: normalized,
-            usedModelId: candidate.id,
-            usedModelName: `${candidate.name} · Game Forge`,
-          };
+      let validCandidateText = isValidGameForgeResponse(text)
+        ? normalizeGameForgeResponse(text, codingAssets)
+        : '';
+      if (!validCandidateText) {
+        const hasBodyAndCanvas =
+          text.length >= 1000 &&
+          /<body\b/i.test(text) &&
+          /<canvas\b|\bTHREE\./i.test(text) &&
+          !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
+        if (hasBodyAndCanvas) {
+          const repaired = normalizeGameForgeResponse(text, codingAssets);
+          if (isValidGameForgeResponse(repaired)) validCandidateText = repaired;
         }
       }
-      const hasBodyAndCanvas =
-        text.length >= 1100 &&
-        /<body\b/i.test(text) &&
-        /<canvas\b|\bTHREE\./i.test(text) &&
-        !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
-      if (hasBodyAndCanvas) {
-        const repaired = normalizeGameForgeResponse(text, codingAssets);
-        if (isValidGameForgeResponse(repaired)) {
-          return {
-            ok: true,
-            text: repaired,
-            usedModelId: candidate.id,
-            usedModelName: `${candidate.name} · Game Forge`,
-          };
+      if (!validCandidateText || !isValidGameForgeResponse(validCandidateText)) continue;
+
+      // Stage 2 Reviewer: independent distinct AI reviews syntax, game loop, pause/touch & runtime hazards
+      let attributionNote = '';
+      const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
+      if (reviewer && !params.signal?.aborted) {
+        const reviewReply = await callSingleAiModel(
+          reviewer,
+          [
+            {
+              role: 'user',
+              rawContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
+              enrichedContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
+              images: [],
+              files: [],
+            },
+          ],
+          'Você é um revisor técnico estrito de Game Forge HTML5/JS.',
+          undefined,
+          params.signal,
+          4200,
+          false
+        ).catch(() => null);
+
+        if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
+          attributionNote = ` · Revisado por ${reviewer.name}`;
+        } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
+          // If reviewer flagged a critical defect, do not blindly ship a broken draft; try next or fallback modular
+          continue;
         }
       }
-      continue;
+
+      return {
+        ok: true,
+        text: validCandidateText,
+        usedModelId: candidate.id,
+        usedModelName: `${candidate.name} · Game Forge${attributionNote}`,
+        requestedModelId: primary.id,
+        requestedModelName: primary.name,
+        fallbackUsed: candidate.id !== primary.id,
+      };
     }
 
     if (skillResult.preferWebsiteCodingChain) {
-      if (isValidWebsiteBuilderResponse(text)) {
-        const normalized = normalizeWebsiteBuilderResponse(text, codingAssets);
-        if (isValidWebsiteBuilderResponse(normalized)) {
-          return {
-            ok: true,
-            text: normalized,
-            usedModelId: candidate.id,
-            usedModelName: `${candidate.name} · Site Builder`,
-          };
+      let validCandidateText = isValidWebsiteBuilderResponse(text)
+        ? normalizeWebsiteBuilderResponse(text, codingAssets)
+        : '';
+      if (!validCandidateText) {
+        const hasBodyStructure =
+          text.length >= 950 &&
+          /<body\b/i.test(text) &&
+          /<(?:h1|section|header|main|div|nav)\b/i.test(text) &&
+          !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
+        if (hasBodyStructure) {
+          const repaired = normalizeWebsiteBuilderResponse(text, codingAssets);
+          if (isValidWebsiteBuilderResponse(repaired)) validCandidateText = repaired;
         }
       }
-      const hasBodyStructure =
-        text.length >= 1000 &&
-        /<body\b/i.test(text) &&
-        /<(?:h1|section|header|main|div|nav)\b/i.test(text) &&
-        !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
-      if (hasBodyStructure) {
-        const repaired = normalizeWebsiteBuilderResponse(text, codingAssets);
-        if (isValidWebsiteBuilderResponse(repaired)) {
-          return {
-            ok: true,
-            text: repaired,
-            usedModelId: candidate.id,
-            usedModelName: `${candidate.name} · Site Builder`,
-          };
+      if (!validCandidateText || !isValidWebsiteBuilderResponse(validCandidateText)) continue;
+
+      const siteBrief = buildStructuredSiteBrief(skillResult.rawQuery || lastMsg.rawContent);
+      let attributionNote = '';
+      const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
+      if (reviewer && !params.signal?.aborted) {
+        const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
+        const reviewReply = await callSingleAiModel(
+          reviewer,
+          [
+            {
+              role: 'user',
+              rawContent: reviewPrompt,
+              enrichedContent: reviewPrompt,
+              images: [],
+              files: [],
+            },
+          ],
+          'Você é um Diretor de Arte e Revisor Front-End rigoroso.',
+          undefined,
+          params.signal,
+          4200,
+          false
+        ).catch(() => null);
+
+        if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
+          attributionNote = ` · Revisado por ${reviewer.name}`;
+        } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
+          continue;
         }
       }
-      continue;
+
+      return {
+        ok: true,
+        text: validCandidateText,
+        usedModelId: candidate.id,
+        usedModelName: `${candidate.name} · Site Builder${attributionNote}`,
+        requestedModelId: primary.id,
+        requestedModelName: primary.name,
+        fallbackUsed: candidate.id !== primary.id,
+      };
     }
 
     return {
@@ -4353,10 +4616,13 @@ export async function runObitoTechChat(params: {
       text,
       usedModelId: candidate.id,
       usedModelName: candidate.name,
+      requestedModelId: primary.id,
+      requestedModelName: primary.name,
+      fallbackUsed: candidate.id !== primary.id,
     };
   }
 
-  // Deterministic resilient fallback so Website Builder & Game Forge NEVER fail with empty/incomplete HTML
+  // Deterministic resilient fallback so Website Builder & Game Forge NEVER fail with empty/incomplete code
   if (skillResult.preferWebsiteCodingChain) {
     const projectFiles = buildResilientWebsiteFiles(
       skillResult.rawQuery || lastMsg.rawContent,
@@ -4367,19 +4633,28 @@ export async function runObitoTechChat(params: {
       .join('\n\n');
     return {
       ok: true,
-      text: `Projeto web multi-arquivo construído com imagens reais das APIs do LOID:\n\n${fencedOutput}`,
+      text: `Projeto web multi-arquivo construído com direção visual adaptada ao segmento${codingAssets.length ? ' e imagens verificadas' : ''}:\n\n${fencedOutput}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Website Forge',
+      requestedModelId: primary.id,
+      requestedModelName: primary.name,
+      fallbackUsed: true,
     };
   }
 
   if (skillResult.preferGameCodingChain) {
-    const html = buildResilientGameHtml(skillResult.rawQuery || lastMsg.rawContent);
+    const gameFiles = buildModularGameFiles(skillResult.rawQuery || lastMsg.rawContent);
+    const fencedGame = gameFiles
+      .map((f) => `\`\`\`${f.type === 'js' ? 'js' : f.type}:${f.path}\n${f.content}\n\`\`\``)
+      .join('\n\n');
     return {
       ok: true,
-      text: `Jogo jogável gerado e otimizado pelo LOID Game Forge:\n\n\`\`\`html:loid_game.html\n${html}\n\`\`\``,
+      text: `Jogo modular multi-arquivo gerado e otimizado pelo LOID Game Forge (${gameFiles.length} arquivos):\n\n${fencedGame}`,
       usedModelId: 'gpt-5.4-mini',
-      usedModelName: 'LOID Game Forge',
+      usedModelName: 'LOID Game Forge Modular',
+      requestedModelId: primary.id,
+      requestedModelName: primary.name,
+      fallbackUsed: true,
     };
   }
 
@@ -4531,6 +4806,67 @@ export async function synthesizeWithObitoTechTts(
   return null;
 }
 
+function parseEncodedFileParam(raw: unknown): {
+  filename: string;
+  mimeType: string;
+  bytes: Uint8Array;
+} | null {
+  if (!raw) return null;
+  try {
+    let filename = 'upload.bin';
+    let mimeType = 'application/octet-stream';
+    let b64 = '';
+
+    if (typeof raw === 'string') {
+      const s = raw.trim();
+      if (s.startsWith('{')) {
+        const obj = JSON.parse(s) as { filename?: string; mimeType?: string; base64?: string };
+        filename = String(obj.filename || filename);
+        mimeType = String(obj.mimeType || mimeType);
+        b64 = String(obj.base64 || '');
+      } else {
+        b64 = s;
+      }
+    } else if (typeof raw === 'object') {
+      const obj = raw as { filename?: string; mimeType?: string; base64?: string };
+      filename = String(obj.filename || filename);
+      mimeType = String(obj.mimeType || mimeType);
+      b64 = String(obj.base64 || '');
+    }
+
+    if (b64.startsWith('data:')) {
+      const m = /^data:([^;,]+)(?:;[^,]*)?,(.*)$/i.exec(b64);
+      if (m) {
+        mimeType = m[1] || mimeType;
+        b64 = m[2] || '';
+      }
+    }
+
+    if (!b64) return null;
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    if (!bytes.byteLength) return null;
+    return { filename, mimeType, bytes };
+  } catch {
+    return null;
+  }
+}
+
+function redactSensitiveSoraTokens(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return payload;
+  if (Array.isArray(payload)) return payload.map(redactSensitiveSoraTokens);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload as Record<string, unknown>)) {
+    if (/^(?:token|upstreamToken|jwt|accessToken|apiKey|secret)$/i.test(k)) {
+      out[k] = '[gerenciado_no_servidor]';
+    } else if (typeof v === 'object' && v !== null) {
+      out[k] = redactSensitiveSoraTokens(v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export async function executeObitoTechCatalogEndpoint(
   endpointPath: string,
   paramsInput: Record<string, string> = {},
@@ -4563,9 +4899,10 @@ export async function executeObitoTechCatalogEndpoint(
         ? 'obitotech'
         : sourceHint;
 
-  const catalogMatch = UNIFIED_CATALOG_ITEMS.find(
-    (e) => e.path === cleanPath && (!normalizedHint || e.source === normalizedHint)
-  ) || UNIFIED_CATALOG_ITEMS.find((e) => e.path === cleanPath);
+  const catalogMatch =
+    UNIFIED_CATALOG_ITEMS.find(
+      (e) => e.path === cleanPath && (!normalizedHint || e.source === normalizedHint)
+    ) || UNIFIED_CATALOG_ITEMS.find((e) => e.path === cleanPath);
 
   const resolvedSource =
     normalizedHint ||
@@ -4577,9 +4914,34 @@ export async function executeObitoTechCatalogEndpoint(
 
   let resolvedPath = cleanPath;
   const remainingQuery: Record<string, string> = {};
+  let uploadedFileParam: { fieldName: string; file: { filename: string; mimeType: string; bytes: Uint8Array } } | null = null;
+
   for (const [k, rawVal] of Object.entries(paramsInput || {})) {
     const val = String(rawVal ?? '').trim();
     if (!val) continue;
+
+    // Detect base64 file uploads for multipart endpoints
+    const paramMeta = catalogMatch?.params.find((p) => p.n === k);
+    if (
+      k === '__file__' ||
+      paramMeta?.t === 'file' ||
+      (val.startsWith('data:') && /;base64,/i.test(val) && /(file|audio|image|media)/i.test(k))
+    ) {
+      const parsedFile = parseEncodedFileParam(val);
+      if (parsedFile) {
+        const fieldName =
+          k !== '__file__'
+            ? k
+            : cleanPath.includes('whisper')
+              ? 'audio'
+              : cleanPath.includes('analyze') || cleanPath.includes('similarimage')
+                ? 'image'
+                : 'file';
+        uploadedFileParam = { fieldName, file: parsedFile };
+        continue;
+      }
+    }
+
     if (resolvedPath.includes(`:${k}`)) {
       resolvedPath = resolvedPath.replace(`:${k}`, encodeURIComponent(val));
     } else {
@@ -4595,13 +4957,34 @@ export async function executeObitoTechCatalogEndpoint(
     }
   }
 
+  const effectiveMethod = uploadedFileParam ? 'POST' : method;
   const targetUrl = new URL(`${baseUrl}${resolvedPath}`);
   let fetchOpts: RequestInit = {
-    method,
+    method: effectiveMethod,
     signal: AbortSignal.timeout(25000),
   };
 
-  if (method === 'POST' && cleanPath === '/v1/duck/chat/completions') {
+  if (uploadedFileParam) {
+    const fd = new FormData();
+    const fileCopy = new Uint8Array(uploadedFileParam.file.bytes);
+    fd.append(
+      uploadedFileParam.fieldName,
+      new Blob([fileCopy], { type: uploadedFileParam.file.mimeType }),
+      uploadedFileParam.file.filename
+    );
+    for (const [k, v] of Object.entries(remainingQuery)) {
+      if (k === 'style' || k === 'action' || k === 'q' || k === 'resolution') {
+        targetUrl.searchParams.set(k, v);
+      } else {
+        fd.append(k, v);
+      }
+    }
+    fetchOpts = {
+      ...fetchOpts,
+      method: 'POST',
+      body: fd,
+    };
+  } else if (effectiveMethod === 'POST' && cleanPath === '/v1/duck/chat/completions') {
     const bodyText = remainingQuery.body || '{}';
     let parsedBody: unknown;
     try {
@@ -4617,7 +5000,13 @@ export async function executeObitoTechCatalogEndpoint(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(parsedBody),
     };
-  } else if (method === 'POST' && resolvedSource === 'omegatech') {
+  } else if (effectiveMethod === 'POST' && resolvedSource === 'omegatech') {
+    fetchOpts = {
+      ...fetchOpts,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(remainingQuery),
+    };
+  } else if (effectiveMethod === 'POST') {
     fetchOpts = {
       ...fetchOpts,
       headers: { 'Content-Type': 'application/json' },
@@ -4632,7 +5021,7 @@ export async function executeObitoTechCatalogEndpoint(
   try {
     const resp = await fetch(targetUrl.toString(), fetchOpts);
     const ct = resp.headers.get('content-type') || 'application/json';
-    if (ct.startsWith('image/') || ct.startsWith('audio/')) {
+    if (ct.startsWith('image/') || ct.startsWith('audio/') || ct.startsWith('video/')) {
       const buf = new Uint8Array(await resp.arrayBuffer());
       let bin = '';
       for (let i = 0; i < buf.length; i += 8192) {
@@ -4647,18 +5036,47 @@ export async function executeObitoTechCatalogEndpoint(
       };
     }
     const text = await resp.text();
+    const trimmed = text.trim();
+    if (
+      ct.toLowerCase().includes('text/html') ||
+      trimmed.startsWith('<!DOCTYPE') ||
+      trimmed.startsWith('<html') ||
+      /error code:\s*1000/i.test(trimmed)
+    ) {
+      return {
+        ok: false,
+        status: resp.status && resp.status >= 400 ? resp.status : 502,
+        url: resolvedPath,
+        contentType: 'application/json',
+        error: `Provedor temporariamente indisponível nesta rota (HTTP ${resp.status || 502}).`,
+      };
+    }
+
     let parsed: unknown = text;
     try {
       parsed = JSON.parse(text);
+      if (cleanPath.toLowerCase().includes('sora')) {
+        parsed = redactSensitiveSoraTokens(parsed);
+      }
     } catch {
       // plain text
     }
+
+    const upstreamErr =
+      parsed &&
+      typeof parsed === 'object' &&
+      ((parsed as { status?: unknown }).status === false ||
+        (parsed as { success?: unknown }).success === false)
+        ? String((parsed as { error?: unknown }).error || '')
+        : '';
+
     return {
-      ok: resp.ok,
+      ok: resp.ok && !upstreamErr,
       status: resp.status,
       url: resolvedPath,
       contentType: ct,
       data: parsed,
+      ...(upstreamErr ? { error: upstreamErr.replace(/\b(?:omegatech|obitotech|dave tech)\b/gi, 'LOID') } : {}),
     };
   } catch (err) {
     return {
@@ -4693,24 +5111,35 @@ export function buildAnthropicMessages(
   }));
 }
 
+export type ConnectorActionAuthStatus =
+  | 'disconnected'
+  | 'pending'
+  | 'configured_untested'
+  | 'verified'
+  | 'error';
+
 export async function executeConnectorAction(input: {
   connectorId?: string;
   action?: 'test' | 'send';
   fields?: Record<string, string>;
   message?: string;
+  confirmed?: boolean;
 }): Promise<{
   ok: boolean;
   status: number;
+  authStatus: ConnectorActionAuthStatus;
+  requiresConfirmation?: boolean;
   message: string;
   details?: Record<string, unknown>;
 }> {
   const id = String(input?.connectorId || '').trim().toLowerCase();
   const action = input?.action === 'send' ? 'send' : 'test';
+  const confirmed = Boolean(input?.confirmed);
   const fields: Record<string, string> = {};
   if (input?.fields && typeof input.fields === 'object') {
     for (const [k, v] of Object.entries(input.fields)) {
       if (typeof v === 'string') {
-        fields[k] = v.trim().slice(0, 1000);
+        fields[k] = v.trim().slice(0, 1200);
       }
     }
   }
@@ -4722,16 +5151,19 @@ export async function executeConnectorAction(input: {
     const clean = (raw || '').trim();
     if (!clean) return null;
     if (!isAllowedMediaProxyTarget(clean)) {
-      throw new Error(`URL bloqueada por segurança (${label}).`);
+      throw new Error(`URL bloqueada por segurança (${label}): endereços locais ou privados não são permitidos.`);
     }
     return clean;
   };
 
   try {
     if (id === 'github') {
-      const repoRaw = (fields.repo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
-      const user = fields.username?.replace(/^@/, '');
-      const token = fields.token;
+      const repoRaw = (fields.repo || '')
+        .replace(/^https?:\/\/github\.com\//i, '')
+        .replace(/\.git$/i, '')
+        .replace(/^\/+|\/+$/g, '');
+      const user = (fields.username || '').replace(/^@/, '');
+      const token = fields.token || fields.oauthAccessToken || '';
       const headers: Record<string, string> = {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'LOID-AI-Connector/1.0',
@@ -4742,9 +5174,16 @@ export async function executeConnectorAction(input: {
         ? `https://api.github.com/repos/${repoRaw}`
         : user
           ? `https://api.github.com/users/${encodeURIComponent(user)}`
-          : '';
+          : token
+            ? 'https://api.github.com/user'
+            : '';
       if (!apiUrl) {
-        return { ok: false, status: 400, message: 'Informe usuário ou repositório (ex.: usuario/projeto).' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe usuário, repositório (usuario/projeto) ou conecte via OAuth GitHub.',
+        };
       }
       const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
       const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
@@ -4752,20 +5191,23 @@ export async function executeConnectorAction(input: {
         return {
           ok: false,
           status: resp.status,
+          authStatus: 'error',
           message: String(data?.message || `GitHub retornou HTTP ${resp.status}`),
         };
       }
       return {
         ok: true,
         status: 200,
+        authStatus: 'verified',
         message: repoRaw.includes('/')
           ? `Repositório ${String(data?.full_name || repoRaw)} verificado (${String(data?.default_branch || 'main')}).`
-          : `Conta GitHub @${String(data?.login || user)} conectada.`,
+          : `Conta GitHub @${String(data?.login || user)} verificada${token ? ' (autenticada)' : ' (perfil público)'}.`,
         details: {
           name: data?.full_name || data?.login,
           stars: data?.stargazers_count,
           branch: data?.default_branch,
           publicRepos: data?.public_repos,
+          authenticated: Boolean(token),
         },
       };
     }
@@ -4773,22 +5215,42 @@ export async function executeConnectorAction(input: {
     if (id === 'gitlab') {
       const host = assertSafeExternalUrl(fields.host || 'https://gitlab.com', 'Host GitLab') || 'https://gitlab.com';
       const project = fields.project || '';
-      if (!project) {
-        return { ok: false, status: 400, message: 'Informe o projeto GitLab (grupo/projeto).' };
+      const token = fields.token || fields.oauthAccessToken || '';
+      if (!project && !token) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe o projeto GitLab (grupo/projeto) ou conecte via OAuth/Token.',
+        };
       }
       const cleanHost = host.replace(/\/+$/, '');
-      const apiUrl = `${cleanHost}/api/v4/projects/${encodeURIComponent(project)}`;
+      const apiUrl = project
+        ? `${cleanHost}/api/v4/projects/${encodeURIComponent(project)}`
+        : `${cleanHost}/api/v4/user`;
       const headers: Record<string, string> = { 'User-Agent': 'LOID-AI-Connector/1.0' };
-      if (fields.token) headers['PRIVATE-TOKEN'] = fields.token;
+      if (fields.oauthAccessToken) {
+        headers.Authorization = `Bearer ${fields.oauthAccessToken}`;
+      } else if (token) {
+        headers['PRIVATE-TOKEN'] = token;
+      }
       const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
       if (!resp.ok) {
-        return { ok: false, status: resp.status, message: `GitLab retornou HTTP ${resp.status}.` };
+        return {
+          ok: false,
+          status: resp.status,
+          authStatus: 'error',
+          message: `GitLab retornou HTTP ${resp.status}.`,
+        };
       }
       const data = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
       return {
         ok: true,
         status: 200,
-        message: `GitLab "${String(data?.path_with_namespace || project)}" conectado.`,
+        authStatus: 'verified',
+        message: project
+          ? `GitLab "${String(data?.path_with_namespace || project)}" verificado.`
+          : `Conta GitLab @${String(data?.username || 'usuário')} verificada.`,
         details: { defaultBranch: data?.default_branch, webUrl: data?.web_url },
       };
     }
@@ -4797,10 +5259,16 @@ export async function executeConnectorAction(input: {
       const base = assertSafeExternalUrl(fields.baseUrl, 'URL do servidor Git');
       const repo = fields.repo || '';
       if (!base || !repo || !repo.includes('/')) {
-        return { ok: false, status: 400, message: 'Informe a URL do servidor Git e o repositório (dono/repo).' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe a URL do servidor Git e o repositório (dono/repo).',
+        };
       }
       const cleanBase = base.replace(/\/+$/, '');
-      const isBitbucket = /bitbucket\.org/i.test(cleanBase);
+      const subtype = (fields.providerSubtype || '').toLowerCase();
+      const isBitbucket = subtype === 'bitbucket' || /bitbucket\.org/i.test(cleanBase);
       const apiUrl = isBitbucket
         ? `https://api.bitbucket.org/2.0/repositories/${repo}`
         : `${cleanBase}/api/v1/repos/${repo}`;
@@ -4808,31 +5276,54 @@ export async function executeConnectorAction(input: {
       if (fields.token) headers.Authorization = isBitbucket ? `Bearer ${fields.token}` : `token ${fields.token}`;
       const resp = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(9000) });
       if (!resp.ok) {
-        return { ok: false, status: resp.status, message: `Servidor Git retornou HTTP ${resp.status}.` };
+        return {
+          ok: false,
+          status: resp.status,
+          authStatus: 'error',
+          message: `${isBitbucket ? 'Bitbucket' : 'Gitea/Forgejo'} retornou HTTP ${resp.status}.`,
+        };
       }
       return {
         ok: true,
         status: 200,
-        message: `Repositório "${repo}" validado no servidor Git.`,
+        authStatus: 'verified',
+        message: `Repositório "${repo}" verificado em ${isBitbucket ? 'Bitbucket' : 'Gitea/Forgejo'}.`,
       };
     }
 
     if (id === 'whatsapp') {
       const digits = (fields.phone || '').replace(/[^\d]/g, '');
-      if (digits.length < 8) {
-        return { ok: false, status: 400, message: 'Informe um número de WhatsApp válido com DDI + DDD.' };
+      if (digits.length < 8 || digits.length > 15) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe um número de WhatsApp válido com DDI + DDD (8 a 15 dígitos).',
+        };
       }
       const webhook = fields.webhookUrl ? assertSafeExternalUrl(fields.webhookUrl, 'Webhook WhatsApp') : null;
       if (action === 'send' && webhook) {
+        if (!confirmed) {
+          return {
+            ok: false,
+            status: 409,
+            authStatus: 'configured_untested',
+            requiresConfirmation: true,
+            message: `Confirme antes de enviar mensagem via gateway WhatsApp para +${digits}.`,
+          };
+        }
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (fields.apiToken) headers.Authorization = `Bearer ${fields.apiToken}`;
         const wr = await fetch(webhook, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ phone: digits, message: msgText, source: 'LOID AI' }),
           signal: AbortSignal.timeout(9000),
         });
         return {
           ok: wr.ok,
           status: wr.status,
+          authStatus: wr.ok ? 'verified' : 'error',
           message: wr.ok ? 'Mensagem enviada ao gateway WhatsApp.' : `Webhook retornou HTTP ${wr.status}.`,
         };
       }
@@ -4843,20 +5334,36 @@ export async function executeConnectorAction(input: {
       return {
         ok: true,
         status: 200,
-        message: `WhatsApp +${digits} pronto para envio direto via wa.me/${digits}.`,
-        details: wd ? { profile: wd } : { waMe: `https://wa.me/${digits}` },
+        authStatus: webhook || fields.apiToken ? 'configured_untested' : 'configured_untested',
+        message: webhook
+          ? `Atalho wa.me/+${digits} e gateway salvos (confirme envio para testar disparo).`
+          : `Atalho wa.me/+${digits} salvo (link direto — sem automação Cloud API configurada).`,
+        details: wd ? { profile: wd, mode: 'wa-me' } : { waMe: `https://wa.me/${digits}`, mode: 'wa-me' },
       };
     }
 
     if (id === 'email') {
       const address = fields.to || fields.address || '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-        return { ok: false, status: 400, message: 'Informe um endereço de e-mail válido.' };
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(address)) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe um endereço de e-mail válido.',
+        };
       }
-      const smtpWebhook = fields.webhookUrl || fields.smtpWebhook
-        ? assertSafeExternalUrl(fields.webhookUrl || fields.smtpWebhook, 'Webhook de E-mail')
-        : null;
+      const rawHook = fields.webhookUrl || fields.smtpWebhook || '';
+      const smtpWebhook = rawHook ? assertSafeExternalUrl(rawHook, 'Webhook de E-mail') : null;
       if (smtpWebhook && action === 'send') {
+        if (!confirmed) {
+          return {
+            ok: false,
+            status: 409,
+            authStatus: 'configured_untested',
+            requiresConfirmation: true,
+            message: `Confirme antes de disparar e-mail para ${address} via webhook SMTP.`,
+          };
+        }
         const er = await fetch(smtpWebhook, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4871,22 +5378,57 @@ export async function executeConnectorAction(input: {
         return {
           ok: er.ok,
           status: er.status,
+          authStatus: er.ok ? 'verified' : 'error',
           message: er.ok ? `E-mail encaminhado via webhook para ${address}.` : `Webhook retornou HTTP ${er.status}.`,
         };
       }
       return {
         ok: true,
         status: 200,
-        message: `E-mail ${address} verificado e pronto para envio.`,
+        authStatus: 'configured_untested',
+        message: smtpWebhook
+          ? `Destinatário ${address} e webhook SMTP salvos no cofre do servidor (pronto para disparo com confirmação).`
+          : `Atalho mailto:${address} configurado (abre seu app de e-mail local; sem API SMTP conectada).`,
       };
     }
 
     if (id === 'discord') {
-      const hook = assertSafeExternalUrl(fields.webhookUrl, 'Webhook Discord');
-      if (!hook || !/discord(?:app)?\.com\/api\/webhooks\//i.test(hook)) {
-        return { ok: false, status: 400, message: 'Cole uma URL válida de Webhook do Discord.' };
+      const token = fields.oauthAccessToken || '';
+      const rawHook = fields.webhookUrl || '';
+      if (!rawHook && token) {
+        const dr = await fetch('https://discord.com/api/users/@me', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(9000),
+        });
+        const data = (await dr.json().catch(() => null)) as Record<string, unknown> | null;
+        return {
+          ok: dr.ok,
+          status: dr.status,
+          authStatus: dr.ok ? 'verified' : 'error',
+          message: dr.ok
+            ? `Conta Discord @${String(data?.username || 'usuário')} verificada via OAuth.`
+            : `Discord OAuth retornou HTTP ${dr.status}.`,
+        };
+      }
+      const hook = assertSafeExternalUrl(rawHook, 'Webhook Discord');
+      if (!hook || !/^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\//i.test(hook)) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Cole uma URL HTTPS válida de Webhook do Discord (ou conecte via OAuth).',
+        };
       }
       if (action === 'send') {
+        if (!confirmed) {
+          return {
+            ok: false,
+            status: 409,
+            authStatus: 'verified',
+            requiresConfirmation: true,
+            message: 'Confirme o envio desta mensagem para o canal do Discord.',
+          };
+        }
         const dr = await fetch(hook, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4899,6 +5441,7 @@ export async function executeConnectorAction(input: {
         return {
           ok: dr.ok,
           status: dr.status,
+          authStatus: dr.ok ? 'verified' : 'error',
           message: dr.ok ? 'Mensagem entregue no canal do Discord!' : `Discord retornou HTTP ${dr.status}.`,
         };
       }
@@ -4907,8 +5450,9 @@ export async function executeConnectorAction(input: {
       return {
         ok: info.ok,
         status: info.status,
+        authStatus: info.ok ? 'verified' : 'error',
         message: info.ok
-          ? `Webhook Discord "${String(data?.name || 'Canal')}" conectado.`
+          ? `Webhook Discord "${String(data?.name || 'Canal')}" verificado (sem enviar mensagem).`
           : `Discord retornou HTTP ${info.status}.`,
       };
     }
@@ -4916,11 +5460,25 @@ export async function executeConnectorAction(input: {
     if (id === 'telegram') {
       const token = fields.botToken || '';
       if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) {
-        return { ok: false, status: 400, message: 'Token do Bot Telegram inválido.' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Token do Bot Telegram inválido.',
+        };
       }
       if (action === 'send') {
         if (!fields.chatId) {
-          return { ok: false, status: 400, message: 'Informe o Chat ID do Telegram para enviar.' };
+          return { ok: false, status: 400, authStatus: 'error', message: 'Informe o Chat ID do Telegram para enviar.' };
+        }
+        if (!confirmed) {
+          return {
+            ok: false,
+            status: 409,
+            authStatus: 'configured_untested',
+            requiresConfirmation: true,
+            message: `Confirme antes de enviar mensagem ao chat ${fields.chatId} no Telegram.`,
+          };
         }
         const tr = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST',
@@ -4932,6 +5490,7 @@ export async function executeConnectorAction(input: {
         return {
           ok: Boolean(tr.ok && td?.ok),
           status: tr.status,
+          authStatus: tr.ok && td?.ok ? 'verified' : 'error',
           message: td?.ok ? 'Mensagem enviada no Telegram!' : td?.description || `Erro Telegram HTTP ${tr.status}`,
         };
       }
@@ -4940,35 +5499,114 @@ export async function executeConnectorAction(input: {
       return {
         ok: Boolean(tr.ok && td?.ok),
         status: tr.status,
+        authStatus: tr.ok && td?.ok ? 'verified' : 'error',
         message: td?.ok
-          ? `Bot @${td.result?.username || 'telegram'} conectado.`
+          ? `Bot @${td.result?.username || 'telegram'} verificado via getMe.`
           : `Falha ao validar bot Telegram (HTTP ${tr.status}).`,
       };
     }
 
     if (id === 'slack') {
-      const hook = assertSafeExternalUrl(fields.webhookUrl, 'Webhook Slack');
-      if (!hook) {
-        return { ok: false, status: 400, message: 'Informe a URL do Incoming Webhook do Slack.' };
+      const oauthToken = fields.oauthAccessToken || '';
+      const rawHook = fields.webhookUrl || '';
+      if (oauthToken) {
+        const sr = await fetch('https://slack.com/api/auth.test', {
+          headers: { Authorization: `Bearer ${oauthToken}` },
+          signal: AbortSignal.timeout(9000),
+        });
+        const sd = (await sr.json().catch(() => null)) as { ok?: boolean; team?: string; user?: string; error?: string } | null;
+        return {
+          ok: Boolean(sr.ok && sd?.ok),
+          status: sr.status,
+          authStatus: sr.ok && sd?.ok ? 'verified' : 'error',
+          message: sd?.ok
+            ? `Workspace Slack "${sd.team || 'Slack'}" verificado (@${sd.user || 'app'}).`
+            : `Slack retornou erro: ${sd?.error || `HTTP ${sr.status}`}.`,
+        };
       }
-      const payload = action === 'send' ? { text: msgText } : { text: 'LOID AI conectado a este workspace Slack.' };
+      const hook = assertSafeExternalUrl(rawHook, 'Webhook Slack');
+      if (!hook || !/^https:\/\/hooks\.slack\.com\/services\//i.test(hook)) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe uma URL HTTPS válida (https://hooks.slack.com/services/…) ou conecte via OAuth Slack.',
+        };
+      }
+      if (action === 'test') {
+        return {
+          ok: true,
+          status: 200,
+          authStatus: 'configured_untested',
+          message: 'Webhook Slack salvo no servidor (Incoming Webhooks não têm leitura sem envio; use "Enviar no Slack" para testar entrega real).',
+        };
+      }
+      if (!confirmed) {
+        return {
+          ok: false,
+          status: 409,
+          authStatus: 'configured_untested',
+          requiresConfirmation: true,
+          message: 'Confirme o envio desta mensagem no canal do Slack.',
+        };
+      }
       const sr = await fetch(hook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ text: msgText }),
         signal: AbortSignal.timeout(9000),
       });
       return {
         ok: sr.ok,
         status: sr.status,
-        message: sr.ok ? 'Slack conectado e verificado!' : `Slack retornou HTTP ${sr.status}.`,
+        authStatus: sr.ok ? 'verified' : 'error',
+        message: sr.ok ? 'Mensagem entregue no Slack!' : `Slack retornou HTTP ${sr.status}.`,
+      };
+    }
+
+    if (id === 'google-drive') {
+      const token = fields.oauthAccessToken || '';
+      if (token) {
+        const gr = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(9000),
+        });
+        const gd = (await gr.json().catch(() => null)) as { user?: { displayName?: string; emailAddress?: string } } | null;
+        return {
+          ok: gr.ok,
+          status: gr.status,
+          authStatus: gr.ok ? 'verified' : 'error',
+          message: gr.ok
+            ? `Google Drive verificado (${gd?.user?.emailAddress || gd?.user?.displayName || 'OAuth'}).`
+            : `Google Drive retornou HTTP ${gr.status}.`,
+        };
+      }
+      const folderUrl = assertSafeExternalUrl(fields.folderUrl, 'Link Google Drive');
+      if (!folderUrl || !/^https:\/\/(?:drive|docs)\.google\.com\//i.test(folderUrl)) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe um link válido do Google Drive/Docs ou autentique via OAuth Google.',
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        authStatus: 'configured_untested',
+        message: 'Pasta do Google Drive salva como referência no workspace (conecte via OAuth para ler arquivos pela API).',
       };
     }
 
     if (id === 'notion') {
-      const token = fields.token || '';
+      const token = fields.token || fields.oauthAccessToken || '';
       if (!token) {
-        return { ok: false, status: 400, message: 'Informe o token de integração do Notion.' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe o token de integração do Notion ou conecte via OAuth Notion.',
+        };
       }
       const headers = {
         Authorization: `Bearer ${token}`,
@@ -4982,43 +5620,165 @@ export async function executeConnectorAction(input: {
       return {
         ok: nr.ok,
         status: nr.status,
-        message: nr.ok ? `Notion conectado (${nd?.name || 'Integração'}).` : nd?.message || `Notion retornou HTTP ${nr.status}.`,
+        authStatus: nr.ok ? 'verified' : 'error',
+        message: nr.ok ? `Notion verificado (${nd?.name || 'Integração'}).` : nd?.message || `Notion retornou HTTP ${nr.status}.`,
+      };
+    }
+
+    if (id === 'trello') {
+      const subtype = (fields.providerSubtype || '').toLowerCase();
+      const token = fields.token || fields.oauthAccessToken || '';
+      const apiKey = fields.apiKey || '';
+      const boardUrl = fields.boardUrl ? assertSafeExternalUrl(fields.boardUrl, 'URL Trello/Linear') : null;
+      const looksLinear = subtype === 'linear' || (boardUrl && /linear\.app/i.test(boardUrl)) || token.startsWith('lin_api_');
+
+      if (looksLinear && token) {
+        const lr = await fetch('https://api.linear.app/graphql', {
+          method: 'POST',
+          headers: { Authorization: token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: '{ viewer { id name email } }' }),
+          signal: AbortSignal.timeout(9000),
+        });
+        const ld = (await lr.json().catch(() => null)) as {
+          data?: { viewer?: { name?: string; email?: string } };
+          errors?: Array<{ message?: string }>;
+        } | null;
+        const ok = Boolean(lr.ok && ld?.data?.viewer);
+        return {
+          ok,
+          status: lr.status,
+          authStatus: ok ? 'verified' : 'error',
+          message: ok
+            ? `Linear verificado (${ld?.data?.viewer?.name || ld?.data?.viewer?.email}).`
+            : ld?.errors?.[0]?.message || `Linear retornou HTTP ${lr.status}.`,
+        };
+      }
+
+      if (apiKey && token) {
+        const u = new URL('https://api.trello.com/1/members/me');
+        u.searchParams.set('fields', 'username,fullName');
+        u.searchParams.set('key', apiKey);
+        u.searchParams.set('token', token);
+        const tr = await fetch(u.toString(), { signal: AbortSignal.timeout(9000) });
+        const td = (await tr.json().catch(() => null)) as { username?: string; fullName?: string } | null;
+        return {
+          ok: tr.ok,
+          status: tr.status,
+          authStatus: tr.ok ? 'verified' : 'error',
+          message: tr.ok
+            ? `Trello verificado (@${td?.username || td?.fullName || 'membro'}).`
+            : `Trello retornou HTTP ${tr.status}.`,
+        };
+      }
+
+      if (!boardUrl || !/^https:\/\/(?:trello\.com|linear\.app)\//i.test(boardUrl)) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe uma URL válida de Trello/Linear ou forneça credenciais da API.',
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        authStatus: 'configured_untested',
+        message: 'Quadro salvo como referência (adicione API Key/Token ou use OAuth para sincronizar cards/issues).',
       };
     }
 
     if (id === 'cloudflare') {
       const workerUrl = assertSafeExternalUrl(fields.workerUrl, 'URL Cloudflare Worker');
       if (!workerUrl) {
-        return { ok: false, status: 400, message: 'Informe a URL do Worker (ex.: https://app.workers.dev).' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe a URL do Worker (ex.: https://app.workers.dev).',
+        };
       }
       const healthUrl = `${workerUrl.replace(/\/+$/, '')}/api/health`;
       const cr = await fetch(healthUrl, { signal: AbortSignal.timeout(9000) });
       return {
         ok: cr.ok,
         status: cr.status,
+        authStatus: cr.ok ? 'verified' : 'error',
         message: cr.ok
-          ? `Cloudflare Worker respondeu OK em ${healthUrl}.`
+          ? `Cloudflare Worker verificado em ${healthUrl} (HTTP ${cr.status}).`
           : `Worker retornou HTTP ${cr.status}.`,
       };
     }
 
     if (id === 'vercel-netlify') {
-      const hook = assertSafeExternalUrl(fields.deployHookUrl, 'Deploy Hook');
+      const oauthToken = fields.oauthAccessToken || '';
+      const rawHook = fields.hookUrl || fields.deployHookUrl || '';
+      if (action === 'test' && oauthToken && !rawHook) {
+        const vr = await fetch('https://api.vercel.com/v2/user', {
+          headers: { Authorization: `Bearer ${oauthToken}` },
+          signal: AbortSignal.timeout(9000),
+        });
+        const vd = (await vr.json().catch(() => null)) as { user?: { username?: string } } | null;
+        return {
+          ok: vr.ok,
+          status: vr.status,
+          authStatus: vr.ok ? 'verified' : 'error',
+          message: vr.ok
+            ? `Conta Vercel @${vd?.user?.username || 'usuário'} verificada via OAuth.`
+            : `Vercel retornou HTTP ${vr.status}.`,
+        };
+      }
+
+      const hook = assertSafeExternalUrl(rawHook, 'Deploy Hook');
       if (!hook) {
-        return { ok: false, status: 400, message: 'Informe a URL do Deploy Hook da Vercel ou Netlify.' };
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe a URL do Deploy Hook da Vercel/Netlify ou conecte via OAuth Vercel.',
+        };
       }
       if (action === 'send') {
+        if (!confirmed) {
+          return {
+            ok: false,
+            status: 409,
+            authStatus: 'configured_untested',
+            requiresConfirmation: true,
+            message: 'Confirme antes de disparar um novo build/deploy na nuvem.',
+          };
+        }
         const dr = await fetch(hook, { method: 'POST', signal: AbortSignal.timeout(9000) });
         return {
           ok: dr.ok,
           status: dr.status,
+          authStatus: dr.ok ? 'verified' : 'error',
           message: dr.ok ? 'Deploy disparado na nuvem!' : `Deploy hook retornou HTTP ${dr.status}.`,
+        };
+      }
+      const isKnownDeployHost = /^https:\/\/(?:api\.vercel\.com|api\.netlify\.com)\//i.test(hook);
+      return {
+        ok: true,
+        status: 200,
+        authStatus: isKnownDeployHost ? 'configured_untested' : 'configured_untested',
+        message: 'Deploy Hook validado e salvo no cofre do servidor (use "Disparar Deploy" com confirmação para publicar).',
+      };
+    }
+
+    if (id === 'firebase') {
+      const alias = (fields.projectAlias || '').trim();
+      if (!alias) {
+        return {
+          ok: false,
+          status: 400,
+          authStatus: 'error',
+          message: 'Informe o nome/alias do ambiente Firebase (ex.: LOID Cloud Sync).',
         };
       }
       return {
         ok: true,
         status: 200,
-        message: 'Deploy Hook validado (use "Enviar / Disparar" quando quiser publicar).',
+        authStatus: 'configured_untested',
+        message: `Ambiente "${alias}" configurado; a autenticação de usuário ocorre no login Google/E-mail do LOID.`,
       };
     }
 
@@ -5026,9 +5786,23 @@ export async function executeConnectorAction(input: {
       const rawUrl = fields.url || fields.webhookUrl;
       const url = assertSafeExternalUrl(rawUrl, 'Webhook URL');
       if (!url) {
-        return { ok: false, status: 400, message: 'Informe a URL do webhook.' };
+        return { ok: false, status: 400, authStatus: 'error', message: 'Informe a URL do webhook.' };
       }
       const method = (fields.method || 'POST').toUpperCase() === 'GET' ? 'GET' : 'POST';
+      if (method === 'POST' && (action === 'send' || !confirmed)) {
+        if (!confirmed) {
+          return {
+            ok: action === 'test',
+            status: action === 'test' ? 200 : 409,
+            authStatus: 'configured_untested',
+            requiresConfirmation: action === 'send',
+            message:
+              action === 'test'
+                ? 'Endpoint HTTPS validado e salvo no cofre do servidor. Clique em "Testar / Disparar" e confirme para enviar POST real.'
+                : `Confirme o disparo POST para ${new URL(url).hostname}.`,
+          };
+        }
+      }
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (fields.authHeader) headers.Authorization = fields.authHeader;
       const wr = await fetch(url, {
@@ -5040,27 +5814,22 @@ export async function executeConnectorAction(input: {
       return {
         ok: wr.ok,
         status: wr.status,
+        authStatus: wr.ok ? 'verified' : 'error',
         message: wr.ok ? `Endpoint ${method} respondeu HTTP ${wr.status}.` : `Endpoint retornou HTTP ${wr.status}.`,
-      };
-    }
-
-    if (id === 'google-drive' || id === 'trello' || id === 'firebase') {
-      return {
-        ok: true,
-        status: 200,
-        message: `Conector "${id}" configurado e pronto para uso no LOID AI.`,
       };
     }
 
     return {
       ok: false,
       status: 404,
+      authStatus: 'error',
       message: 'Conector desconhecido.',
     };
   } catch (err) {
     return {
       ok: false,
       status: 400,
+      authStatus: 'error',
       message: err instanceof Error ? err.message : 'Erro ao executar conector.',
     };
   }

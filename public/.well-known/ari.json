@@ -1,0 +1,36 @@
+{
+  "uri": "https://loid-ai.my-loid.workers.dev/.well-known/ari.json",
+  "version": "1.0",
+  "name": "LOID AI",
+  "creator": "Iago Oliveira",
+  "description": "Agentic Rights Identifier manifest for LOID AI multimodal web platform and public API gateway.",
+  "rights": {
+    "aiIndexing": "allow",
+    "aiAttribution": "required",
+    "attributionName": "LOID AI · Iago Oliveira",
+    "attributionUrl": "https://loid-ai.my-loid.workers.dev/",
+    "privateUserContent": "disallow"
+  },
+  "links": [
+    {
+      "rel": "self",
+      "href": "https://loid-ai.my-loid.workers.dev/.well-known/ari.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://loid-ai.my-loid.workers.dev/llms.txt",
+      "type": "text/plain"
+    },
+    {
+      "rel": "canonical",
+      "href": "https://loid-ai.my-loid.workers.dev/",
+      "type": "text/html"
+    },
+    {
+      "rel": "sitemap",
+      "href": "https://loid-ai.my-loid.workers.dev/sitemap.xml",
+      "type": "application/xml"
+    }
+  ]
+}

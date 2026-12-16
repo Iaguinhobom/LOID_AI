@@ -375,7 +375,7 @@ export function Sidebar({
                   Central de APIs
                 </span>
                 <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
-                  {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas integradas` : '590+ rotas integradas'}
+                  {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas integradas` : 'Modo simples + catálogo completo'}
                 </span>
               </span>
             </span>

@@ -42,6 +42,8 @@ export interface ChatMessage {
   createdAt: number;
   isError?: boolean;
   modelName?: string;
+  requestedModelName?: string;
+  fallbackUsed?: boolean;
   mode?: LoidModeId;
 }
 
@@ -94,6 +96,9 @@ export type VoiceId =
   | 'austin'
   | 'pt';
 
+export type ModelAvailability = 'verified' | 'degraded' | 'unavailable' | 'unverified';
+export type ModelTier = 'default' | 'fast' | 'reasoning' | 'code' | 'vision' | 'session' | 'private';
+
 export interface LoidModelOption {
   id: ModelId;
   name: string;
@@ -101,9 +106,39 @@ export interface LoidModelOption {
   badge: string;
   description: string;
   providerLabel?: string;
+  origin?: 'neural' | 'core' | 'custom';
+  tier?: ModelTier;
+  availability?: ModelAvailability;
+  availabilityReason?: string;
   supportsVision: boolean;
   supportsFileReading?: boolean;
+  supportsReasoning?: boolean;
+  supportsSessionMemory?: boolean;
   source?: 'builtin' | 'custom';
+}
+
+export interface MediaToolSpec {
+  id: string;
+  name: string;
+  category: 'image' | 'video' | 'audio' | 'voice';
+  description: string;
+  origin: 'neural' | 'core';
+  endpoint: string;
+  availability: ModelAvailability;
+  availabilityReason: string;
+}
+
+export interface SoraVideoJobPublic {
+  loidTaskId: string;
+  prompt: string;
+  mode: 'sora' | 'video';
+  status: 'processing' | 'completed' | 'failed';
+  originLabel: string;
+  videoUrl?: string;
+  downloadUrl?: string;
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface ModeOption {

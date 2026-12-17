@@ -1181,6 +1181,7 @@ export function validateModularGameFiles(files: ProjectFileEntry[]): {
   ok: boolean;
   checks: string[];
   issues: string[];
+  runtimeBrowserQa: { status: 'not_run' | 'passed' | 'failed'; reason: string };
 } {
   const checks: string[] = [];
   const issues: string[] = [];
@@ -1196,19 +1197,44 @@ export function validateModularGameFiles(files: ProjectFileEntry[]): {
   } else {
     issues.push('Elemento <canvas> ausente.');
   }
+  if (/requestAnimationFrame/i.test(joined)) {
+    checks.push('Loop de renderização com requestAnimationFrame configurado');
+  } else {
+    issues.push('Loop requestAnimationFrame ausente.');
+  }
   if (/setPaused|pauseBtn|visibilitychange/i.test(joined)) {
     checks.push('Pausa manual e pausa automática ao trocar aba configuradas');
   } else {
     issues.push('Controles de pausa ausentes.');
+  }
+  if (/restartGame|reset/i.test(joined)) {
+    checks.push('Reinício completo e estado de fim de jogo presentes');
+  } else {
+    issues.push('Fluxo de reinício ausente.');
   }
   if (/touchLeft|touchRight|touchAction|pointerdown/i.test(joined)) {
     checks.push('Controles touch e desktop integrados');
   } else {
     issues.push('Controles táteis móveis ausentes.');
   }
+  if (/addEventListener\(["']resize["']|ResizeObserver/i.test(joined)) {
+    checks.push('Adaptação dinâmica de viewport/resize presente');
+  }
+  if (/AudioContext|mute|toggleMute/i.test(joined)) {
+    checks.push('Sistema de áudio WebAudio com controle de mudo configurado');
+  }
   if (/maxDpr\s*:\s*1\.\d+|Math\.min\([^)]*devicePixelRatio/i.test(joined)) {
     checks.push('DPR limitado para preservar FPS no mobile');
   }
 
-  return { ok: issues.length === 0, checks, issues };
+  return {
+    ok: issues.length === 0,
+    checks,
+    issues,
+    runtimeBrowserQa: {
+      status: 'not_run',
+      reason:
+        'Validação estrutural estática dos módulos concluída; execução de quadros em navegador real não executada automaticamente no pipeline estático.',
+    },
+  };
 }

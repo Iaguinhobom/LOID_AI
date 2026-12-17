@@ -9,12 +9,24 @@ import {
   type BuiltinAiModelSpec,
 } from './apisConfig';
 import {
+  buildCapabilitiesSpec,
   getStaticModelAvailability,
   getUnifiedModelsSnapshot,
   isCoreUpstreamKnownUnavailable,
+  recordMeasuredModelOutcome,
+  resolveExecutableModelStrict,
   type DynamicRegistrySnapshot,
   type RegisteredAiModel,
 } from './modelRegistry';
+import {
+  executeWithModelAdapter,
+  type AdapterModelTarget,
+} from './modelAdapters';
+import { runMultiAgentOrchestration } from './orchestrator/orchestratorService';
+import {
+  extractObitoTechReply as parseUpstreamReply,
+  isBrokenAiResponse as checkBrokenAiResponse,
+} from './upstreamResponse';
 import {
   buildAuthorialWebsiteFiles,
   buildStructuredSiteBrief,
@@ -29,7 +41,6 @@ import {
 import {
   buildOperationalStepSummary,
   classifyRequestComplexity,
-  selectVerifiedModelForRole,
 } from './intelligenceCore';
 import type { OrchestrationStepSummary } from '../src/types/chat';
 
@@ -383,43 +394,67 @@ export function getAllAvailableModels(providersJson?: string): RegisteredAiModel
     const status = getStaticModelAvailability(m);
     return {
       id: m.id,
+      canonicalId: m.canonicalId || `${m.providerId || m.origin || 'loid'}:${m.model}`,
       name: m.name,
       model: m.model,
       badge: m.badge,
       description: m.description,
       providerLabel: m.providerLabel,
+      providerId: m.providerId || (m.origin === 'core' ? 'omegatech-core' : 'obitotech-neural'),
+      providerModelId: m.model,
+      adapterId: m.adapterId || m.kind,
+      entityKind: m.entityKind || 'model',
+      aliasOf: m.aliasOf,
+      variantOf: m.variantOf,
       origin: m.origin || 'neural',
       supportsVision: m.supportsVision,
       supportsFileReading: m.supportsFileReading,
       supportsReasoning: Boolean(m.supportsReasoning),
       supportsSessionMemory: Boolean(m.supportsSessionMemory),
+      supportsStructuredOutput: m.supportsStructuredOutput,
+      supportsTools: m.supportsTools,
+      capabilityEvidence: m.capabilityEvidence || 'catalog-declared',
+      capabilities: buildCapabilitiesSpec(m),
       tier: m.tier || 'default',
       availability: status.availability,
+      providerStatus: 'unverified',
       availabilityReason: status.reason,
       source: 'builtin' as const,
       endpoint: m.endpoint,
       kind: m.kind,
       lastCheckedAt: now,
+      lastProbeLatencyMs: null,
     };
   });
 
   const custom: RegisteredAiModel[] = parseCustomProviders(providersJson).map((c) => ({
     id: c.id,
+    canonicalId: `custom:${c.id}`,
     name: c.name,
     model: c.model,
     badge: c.badge,
     description: c.description,
     providerLabel: 'Provedor Externo',
+    providerId: 'custom-vault',
+    providerModelId: c.model,
+    adapterId: 'custom-vault',
+    entityKind: 'model',
     origin: 'custom' as const,
     supportsVision: c.supportsVision,
     supportsFileReading: true,
     supportsReasoning: false,
     supportsSessionMemory: false,
+    capabilityEvidence: 'catalog-declared',
+    capabilities: buildCapabilitiesSpec({ supportsVision: c.supportsVision, supportsFileReading: true }),
     tier: 'default',
-    availability: 'verified',
-    availabilityReason: 'Provedor personalizado configurado.',
+    availability: 'configured',
+    providerStatus: 'configured',
+    availabilityReason: 'Provedor personalizado configurado no cofre; aguardando medição.',
     source: 'custom' as const,
+    kind: 'custom',
+    endpoint: c.endpoint,
     lastCheckedAt: now,
+    lastProbeLatencyMs: null,
   }));
 
   return [...builtin, ...custom];
@@ -432,21 +467,32 @@ export async function getDynamicChatModelsSnapshot(
   const now = Date.now();
   const customModels: RegisteredAiModel[] = parseCustomProviders(providersJson).map((c) => ({
     id: c.id,
+    canonicalId: `custom:${c.id}`,
     name: c.name,
     model: c.model,
     badge: c.badge,
     description: c.description,
     providerLabel: 'Provedor Externo',
+    providerId: 'custom-vault',
+    providerModelId: c.model,
+    adapterId: 'custom-vault',
+    entityKind: 'model',
     origin: 'custom',
     supportsVision: c.supportsVision,
     supportsFileReading: true,
     supportsReasoning: false,
     supportsSessionMemory: false,
+    capabilityEvidence: 'catalog-declared',
+    capabilities: buildCapabilitiesSpec({ supportsVision: c.supportsVision, supportsFileReading: true }),
     tier: 'default',
-    availability: 'verified',
+    availability: 'configured',
+    providerStatus: 'configured',
     availabilityReason: 'Provedor personalizado configurado.',
     source: 'custom',
+    kind: 'custom',
+    endpoint: c.endpoint,
     lastCheckedAt: now,
+    lastProbeLatencyMs: null,
   }));
 
   return getUnifiedModelsSnapshot({ customModels, forceRefresh });
@@ -456,90 +502,8 @@ export async function getDynamicChatModelsSnapshot(
  * Detects silent provider failure strings (e.g. "tech failed", HTML 502 error pages,
  * paid-only stub JSONs, 429 rate limits, empty output) so failover switches invisibly without showing errors.
  */
-export function isBrokenAiResponse(rawText: string | null | undefined): boolean {
-  if (typeof rawText !== 'string') return true;
-  const trimmed = rawText.trim();
-  if (!trimmed) return true;
-  const lower = trimmed.toLowerCase();
-
-  if (lower.startsWith('<!doctype') || lower.startsWith('<html')) return true;
-  if (/^\{[\s\S]*"(?:status|error)"\s*:\s*"only paid accounts/i.test(trimmed)) return true;
-
-  const failurePatterns = [
-    /\btech\s*failed\b/i,
-    /^error:\s/i,
-    /^request failed with status/i,
-    /unexpected server response:\s*(40|429|50)\d/i,
-    /only paid accounts can use/i,
-    /authentication error,\s*invalid api key/i,
-    /the requested model ['"][^'"]+['"] does not exist/i,
-    /failed to generate response/i,
-    /service temporarily unavailable/i,
-    /anonymous session not initialized/i,
-    /balance is insufficient/i,
-    /login credential expired/i,
-    /^502 bad gateway$/i,
-    /^504 gateway timeout$/i,
-  ];
-  return failurePatterns.some((re) => re.test(trimmed));
-}
-
-function normalizeUpstreamReplyText(raw: string): string {
-  return raw
-    .replace(/-=-n--/g, '\n')
-    .replace(/-=-n/g, '\n')
-    .trim();
-}
-
-export function extractObitoTechReply(data: unknown, echoedPromptHint?: string): string {
-  if (!data || typeof data !== 'object') return '';
-  const obj = data as Record<string, unknown>;
-
-  if (obj.success === false || obj.status === false) return '';
-  if (typeof obj.error === 'string' && obj.error.trim()) return '';
-
-  const choices = obj.choices as
-    | Array<{ message?: { content?: string }; text?: string }>
-    | undefined;
-  if (Array.isArray(choices) && choices[0]) {
-    const content = choices[0].message?.content || choices[0].text;
-    if (typeof content === 'string' && !isBrokenAiResponse(content)) {
-      return normalizeUpstreamReplyText(content);
-    }
-  }
-
-  const r =
-    obj.result && typeof obj.result === 'object' ? (obj.result as Record<string, unknown>) : null;
-  const d =
-    obj.data && typeof obj.data === 'object' ? (obj.data as Record<string, unknown>) : null;
-
-  // Never include top-level obj.message because OmegaTech endpoints echo the user prompt or "Success" there.
-  const candidates = [
-    r?.reply,
-    r?.response,
-    r?.text,
-    r?.answer,
-    d?.answer,
-    d?.response,
-    d?.text,
-    d?.reply,
-    obj.answer,
-    obj.reply,
-    obj.response,
-    obj.text,
-  ];
-
-  const promptPrefix = echoedPromptHint?.trim().slice(0, 60).toLowerCase();
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && !isBrokenAiResponse(candidate)) {
-      const normalized = normalizeUpstreamReplyText(candidate);
-      if (normalized.startsWith('[Instruções')) continue;
-      if (promptPrefix && normalized.toLowerCase() === promptPrefix) continue;
-      return normalized;
-    }
-  }
-  return '';
-}
+export const isBrokenAiResponse = checkBrokenAiResponse;
+export const extractObitoTechReply = parseUpstreamReply;
 
 export function isEmbeddableIframeResponse(
   status: number,
@@ -2687,7 +2651,7 @@ async function ensurePortugueseOverview(title: string, desc?: string): Promise<s
       4500,
       true
     );
-    const out = (translated || '').replace(/^["'“”]+|["'“”]+$/g, '').trim();
+    const out = (translated.ok ? translated.text : '').replace(/^["'“”]+|["'“”]+$/g, '').trim();
     if (out.length >= 16 && !looksLikeEnglishOverview(out)) {
       return out;
     }
@@ -4193,194 +4157,74 @@ function deriveConversationSessionKey(conversationId?: string): string {
   return `loid_chat_${cleaned || 'default'}`;
 }
 
+function toAdapterTarget(spec: BuiltinAiModelSpec | RegisteredAiModel): AdapterModelTarget {
+  return {
+    id: spec.id,
+    canonicalId: spec.canonicalId,
+    name: spec.name,
+    model: spec.model,
+    origin: spec.origin || 'neural',
+    kind: spec.kind,
+    providerId: spec.providerId || (spec.origin === 'core' ? 'omegatech-core' : 'obitotech-neural'),
+    adapterId: spec.adapterId || spec.kind,
+    endpoint: spec.endpoint,
+    queryParam: spec.queryParam,
+    systemParam: spec.systemParam,
+    extraParams: spec.extraParams,
+    preferFallbackFirst: spec.preferFallbackFirst,
+    fallbackGetEndpoint: spec.fallbackGetEndpoint,
+    fallbackQueryParam: spec.fallbackQueryParam,
+    supportsVision: spec.supportsVision,
+    supportsFileReading: spec.supportsFileReading,
+    supportsReasoning: spec.supportsReasoning,
+    supportsSessionMemory: spec.supportsSessionMemory,
+    supportsStructuredOutput: spec.supportsStructuredOutput,
+  };
+}
+
 async function callSingleAiModel(
-  spec: BuiltinAiModelSpec,
+  spec: BuiltinAiModelSpec | RegisteredAiModel,
   messages: NormalizedMessage[],
   systemInstruction: string,
   primaryImageUrl?: string,
   signal?: AbortSignal,
   timeoutMsOverride?: number,
   skipSecondaryGetFallback = false,
-  conversationId?: string
-): Promise<string | null> {
+  conversationId?: string,
+  visionPreEnriched = false
+): Promise<{ ok: boolean; text: string; providerId: string; adapterId: string; error?: string }> {
   const coreFastTimeout =
     spec.origin === 'core' && isCoreUpstreamKnownUnavailable() ? 2600 : undefined;
   const effectiveTimeout = timeoutMsOverride || coreFastTimeout || 12000;
+  const hasFileAttachments = messages.some((m) => m.files.length > 0);
+  const target = toAdapterTarget(spec);
 
-  if (spec.kind === 'omega-vision') {
-    try {
-      const u = new URL(spec.endpoint);
-      const compactPrompt = buildCompactTranscriptPrompt(messages);
-      const fullMsg = `[Instruções do sistema: ${systemInstruction.slice(0, 1200)}]\n\n${compactPrompt}`.slice(0, 6200);
-      u.searchParams.set(spec.queryParam || 'message', fullMsg);
-      if (primaryImageUrl) {
-        u.searchParams.set('imageUrl', primaryImageUrl);
-      }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        const t = extractObitoTechReply(d);
-        if (t && !isBrokenAiResponse(t)) return t;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
+  const res = await executeWithModelAdapter(target, {
+    messages: messages.map((m) => ({ role: m.role, content: m.enrichedContent })),
+    systemInstruction,
+    primaryImageUrl,
+    visionPreEnriched,
+    hasFileAttachments,
+    conversationId,
+    timeoutMs: effectiveTimeout,
+    skipSecondaryGetFallback,
+    signal,
+  });
 
-  if (spec.kind === 'omega-chat') {
-    try {
-      const u = new URL(spec.endpoint);
-      const compactPrompt = buildCompactTranscriptPrompt(messages);
-      if (spec.systemParam) {
-        u.searchParams.set(spec.queryParam || 'message', compactPrompt.slice(0, 5200));
-        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 1400));
-        if (spec.endpoint.includes('Qwen-Claude-Haiku')) {
-          u.searchParams.set('maxTokens', '6000');
-        }
-      } else {
-        const fullPrompt = `[Instruções: ${systemInstruction.slice(0, 1100)}]\n\n${compactPrompt}`.slice(0, 6200);
-        u.searchParams.set(spec.queryParam || 'message', fullPrompt);
-      }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        const t = extractObitoTechReply(d);
-        if (t && !isBrokenAiResponse(t)) return t;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
+  recordMeasuredModelOutcome(spec.id, {
+    ok: res.ok,
+    latencyMs: res.latencyMs,
+    degraded: res.ok && res.latencyMs > 5500,
+    reason: res.ok ? `Respondido ao vivo (${res.latencyMs}ms).` : res.error,
+  });
 
-  if (spec.kind === 'warmgpt-session') {
-    try {
-      const u = new URL(spec.endpoint);
-      const latestUser = messages[messages.length - 1];
-      const promptBody =
-        messages.length <= 1
-          ? `[Instruções: ${systemInstruction.slice(0, 500)}]\n\n${latestUser?.enrichedContent || ''}`.slice(0, 3800)
-          : String(latestUser?.enrichedContent || buildCompactTranscriptPrompt(messages)).slice(0, 3800);
-      u.searchParams.set(spec.queryParam || 'prompt', promptBody);
-      u.searchParams.set('session', deriveConversationSessionKey(conversationId));
-      for (const [ek, ev] of Object.entries(spec.extraParams || {})) {
-        u.searchParams.set(ek, ev);
-      }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        const t = extractObitoTechReply(d);
-        if (t && !isBrokenAiResponse(t)) return t;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  }
-
-  const runDirectFallbackGet = async (): Promise<string | null> => {
-    if (!spec.fallbackGetEndpoint) return null;
-    try {
-      const u = new URL(spec.fallbackGetEndpoint);
-      const promptText = buildCompactTranscriptPrompt(messages);
-      const paramName = spec.fallbackQueryParam || 'prompt';
-      if (spec.extraParams) {
-        for (const [ek, ev] of Object.entries(spec.extraParams)) {
-          u.searchParams.set(ek, ev);
-        }
-      }
-      u.searchParams.set(
-        paramName,
-        spec.fallbackGetEndpoint.includes('/ai/openai')
-          ? `[Instruções: ${systemInstruction.slice(0, 450)}]\n\n${promptText}`.slice(0, 3600)
-          : promptText
-      );
-      if (!spec.fallbackGetEndpoint.includes('/ai/openai')) {
-        u.searchParams.set('system', systemInstruction.slice(0, 900));
-      }
-      const r = await fetch(u.toString(), {
-        signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 9500)),
-      });
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        const t = extractObitoTechReply(d);
-        if (t && !isBrokenAiResponse(t)) return t;
-      }
-    } catch {
-      // ignore fallback error
-    }
-    return null;
+  return {
+    ok: res.ok,
+    text: res.text,
+    providerId: res.providerId,
+    adapterId: res.adapterId,
+    error: res.error,
   };
-
-  if (spec.kind === 'duck-openai') {
-    if (spec.preferFallbackFirst && !skipSecondaryGetFallback) {
-      const directReply = await runDirectFallbackGet();
-      if (directReply) return directReply;
-    }
-
-    try {
-      const resp = await fetch(spec.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: spec.model,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            ...messages.map((m) => ({
-              role: m.role,
-              content: m.enrichedContent,
-            })),
-          ],
-        }),
-        signal: signal || AbortSignal.timeout(Math.min(effectiveTimeout, 8000)),
-      });
-      if (resp.ok) {
-        const data = await resp.json().catch(() => null);
-        const text = extractObitoTechReply(data);
-        if (text && !isBrokenAiResponse(text)) return text;
-      }
-    } catch {
-      // fall through to GET alias if allowed
-    }
-
-    if (!spec.preferFallbackFirst && !skipSecondaryGetFallback) {
-      return runDirectFallbackGet();
-    }
-    return null;
-  }
-
-  if (spec.kind === 'get-prompt') {
-    try {
-      const u = new URL(spec.endpoint);
-      const paramName = spec.queryParam || 'q';
-      const promptText = buildCompactTranscriptPrompt(messages);
-      if (spec.extraParams) {
-        for (const [ek, ev] of Object.entries(spec.extraParams)) {
-          u.searchParams.set(ek, ev);
-        }
-      }
-      if (spec.systemParam) {
-        u.searchParams.set(paramName, promptText);
-        u.searchParams.set(spec.systemParam, systemInstruction.slice(0, 900));
-      } else {
-        u.searchParams.set(
-          paramName,
-          `[Instruções: ${systemInstruction.slice(0, 500)}]\n\n${promptText}`.slice(0, 3600)
-        );
-      }
-      const r = await fetch(u.toString(), { signal: signal || AbortSignal.timeout(effectiveTimeout) });
-      if (r.ok) {
-        const d = await r.json().catch(() => null);
-        const t = extractObitoTechReply(d);
-        if (t && !isBrokenAiResponse(t)) return t;
-      }
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
 }
 
 export async function invokeBuiltinModelWithTelemetry(params: {
@@ -4395,11 +4239,25 @@ export async function invokeBuiltinModelWithTelemetry(params: {
   latencyMs: number;
   usedModelId: string;
   usedModelName: string;
+  providerId?: string;
+  adapterId?: string;
   fallbackUsed: boolean;
   error?: string;
 }> {
   const started = Date.now();
-  const spec = resolveBuiltinAiModel(params.modelId);
+  const strict = resolveExecutableModelStrict(params.modelId);
+  if (!strict.ok) {
+    return {
+      ok: false,
+      text: '',
+      latencyMs: 0,
+      usedModelId: params.modelId,
+      usedModelName: params.modelId,
+      fallbackUsed: false,
+      error: strict.error,
+    };
+  }
+
   const msg: NormalizedMessage = {
     role: 'user',
     rawContent: params.prompt,
@@ -4411,8 +4269,8 @@ export async function invokeBuiltinModelWithTelemetry(params: {
     params.systemInstruction ||
     `${LOID_CORE_IDENTITY}\nResponda de forma precisa, objetiva e direta no idioma do pedido.`;
 
-  const directText = await callSingleAiModel(
-    spec,
+  const res = await callSingleAiModel(
+    strict.model,
     [msg],
     sys,
     undefined,
@@ -4420,14 +4278,16 @@ export async function invokeBuiltinModelWithTelemetry(params: {
     params.timeoutMs ?? 12000,
     false
   );
-  if (directText && !isBrokenAiResponse(directText)) {
+  if (res.ok && !isBrokenAiResponse(res.text)) {
     return {
       ok: true,
-      text: directText,
+      text: res.text,
       latencyMs: Date.now() - started,
-      usedModelId: spec.id,
-      usedModelName: spec.name,
-      fallbackUsed: false,
+      usedModelId: strict.model.id,
+      usedModelName: strict.model.name,
+      providerId: res.providerId,
+      adapterId: res.adapterId,
+      fallbackUsed: strict.resolvedViaAlias,
     };
   }
 
@@ -4435,10 +4295,12 @@ export async function invokeBuiltinModelWithTelemetry(params: {
     ok: false,
     text: '',
     latencyMs: Date.now() - started,
-    usedModelId: spec.id,
-    usedModelName: spec.name,
-    fallbackUsed: false,
-    error: `${spec.name} indisponível ou excedeu o tempo limite.`,
+    usedModelId: strict.model.id,
+    usedModelName: strict.model.name,
+    providerId: res.providerId,
+    adapterId: res.adapterId,
+    fallbackUsed: strict.resolvedViaAlias,
+    error: res.error || `${strict.model.name} indisponível ou excedeu o tempo limite.`,
   };
 }
 
@@ -4457,12 +4319,40 @@ export async function runObitoTechChat(params: {
       usedModelName: string;
       requestedModelId: string;
       requestedModelName: string;
+      providerId: string;
+      adapterId: string;
       fallbackUsed: boolean;
+      fallbackReason?: string;
       orchestrationSteps?: OrchestrationStepSummary[];
     }
   | { ok: false; error: string }
 > {
-  const primary = resolveBuiltinAiModel(params.modelId);
+  const requestedRawId = (params.modelId || '').trim();
+  const snapshot = await getUnifiedModelsSnapshot({ customModels: [], forceRefresh: false }).catch(() => null);
+  const poolModels = snapshot?.models || getAllAvailableModels();
+
+  let primary: RegisteredAiModel;
+  let resolvedViaAlias = false;
+  let aliasSource: string | undefined;
+
+  if (requestedRawId) {
+    const strict = resolveExecutableModelStrict(requestedRawId, poolModels);
+    if (!strict.ok) {
+      return {
+        ok: false,
+        error: strict.error,
+      };
+    }
+    primary = strict.model;
+    resolvedViaAlias = strict.resolvedViaAlias;
+    aliasSource = strict.aliasOf;
+  } else {
+    primary =
+      poolModels.find((m) => m.id === 'omega-gpt-4o-mini') ||
+      poolModels.find((m) => m.id === 'gpt-5.4-mini') ||
+      poolModels[0];
+  }
+
   const lastMsg = params.messages[params.messages.length - 1];
 
   // Check direct / natural-language tool & media skills first
@@ -4473,16 +4363,33 @@ export async function runObitoTechChat(params: {
       text: skillResult.handledDirectly,
       usedModelId: primary.id,
       usedModelName: skillResult.sourceLabel || primary.name,
-      requestedModelId: primary.id,
+      requestedModelId: requestedRawId || primary.id,
       requestedModelName: primary.name,
+      providerId: primary.providerId,
+      adapterId: primary.adapterId,
       fallbackUsed: false,
     };
   }
 
   // Run Real Vision Pipeline whenever user attached images!
+  const hasImages = lastMsg.images.length > 0;
   const visionEnriched = await enrichImagesWithRealVision(params.messages, params.signal);
   const baseMessages = visionEnriched.messages;
   const activeLast = baseMessages[baseMessages.length - 1];
+  const anyVisionTextExtracted = activeLast.images.some((i) => Boolean(i.visionDescription || i.ocrText));
+
+  // Explicit guard if user attached image to non-vision model and visual pipeline could not extract content
+  if (hasImages && !primary.supportsVision && !anyVisionTextExtracted && !visionEnriched.primaryImageUrl) {
+    return {
+      ok: false,
+      error: `O modelo "${primary.name}" não possui leitura visual nativa e o pré-processamento visual não conseguiu extrair o conteúdo da imagem. Selecione "GPT-4o Mini Vision" ou tente novamente.`,
+    };
+  }
+
+  const visionFallbackNotice =
+    hasImages && !primary.supportsVision && anyVisionTextExtracted
+      ? `Leitura visual pré-processada via GPT-4o Mini Vision (modelo ${primary.name} não possui entrada visual nativa).`
+      : undefined;
 
   const effectiveMessages = skillResult.injectedContext
     ? [
@@ -4496,7 +4403,6 @@ export async function runObitoTechChat(params: {
 
   const isCodingForge = Boolean(skillResult.preferGameCodingChain || skillResult.preferWebsiteCodingChain);
 
-  // Prioritize verified, fast live Neural engines first so responses never stall on unreachable Core upstreams
   const fallbackIds = isCodingForge
     ? [
         'gpt-5.4-mini',
@@ -4520,7 +4426,7 @@ export async function runObitoTechChat(params: {
         'omega-qwen3-80b',
       ];
 
-  const candidates: BuiltinAiModelSpec[] = [];
+  const candidates: RegisteredAiModel[] = [];
   if (isCodingForge) {
     if (
       [
@@ -4539,7 +4445,7 @@ export async function runObitoTechChat(params: {
     candidates.push(primary);
   }
   for (const id of fallbackIds) {
-    const spec = BUILTIN_AI_MODELS.find((m) => m.id === id);
+    const spec = poolModels.find((m) => m.id === id);
     if (spec && !candidates.some((c) => c.id === spec.id)) {
       candidates.push(spec);
     }
@@ -4555,78 +4461,59 @@ export async function runObitoTechChat(params: {
     preferGameCodingChain: skillResult.preferGameCodingChain,
   });
 
-  const orchestrationSteps: OrchestrationStepSummary[] = [];
-  let effectiveSystemInstruction = params.systemInstruction;
-  let workingMessages = effectiveMessages;
-
-  if (taskClassification.strategy === 'multi-agent' && !params.signal?.aborted) {
-    const planStarted = Date.now();
-    const snapshot = await getUnifiedModelsSnapshot({ customModels: [], forceRefresh: false }).catch(() => null);
-    const plannerRegistered = snapshot
-      ? selectVerifiedModelForRole(snapshot.models, 'PLANNER')
-      : undefined;
-    const plannerSpec = plannerRegistered
-      ? resolveBuiltinAiModel(plannerRegistered.id)
-      : BUILTIN_AI_MODELS.find((m) => m.id === 'gpt-oss-120b') || primary;
-
-    const planReply = await callSingleAiModel(
-      plannerSpec,
-      [
-        {
-          role: 'user',
-          rawContent: `Elabore um plano técnico enxuto (máximo 5 tópicos objetivos) para responder com rigor ao pedido abaixo:\n\n${lastMsg.enrichedContent.slice(0, 2600)}`,
-          enrichedContent: `Elabore um plano técnico enxuto (máximo 5 tópicos objetivos) para responder com rigor ao pedido abaixo:\n\n${lastMsg.enrichedContent.slice(0, 2600)}`,
-          images: [],
-          files: [],
-        },
-      ],
-      'Você é o agente PLANNER. Responda apenas com o plano estruturado objetivo em tópicos curtos.',
-      undefined,
-      params.signal,
-      6000,
-      true
-    ).catch(() => null);
-
-    if (planReply && !isBrokenAiResponse(planReply)) {
-      orchestrationSteps.push(
-        buildOperationalStepSummary({
-          agent: 'PLANNER',
-          roleLabel: 'Planejamento Técnico',
-          modelName: plannerSpec.name,
-          status: 'completed',
-          durationMs: Date.now() - planStarted,
-          summary: 'Estrutura técnica e pontos-chave mapeados antes da síntese.',
-        })
-      );
-      effectiveSystemInstruction = `${params.systemInstruction}\n\n[Plano técnico estruturado para guiar sua resposta]:\n${planReply.slice(0, 1400)}`;
-    } else {
-      orchestrationSteps.push(
-        buildOperationalStepSummary({
-          agent: 'PLANNER',
-          roleLabel: 'Planejamento Técnico',
-          modelName: plannerSpec.name,
-          status: 'skipped',
-          durationMs: Date.now() - planStarted,
-          summary: 'Seguindo diretamente para execução principal.',
-        })
-      );
+  // Use Modular DAG Orchestrator Engine for complex multi-agent turns (when not inside Website/Game Forge chains)
+  if (taskClassification.strategy === 'multi-agent' && !isCodingForge && !params.signal?.aborted) {
+    const orchReport = await runMultiAgentOrchestration({
+      prompt: activeLast.enrichedContent,
+      mode: params.mode,
+      models: poolModels,
+      requestedModelId: primary.id,
+      requestedModelName: primary.name,
+      baseSystemInstruction: params.systemInstruction,
+      hasFileAttachments: activeLast.files.length > 0,
+      trackInTaskCenter: true,
+      signal: params.signal,
+    });
+    if (orchReport.ok && orchReport.finalOutput.trim()) {
+      const fbReason = orchReport.fallbackReason || visionFallbackNotice;
+      return {
+        ok: true,
+        text: orchReport.finalOutput,
+        usedModelId: orchReport.usedModelId,
+        usedModelName: orchReport.usedModelName,
+        requestedModelId: requestedRawId || primary.id,
+        requestedModelName: primary.name,
+        providerId: orchReport.providerId,
+        adapterId: orchReport.adapterId,
+        fallbackUsed: orchReport.fallbackUsed || Boolean(visionFallbackNotice) || resolvedViaAlias,
+        ...(fbReason ? { fallbackReason: fbReason } : {}),
+        orchestrationSteps: orchReport.steps,
+      };
+    }
+    if (params.signal?.aborted) {
+      return { ok: false, error: 'Execução cancelada pelo usuário.' };
     }
   }
+
+  const orchestrationSteps: OrchestrationStepSummary[] = [];
+  let effectiveSystemInstruction = params.systemInstruction;
 
   for (const candidate of maxCandidates) {
     if (params.signal?.aborted) break;
     const candidateStart = Date.now();
-    const text = await callSingleAiModel(
+    const callRes = await callSingleAiModel(
       candidate,
-      workingMessages,
+      effectiveMessages,
       effectiveSystemInstruction,
-      visionEnriched.primaryImageUrl,
+      candidate.supportsVision ? visionEnriched.primaryImageUrl : undefined,
       params.signal,
       isCodingForge ? 9500 : undefined,
       false,
-      params.conversationId
+      params.conversationId,
+      anyVisionTextExtracted
     );
-    if (!text || isBrokenAiResponse(text)) continue;
+    if (!callRes.ok || isBrokenAiResponse(callRes.text)) continue;
+    const text = callRes.text;
 
     if (skillResult.preferGameCodingChain) {
       let validCandidateText = isValidGameForgeResponse(text)
@@ -4660,7 +4547,7 @@ export async function runObitoTechChat(params: {
       const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
       if (reviewer && !params.signal?.aborted) {
         const revStart = Date.now();
-        const reviewReply = await callSingleAiModel(
+        const revCall = await callSingleAiModel(
           reviewer,
           [
             {
@@ -4678,7 +4565,7 @@ export async function runObitoTechChat(params: {
           false
         ).catch(() => null);
 
-        if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
+        if (revCall?.ok && /\bAPPROVED\b/i.test(revCall.text)) {
           attributionNote = ` · Revisado por ${reviewer.name}`;
           orchestrationSteps.push(
             buildOperationalStepSummary({
@@ -4690,19 +4577,28 @@ export async function runObitoTechChat(params: {
               summary: 'Sintaxe JS, loop de quadros e controles móveis aprovados.',
             })
           );
-        } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
+        } else if (revCall?.ok && /\bDEFECT:/i.test(revCall.text)) {
           continue;
         }
       }
+
+      const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
+      const fallbackReason =
+        candidate.id !== primary.id
+          ? `${primary.name} indisponível ou reprovado na validação Game Forge; alternado para ${candidate.name}.`
+          : visionFallbackNotice;
 
       return {
         ok: true,
         text: validCandidateText,
         usedModelId: candidate.id,
         usedModelName: `${candidate.name} · Game Forge${attributionNote}`,
-        requestedModelId: primary.id,
+        requestedModelId: requestedRawId || primary.id,
         requestedModelName: primary.name,
-        fallbackUsed: candidate.id !== primary.id,
+        providerId: callRes.providerId,
+        adapterId: callRes.adapterId,
+        fallbackUsed,
+        ...(fallbackReason ? { fallbackReason } : {}),
         orchestrationSteps,
       };
     }
@@ -4741,7 +4637,7 @@ export async function runObitoTechChat(params: {
       if (reviewer && !params.signal?.aborted) {
         const revStart = Date.now();
         const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
-        const reviewReply = await callSingleAiModel(
+        const revCall = await callSingleAiModel(
           reviewer,
           [
             {
@@ -4759,7 +4655,7 @@ export async function runObitoTechChat(params: {
           false
         ).catch(() => null);
 
-        if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
+        if (revCall?.ok && /\bAPPROVED\b/i.test(revCall.text)) {
           attributionNote = ` · Revisado por ${reviewer.name}`;
           orchestrationSteps.push(
             buildOperationalStepSummary({
@@ -4771,72 +4667,38 @@ export async function runObitoTechChat(params: {
               summary: 'Coerência de nicho, links e responsividade aprovados.',
             })
           );
-        } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
+        } else if (revCall?.ok && /\bDEFECT:/i.test(revCall.text)) {
           continue;
         }
       }
+
+      const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
+      const fallbackReason =
+        candidate.id !== primary.id
+          ? `${primary.name} indisponível ou reprovado na auditoria Web; alternado para ${candidate.name}.`
+          : visionFallbackNotice;
 
       return {
         ok: true,
         text: validCandidateText,
         usedModelId: candidate.id,
         usedModelName: `${candidate.name} · Site Builder${attributionNote}`,
-        requestedModelId: primary.id,
+        requestedModelId: requestedRawId || primary.id,
         requestedModelName: primary.name,
-        fallbackUsed: candidate.id !== primary.id,
+        providerId: callRes.providerId,
+        adapterId: callRes.adapterId,
+        fallbackUsed,
+        ...(fallbackReason ? { fallbackReason } : {}),
         orchestrationSteps,
       };
     }
 
-    if (taskClassification.strategy === 'multi-agent') {
-      orchestrationSteps.push(
-        buildOperationalStepSummary({
-          agent: 'ARCHITECT',
-          roleLabel: 'Síntese Principal',
-          modelName: candidate.name,
-          status: 'completed',
-          durationMs: Date.now() - candidateStart,
-          summary: 'Resposta técnica construída com base no plano.',
-        })
-      );
-
-      const verifierCandidate = maxCandidates.find((c) => c.id !== candidate.id);
-      if (verifierCandidate && !params.signal?.aborted) {
-        const verStart = Date.now();
-        const verReply = await callSingleAiModel(
-          verifierCandidate,
-          [
-            {
-              role: 'user',
-              rawContent: `Verifique rapidamente esta resposta ao pedido "${lastMsg.rawContent.slice(0, 320)}":\n\n${text.slice(0, 3200)}\n\nResponda APENAS "APPROVED" se consistente e segura, ou uma nota curta de correção objetiva (máx. 2 frases).`,
-              enrichedContent: `Verifique rapidamente esta resposta ao pedido "${lastMsg.rawContent.slice(0, 320)}":\n\n${text.slice(0, 3200)}\n\nResponda APENAS "APPROVED" se consistente e segura, ou uma nota curta de correção objetiva (máx. 2 frases).`,
-              images: [],
-              files: [],
-            },
-          ],
-          'Você é o agente VERIFIER. Seja breve e técnico.',
-          undefined,
-          params.signal,
-          4500,
-          true
-        ).catch(() => null);
-
-        if (verReply && !isBrokenAiResponse(verReply)) {
-          const isApproved = /\bAPPROVED\b/i.test(verReply);
-          orchestrationSteps.push(
-            buildOperationalStepSummary({
-              agent: 'VERIFIER',
-              roleLabel: 'Revisão Cruzada',
-              modelName: verifierCandidate.name,
-              status: 'completed',
-              durationMs: Date.now() - verStart,
-              summary: isApproved
-                ? 'Consistência e completude confirmadas.'
-                : verReply.slice(0, 180),
-            })
-          );
-        }
-      }
+    const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
+    let fallbackReason = visionFallbackNotice;
+    if (candidate.id !== primary.id) {
+      fallbackReason = `${primary.name} indisponível ou falhou; alternado automaticamente para ${candidate.name}.`;
+    } else if (resolvedViaAlias && aliasSource) {
+      fallbackReason = `Alias "${aliasSource}" resolvido para "${candidate.name}".`;
     }
 
     return {
@@ -4844,9 +4706,12 @@ export async function runObitoTechChat(params: {
       text,
       usedModelId: candidate.id,
       usedModelName: candidate.name,
-      requestedModelId: primary.id,
+      requestedModelId: requestedRawId || primary.id,
       requestedModelName: primary.name,
-      fallbackUsed: candidate.id !== primary.id,
+      providerId: callRes.providerId,
+      adapterId: callRes.adapterId,
+      fallbackUsed,
+      ...(fallbackReason ? { fallbackReason } : {}),
       ...(orchestrationSteps.length > 0 ? { orchestrationSteps } : {}),
     };
   }
@@ -4865,9 +4730,12 @@ export async function runObitoTechChat(params: {
       text: `Projeto web multi-arquivo construído com direção visual adaptada ao segmento${codingAssets.length ? ' e imagens verificadas' : ''}:\n\n${fencedOutput}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Website Forge',
-      requestedModelId: primary.id,
+      requestedModelId: requestedRawId || primary.id,
       requestedModelName: primary.name,
+      providerId: 'loid-deterministic-forge',
+      adapterId: 'website-forge-fallback',
       fallbackUsed: true,
+      fallbackReason: 'Modelos LLM indisponíveis ou fora do contrato; gerado via LOID Website Forge determinístico.',
       orchestrationSteps: [
         ...orchestrationSteps,
         buildOperationalStepSummary({
@@ -4892,9 +4760,12 @@ export async function runObitoTechChat(params: {
       text: `Jogo modular multi-arquivo gerado e otimizado pelo LOID Game Forge (${gameFiles.length} arquivos):\n\n${fencedGame}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Game Forge Modular',
-      requestedModelId: primary.id,
+      requestedModelId: requestedRawId || primary.id,
       requestedModelName: primary.name,
+      providerId: 'loid-deterministic-forge',
+      adapterId: 'game-forge-fallback',
       fallbackUsed: true,
+      fallbackReason: 'Modelos LLM indisponíveis; gerado via LOID Game Forge modular determinístico.',
       orchestrationSteps: [
         ...orchestrationSteps,
         buildOperationalStepSummary({

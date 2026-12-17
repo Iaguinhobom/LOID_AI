@@ -14,6 +14,15 @@ export interface SiteQaReport {
   issues: SiteQaIssue[];
   autoFixesApplied: string[];
   fixedHtml: string;
+  staticChecks: {
+    passed: boolean;
+    score: number;
+    checksRun: number;
+  };
+  runtimeBrowserQa: {
+    status: 'not_run' | 'passed' | 'failed';
+    reason: string;
+  };
 }
 
 export interface SiteVersionDiffSummary {
@@ -167,6 +176,43 @@ export function runSiteQaAudit(html: string, titleFallback = 'Site LOID AI'): Si
     issues,
     autoFixesApplied,
     fixedHtml: out,
+    staticChecks: {
+      passed,
+      score,
+      checksRun,
+    },
+    runtimeBrowserQa: {
+      status: 'not_run',
+      reason:
+        'Validação estrutural estática executada no servidor; renderização real em navegador não executada automaticamente neste ambiente.',
+    },
+  };
+}
+
+export function runSiteQaPatchCycle(
+  html: string,
+  titleFallback = 'Site LOID AI',
+  maxPasses = 2
+): {
+  initialReport: SiteQaReport;
+  finalReport: SiteQaReport;
+  iterations: number;
+} {
+  const initialReport = runSiteQaAudit(html, titleFallback);
+  let current = initialReport;
+  let iterations = 1;
+
+  while (iterations < Math.max(1, Math.min(3, maxPasses)) && current.autoFixesApplied.length > 0) {
+    const next = runSiteQaAudit(current.fixedHtml, titleFallback);
+    iterations++;
+    current = next;
+    if (next.autoFixesApplied.length === 0) break;
+  }
+
+  return {
+    initialReport,
+    finalReport: current,
+    iterations,
   };
 }
 

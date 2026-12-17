@@ -33,10 +33,31 @@ export interface WorkspaceFile {
   source?: 'user' | 'loid';
 }
 
+export type ExpandedAgentRole =
+  | 'PLANNER'
+  | 'RESEARCHER'
+  | 'ARCHITECT'
+  | 'DEVELOPER'
+  | 'FRONTEND_DEVELOPER'
+  | 'BACKEND_DEVELOPER'
+  | 'GAME_ENGINEER'
+  | 'DESIGNER'
+  | 'MEDIA_CREATOR'
+  | 'QA_ENGINEER'
+  | 'VERIFIER'
+  | 'SECURITY_REVIEWER'
+  | 'DOCUMENTATION_AGENT'
+  | 'SUPERVISOR';
+
 export interface OrchestrationStepSummary {
-  agent: 'PLANNER' | 'RESEARCHER' | 'ARCHITECT' | 'DEVELOPER' | 'DESIGNER' | 'VERIFIER' | 'SUPERVISOR';
+  agent: ExpandedAgentRole;
   roleLabel: string;
   modelName: string;
+  usedModelId?: string;
+  providerId?: string;
+  adapterId?: string;
+  fallbackUsed?: boolean;
+  fallbackReason?: string;
   status: 'completed' | 'skipped' | 'failed';
   durationMs: number;
   summary: string;
@@ -61,6 +82,9 @@ export interface ChatMessage {
   modelName?: string;
   requestedModelName?: string;
   fallbackUsed?: boolean;
+  fallbackReason?: string;
+  providerId?: string;
+  adapterId?: string;
   mode?: LoidModeId;
   orchestrationSteps?: OrchestrationStepSummary[];
   knowledgeCitations?: KnowledgeCitation[];
@@ -132,20 +156,59 @@ export type VoiceId =
   | 'austin'
   | 'pt';
 
-export type ModelAvailability = 'verified' | 'degraded' | 'unavailable' | 'unverified';
+export type ModelAvailability =
+  | 'configured'
+  | 'probing'
+  | 'verified'
+  | 'degraded'
+  | 'unavailable'
+  | 'unsupported'
+  | 'unverified';
+
 export type ModelTier = 'default' | 'fast' | 'reasoning' | 'code' | 'vision' | 'session' | 'private';
+
+export type ModelEntityKind =
+  | 'model'
+  | 'variant'
+  | 'alias'
+  | 'aggregator'
+  | 'agent-service'
+  | 'media-tool';
+
+export type CapabilityEvidence = 'measured' | 'catalog-declared' | 'inferred';
+
+export interface ModelCapabilitiesSpec {
+  inputModalities: Array<'text' | 'image' | 'file' | 'audio'>;
+  outputModalities: Array<'text' | 'json' | 'code' | 'image' | 'video' | 'audio'>;
+  streaming: boolean;
+  structuredOutput: boolean;
+  sessionMemory: boolean;
+  tools: boolean;
+  maxContextChars?: number;
+}
 
 export interface LoidModelOption {
   id: ModelId;
+  canonicalId?: string;
   name: string;
   model: string;
   badge: string;
   description: string;
   providerLabel?: string;
+  providerId?: string;
+  providerModelId?: string;
+  adapterId?: string;
+  entityKind?: ModelEntityKind;
+  aliasOf?: string;
+  variantOf?: string;
   origin?: 'neural' | 'core' | 'custom';
   tier?: ModelTier;
   availability?: ModelAvailability;
+  providerStatus?: ModelAvailability;
   availabilityReason?: string;
+  capabilityEvidence?: CapabilityEvidence;
+  capabilities?: ModelCapabilitiesSpec;
+  lastProbeLatencyMs?: number | null;
   supportsVision: boolean;
   supportsFileReading?: boolean;
   supportsReasoning?: boolean;
@@ -276,11 +339,21 @@ export interface EvalModelOutcome {
   modelName: string;
   usedModelId?: string;
   usedModelName?: string;
+  providerId?: string;
+  adapterId?: string;
   fallbackUsed: boolean;
+  fallbackReason?: string;
   latencyMs: number;
   status: 'ok' | 'error';
   output: string;
   error?: string;
+  rubricScore?: number;
+  rubricBreakdown?: {
+    completeness: number;
+    formatFidelity: number;
+    technicalSignals: number;
+    latencyScore: number;
+  };
 }
 
 export interface EvalRunRecord {
@@ -296,8 +369,18 @@ export interface WorkflowStepSpec {
   id: string;
   title: string;
   type: 'analyze' | 'summarize' | 'generate_file' | 'skill_task' | 'connector_action';
+  role?: ExpandedAgentRole;
   skillId?: string;
   connectorId?: string;
+  preferredModelId?: string;
+  fallbackPolicy?: 'strict' | 'compatible' | 'none';
+  requiredCapabilities?: {
+    vision?: boolean;
+    files?: boolean;
+    reasoning?: boolean;
+    code?: boolean;
+    structuredOutput?: boolean;
+  };
   requiresApproval: boolean;
   promptTemplate: string;
 }
@@ -315,6 +398,12 @@ export interface WorkflowRunStepState {
   title: string;
   type: WorkflowStepSpec['type'];
   status: 'pending' | 'running' | 'awaiting_approval' | 'completed' | 'failed' | 'cancelled';
+  usedModelId?: string;
+  usedModelName?: string;
+  providerId?: string;
+  adapterId?: string;
+  fallbackUsed?: boolean;
+  routingReason?: string;
   output?: string;
   error?: string;
   durationMs?: number;

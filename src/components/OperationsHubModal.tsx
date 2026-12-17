@@ -591,13 +591,19 @@ export function OperationsHubModal({
                           <div>
                             <div className="flex items-center justify-between gap-2">
                               <span className="truncate text-xs font-bold text-[#F3F2F4]">{out.modelName}</span>
-                              <span className="shrink-0 font-mono text-[10px] text-[#9693A0]">
-                                {out.latencyMs}ms
-                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px]">
+                                {typeof out.rubricScore === 'number' && (
+                                  <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[#E05267]">
+                                    {out.rubricScore}/100
+                                  </span>
+                                )}
+                                <span className="text-[#9693A0]">{out.latencyMs}ms</span>
+                              </div>
                             </div>
                             {out.fallbackUsed && (
                               <p className="mt-0.5 text-[10px] text-amber-300">
-                                Fallback aplicado → {out.usedModelName}
+                                Alternado → {out.usedModelName}
+                                {out.fallbackReason ? ` (${out.fallbackReason})` : ''}
                               </p>
                             )}
                             <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-[#D8D8E0]">
@@ -853,10 +859,16 @@ export function OperationsHubModal({
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[#F3F2F4]">{st.title}</span>
                           <span className="font-mono text-[10px] text-[#9693A0]">
+                            {st.usedModelName ? `${st.usedModelName} · ` : ''}
                             {st.status}
                             {st.durationMs ? ` · ${st.durationMs}ms` : ''}
                           </span>
                         </div>
+                        {st.routingReason && (
+                          <p className="mt-0.5 text-[10px] text-[#9693A0]">
+                            Roteamento: {st.routingReason}
+                          </p>
+                        )}
                         {st.output && (
                           <p className="mt-1 whitespace-pre-wrap text-[#D8D8E0] line-clamp-4">{st.output}</p>
                         )}

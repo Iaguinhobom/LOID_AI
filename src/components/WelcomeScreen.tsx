@@ -84,7 +84,8 @@ export function WelcomeScreen({
   const cleanName = userName?.trim();
   const greeting = getGreetingForHour();
   const sortedModels = [...models].sort((a, b) => {
-    const rank = (av?: string) => (av === 'verified' ? 0 : av === 'degraded' ? 1 : av === 'unverified' ? 2 : 3);
+    const rank = (av?: string) =>
+      av === 'verified' ? 0 : av === 'configured' ? 1 : av === 'degraded' ? 2 : av === 'unverified' ? 3 : 4;
     return rank(a.availability) - rank(b.availability);
   });
   const featuredModels = sortedModels.slice(0, 6);
@@ -327,7 +328,7 @@ export function WelcomeScreen({
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-[#D8D8E0]">Modelos disponíveis</h2>
             <span className="text-[11px] tabular-nums text-[#9693A0]">
-              {models.length} motores ativos
+              {models.length} motores catalogados
             </span>
           </div>
 
@@ -354,9 +355,11 @@ export function WelcomeScreen({
                             className={`h-2 w-2 shrink-0 rounded-full ${
                               m.availability === 'verified'
                                 ? 'bg-emerald-400'
-                                : m.availability === 'degraded'
-                                  ? 'bg-amber-400'
-                                  : 'bg-rose-400/75'
+                                : m.availability === 'configured' || m.availability === 'unverified' || m.availability === 'probing'
+                                  ? 'bg-sky-400/75'
+                                  : m.availability === 'degraded'
+                                    ? 'bg-amber-400'
+                                    : 'bg-rose-400/75'
                             }`}
                           />
                         )}

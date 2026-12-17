@@ -74,6 +74,31 @@ import {
   type OAuthProviderId,
 } from './connectorVault';
 import { SKILL_REGISTRY } from './intelligenceCore';
+import { probeRegisteredModel } from './modelRegistry';
+import { getOrchestratorCapabilitiesSummary } from './orchestrator/orchestratorService';
+import { getSystemObservabilityReport } from './observabilityService';
+import {
+  EVAL_PROMPT_PRESETS,
+  getEvalLeaderboardByCategory,
+  listEvalHistory,
+  runParallelModelEvaluation,
+  voteEvalRun,
+} from './evalLabService';
+import {
+  cancelTaskRecord,
+  createTaskRecord,
+  deleteTaskRecord,
+  listUnifiedTasks,
+  updateTaskRecord,
+} from './taskCenterService';
+import {
+  approveWorkflowRun,
+  cancelWorkflowRun,
+  createCustomWorkflow,
+  listWorkflowRuns,
+  listWorkflows,
+  startWorkflowRun,
+} from './workflowEngine';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -568,6 +593,33 @@ export default {
       });
     }
 
+    if (
+      pathname.startsWith('/api/models/') &&
+      pathname.endsWith('/probe') &&
+      request.method === 'POST'
+    ) {
+      const rawId = pathname.slice('/api/models/'.length, -'/probe'.length);
+      const modelId = decodeURIComponent(rawId).trim();
+      if (!modelId) {
+        return jsonResponse({ ok: false, error: 'modelId obrigatório.' }, 400);
+      }
+      const probe = await probeRegisteredModel(modelId, getAllAvailableModels(env.PROVIDERS_JSON));
+      if (!probe.ok) {
+        return jsonResponse(
+          { ok: false, code: probe.code, error: probe.error },
+          probe.code === 'MODEL_NOT_FOUND' ? 404 : 400
+        );
+      }
+      return jsonResponse({ ok: true, probe });
+    }
+
+    if (pathname === '/api/orchestrator/capabilities' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        ...getOrchestratorCapabilitiesSummary(),
+      });
+    }
+
     if (pathname === '/api/sora/generate' && request.method === 'POST') {
       const body = await readJsonBody<{ prompt?: string; mode?: 'sora' | 'video' }>(request);
       const store = createWorkerSoraStore(env);
@@ -954,6 +1006,137 @@ export default {
       return jsonResponse({ ok: true, skills: SKILL_REGISTRY });
     }
 
+    if (pathname === '/api/observability' && request.method === 'GET') {
+      const storageMeta = getWorkerStorageMeta(env);
+      const report = await getSystemObservabilityReport({
+        forceRefresh: url.searchParams.get('refresh') === '1',
+        storageBackend: storageMeta.storageBackend,
+        storageDurable: storageMeta.durable,
+        firebaseConfigured: true,
+      });
+      return jsonResponse({ ok: true, report });
+    }
+
+    if (pathname === '/api/eval/history' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        presets: EVAL_PROMPT_PRESETS,
+        runs: listEvalHistory(),
+        leaderboard: getEvalLeaderboardByCategory(),
+      });
+    }
+
+    if (pathname === '/api/eval/leaderboard' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        leaderboard: getEvalLeaderboardByCategory(),
+      });
+    }
+
+    if (pathname === '/api/eval/run' && request.method === 'POST') {
+      const body = await readJsonBody<{ category?: string; prompt?: string; modelIds?: string[] }>(request);
+      const task = createTaskRecord({
+        kind: 'eval',
+        title: `Eval Comparativo (${Array.isArray(body?.modelIds) ? body?.modelIds.length : 3} modelos)`,
+        stageLabel: 'Executando comparação em paralelo',
+        cancellable: true,
+      });
+      const result = await runParallelModelEvaluation({
+        category: body?.category,
+        prompt: body?.prompt || '',
+        modelIds: body?.modelIds,
+      });
+      if (!result.ok) {
+        updateTaskRecord(task.id, { status: 'failed', stageLabel: 'Erro no Eval', error: result.error, cancellable: false });
+        return jsonResponse({ ok: false, error: result.error }, 400);
+      }
+      updateTaskRecord(task.id, { status: 'completed', stageLabel: 'Comparação concluída', cancellable: false });
+      return jsonResponse({ ok: true, run: result.run });
+    }
+
+    if (pathname === '/api/eval/vote' && request.method === 'POST') {
+      const body = await readJsonBody<{ runId?: string; preferredModelId?: string }>(request);
+      const updated = voteEvalRun(String(body?.runId || ''), String(body?.preferredModelId || ''));
+      if (!updated) {
+        return jsonResponse({ ok: false, error: 'Execução de avaliação não encontrada.' }, 404);
+      }
+      return jsonResponse({ ok: true, run: updated });
+    }
+
+    if (pathname === '/api/tasks' && request.method === 'GET') {
+      const store = createWorkerSoraStore(env);
+      const tasks = await listUnifiedTasks(store);
+      return jsonResponse({ ok: true, tasks });
+    }
+
+    if (pathname.startsWith('/api/tasks/') && pathname.endsWith('/cancel') && request.method === 'POST') {
+      const id = decodeURIComponent(pathname.slice('/api/tasks/'.length, -'/cancel'.length)).trim();
+      if (!id) return jsonResponse({ ok: false, error: 'ID obrigatório.' }, 400);
+      if (id.startsWith('wfrun_')) cancelWorkflowRun(id);
+      const task = cancelTaskRecord(id);
+      return jsonResponse({ ok: true, task });
+    }
+
+    if (pathname.startsWith('/api/tasks/') && request.method === 'DELETE') {
+      const id = decodeURIComponent(pathname.slice('/api/tasks/'.length)).trim();
+      return jsonResponse({ ok: id ? deleteTaskRecord(id) : false });
+    }
+
+    if (pathname === '/api/workflows' && request.method === 'GET') {
+      return jsonResponse({
+        ok: true,
+        workflows: listWorkflows(),
+        runs: listWorkflowRuns(),
+      });
+    }
+
+    if (pathname === '/api/workflows' && request.method === 'POST') {
+      const body = await readJsonBody<{ name?: string; description?: string; steps?: Array<Record<string, unknown>> }>(request);
+      const created = createCustomWorkflow({
+        name: String(body?.name || ''),
+        description: body?.description,
+        steps: Array.isArray(body?.steps) ? (body.steps as never) : [],
+      });
+      if (!created.ok) return jsonResponse({ ok: false, error: created.error }, 400);
+      return jsonResponse({ ok: true, workflow: created.workflow });
+    }
+
+    if (pathname === '/api/workflows/run' && request.method === 'POST') {
+      const body = await readJsonBody<{ workflowId?: string; inputText?: string; connectorOverride?: string }>(request);
+      const vault = getExistingVaultSession(request.headers.get('cookie') || undefined);
+      const result = await startWorkflowRun({
+        workflowId: String(body?.workflowId || ''),
+        inputText: String(body?.inputText || ''),
+        connectorOverride: body?.connectorOverride,
+        vaultSessionId: vault?.sessionId,
+      });
+      if (!result.ok) return jsonResponse({ ok: false, error: result.error }, result.status);
+      return jsonResponse({ ok: true, run: result.run });
+    }
+
+    if (
+      pathname.startsWith('/api/workflows/runs/') &&
+      pathname.endsWith('/approve') &&
+      request.method === 'POST'
+    ) {
+      const runId = decodeURIComponent(pathname.slice('/api/workflows/runs/'.length, -'/approve'.length)).trim();
+      const vault = getExistingVaultSession(request.headers.get('cookie') || undefined);
+      const result = await approveWorkflowRun(runId, vault?.sessionId);
+      if (!result.ok) return jsonResponse({ ok: false, error: result.error }, result.status);
+      return jsonResponse({ ok: true, run: result.run });
+    }
+
+    if (
+      pathname.startsWith('/api/workflows/runs/') &&
+      pathname.endsWith('/cancel') &&
+      request.method === 'POST'
+    ) {
+      const runId = decodeURIComponent(pathname.slice('/api/workflows/runs/'.length, -'/cancel'.length)).trim();
+      const cancelled = cancelWorkflowRun(runId);
+      if (!cancelled) return jsonResponse({ ok: false, error: 'Execução não encontrada.' }, 404);
+      return jsonResponse({ ok: true, run: cancelled });
+    }
+
     if (
       (pathname === '/api/catalog' || pathname === '/api/obitotech/catalog') &&
       request.method === 'GET'
@@ -1323,7 +1506,10 @@ export default {
           modelName: result.usedModelName,
           requestedModel: result.requestedModelId,
           requestedModelName: result.requestedModelName,
+          providerId: result.providerId,
+          adapterId: result.adapterId,
           fallbackUsed: result.fallbackUsed,
+          ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
           orchestrationSteps: result.orchestrationSteps || [],
           content: result.text,
           usage: null,
@@ -1348,7 +1534,10 @@ export default {
           modelName: result.usedModelName,
           requestedModel: result.requestedModelId,
           requestedModelName: result.requestedModelName,
+          providerId: result.providerId,
+          adapterId: result.adapterId,
           fallbackUsed: result.fallbackUsed,
+          ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
           orchestrationSteps: result.orchestrationSteps || [],
         })}\n\n`,
       ].join('');

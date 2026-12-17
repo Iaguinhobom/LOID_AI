@@ -1,35 +1,63 @@
 import {
   BUILTIN_AI_MODELS,
+  MODEL_ALIAS_TARGETS,
   OBITOTECH_BASE_URL,
   OMEGATECH_BASE_URL,
   type BuiltinAiModelSpec,
 } from './apisConfig';
+import {
+  findAdapterForModel,
+  probeModelAdapterHealth,
+  type AdapterModelTarget,
+} from './modelAdapters';
+import type {
+  CapabilityEvidence,
+  ModelAvailability,
+  ModelCapabilitiesSpec,
+  ModelEntityKind,
+  ModelTier,
+} from '../src/types/chat';
 
-export type ModelAvailability = 'verified' | 'degraded' | 'unavailable' | 'unverified';
-export type ModelTier = 'default' | 'fast' | 'reasoning' | 'code' | 'vision' | 'session' | 'private';
+export type { ModelAvailability, ModelTier, ModelEntityKind, CapabilityEvidence, ModelCapabilitiesSpec };
 
 export interface RegisteredAiModel {
   id: string;
+  canonicalId: string;
   name: string;
   model: string;
   badge: string;
   description: string;
   providerLabel: string;
+  providerId: string;
+  providerModelId?: string;
+  adapterId: string;
+  entityKind: ModelEntityKind;
+  aliasOf?: string;
+  variantOf?: string;
   origin: 'neural' | 'core' | 'custom';
   supportsVision: boolean;
   supportsFileReading: boolean;
   supportsReasoning: boolean;
   supportsSessionMemory: boolean;
+  supportsStructuredOutput?: boolean;
+  supportsTools?: boolean;
+  capabilityEvidence: CapabilityEvidence;
+  capabilities: ModelCapabilitiesSpec;
   tier: ModelTier;
   availability: ModelAvailability;
+  providerStatus: ModelAvailability;
   availabilityReason: string;
   source: 'builtin' | 'custom';
   endpoint?: string;
-  kind?: BuiltinAiModelSpec['kind'] | 'omega-action-session' | 'custom';
+  kind?: BuiltinAiModelSpec['kind'] | 'custom';
   queryParam?: string;
   systemParam?: string;
   extraParams?: Record<string, string>;
+  preferFallbackFirst?: boolean;
+  fallbackGetEndpoint?: string;
+  fallbackQueryParam?: string;
   lastCheckedAt: number;
+  lastProbeLatencyMs?: number | null;
 }
 
 export interface MediaToolSpec {
@@ -52,6 +80,7 @@ export interface DynamicRegistrySnapshot {
     coreReason?: string;
     discoveredChatModelsCount: number;
     verifiedCount: number;
+    configuredCount: number;
     refreshedAt: number;
   };
 }
@@ -67,27 +96,21 @@ interface DiscoveryCacheState {
   refreshedAt: number;
 }
 
+interface MeasuredProbeEntry {
+  availability: ModelAvailability;
+  reason: string;
+  latencyMs: number;
+  checkedAt: number;
+}
+
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
+const PROBE_TTL_MS = 15 * 60 * 1000;
+
 let discoveryCache: DiscoveryCacheState | null = null;
 let inflightDiscovery: Promise<DiscoveryCacheState> | null = null;
+const measuredProbeStore = new Map<string, MeasuredProbeEntry>();
 
-// Static verified status for known ObitoTech routes until dynamic verification refines them
-const STATIC_VERIFIED_NEURAL_IDS = new Set([
-  'gpt-5.4-mini',
-  'claude-haiku-5-5',
-  'qwen3.8-27b',
-  'qwen-coder',
-  'gpt-oss-120b',
-  'gpt-oss-20b',
-  'compound',
-  'ai-chat-unified',
-  'warmgpt-normal',
-  'warmgpt-concise',
-  'warmgpt-detailed',
-  'warmgpt-creative',
-]);
-
-const STATIC_DEGRADED_NEURAL_IDS = new Set([
+const STATIC_INTERMITTENT_NEURAL_IDS = new Set([
   'gpt-6-luna',
   'mistral-small-2603',
   'tinfoil/gpt-oss-120b',
@@ -118,6 +141,120 @@ function humanizeDiscoveredModelName(rawId: string, familyPrefix: string): strin
   return familyPrefix ? `${formatted} (${familyPrefix})` : formatted;
 }
 
+export function buildCapabilitiesSpec(spec: {
+  supportsVision: boolean;
+  supportsFileReading?: boolean;
+  supportsSessionMemory?: boolean;
+  supportsStructuredOutput?: boolean;
+  supportsStreaming?: boolean;
+  supportsTools?: boolean;
+  maxContextChars?: number;
+}): ModelCapabilitiesSpec {
+  const inputModalities: ModelCapabilitiesSpec['inputModalities'] = ['text'];
+  if (spec.supportsVision) inputModalities.push('image');
+  if (spec.supportsFileReading !== false) inputModalities.push('file');
+
+  return {
+    inputModalities,
+    outputModalities: ['text', 'code', ...(spec.supportsStructuredOutput ? (['json'] as const) : [])],
+    streaming: Boolean(spec.supportsStreaming),
+    structuredOutput: Boolean(spec.supportsStructuredOutput),
+    sessionMemory: Boolean(spec.supportsSessionMemory),
+    tools: Boolean(spec.supportsTools),
+    maxContextChars: spec.maxContextChars ?? 6000,
+  };
+}
+
+export function toRegisteredFromBuiltin(
+  spec: BuiltinAiModelSpec,
+  availability: ModelAvailability,
+  providerStatus: ModelAvailability,
+  availabilityReason: string,
+  capabilityEvidence: CapabilityEvidence,
+  lastCheckedAt: number,
+  lastProbeLatencyMs: number | null = null
+): RegisteredAiModel {
+  return {
+    id: spec.id,
+    canonicalId: spec.canonicalId || `${spec.providerId || spec.origin || 'loid'}:${spec.model}`,
+    name: spec.name,
+    model: spec.model,
+    badge: spec.badge,
+    description: spec.description,
+    providerLabel: spec.providerLabel,
+    providerId: spec.providerId || (spec.origin === 'core' ? 'omegatech-core' : 'obitotech-neural'),
+    providerModelId: spec.model,
+    adapterId: spec.adapterId || spec.kind,
+    entityKind: spec.entityKind || 'model',
+    aliasOf: spec.aliasOf,
+    variantOf: spec.variantOf,
+    origin: spec.origin || 'neural',
+    supportsVision: spec.supportsVision,
+    supportsFileReading: spec.supportsFileReading,
+    supportsReasoning: Boolean(spec.supportsReasoning),
+    supportsSessionMemory: Boolean(spec.supportsSessionMemory),
+    supportsStructuredOutput: spec.supportsStructuredOutput,
+    supportsTools: spec.supportsTools,
+    capabilityEvidence,
+    capabilities: buildCapabilitiesSpec(spec),
+    tier: spec.tier || 'default',
+    availability,
+    providerStatus,
+    availabilityReason,
+    source: 'builtin',
+    endpoint: spec.endpoint,
+    kind: spec.kind,
+    queryParam: spec.queryParam,
+    systemParam: spec.systemParam,
+    extraParams: spec.extraParams,
+    preferFallbackFirst: spec.preferFallbackFirst,
+    fallbackGetEndpoint: spec.fallbackGetEndpoint,
+    fallbackQueryParam: spec.fallbackQueryParam,
+    lastCheckedAt,
+    lastProbeLatencyMs,
+  };
+}
+
+export function recordMeasuredModelOutcome(
+  modelId: string,
+  outcome: { ok: boolean; latencyMs: number; reason?: string; degraded?: boolean }
+): void {
+  const key = modelId.trim();
+  if (!key) return;
+  const now = Date.now();
+  const latencyMs = Math.max(0, Math.round(outcome.latencyMs));
+  const availability: ModelAvailability = !outcome.ok
+    ? 'unavailable'
+    : outcome.degraded || latencyMs > 5500
+      ? 'degraded'
+      : 'verified';
+  const reason =
+    outcome.reason ||
+    (availability === 'verified'
+      ? `Resposta medida ao vivo (${latencyMs}ms).`
+      : availability === 'degraded'
+        ? `Respondendo com latência/degradação (${latencyMs}ms).`
+        : 'Falha medida na última tentativa.');
+  measuredProbeStore.set(key, {
+    availability,
+    reason,
+    latencyMs,
+    checkedAt: now,
+  });
+}
+
+export function clearMeasuredProbeStore(): void {
+  measuredProbeStore.clear();
+  discoveryCache = null;
+}
+
+export function getMeasuredProbeEntry(modelId: string): MeasuredProbeEntry | null {
+  const entry = measuredProbeStore.get(modelId);
+  if (!entry) return null;
+  if (Date.now() - entry.checkedAt > PROBE_TTL_MS) return null;
+  return entry;
+}
+
 async function probeJsonQuick(
   url: string,
   timeoutMs = 3200
@@ -145,7 +282,9 @@ async function probeJsonQuick(
   }
 }
 
-function extractModelIdsFromDiscoveryPayload(payload: unknown): Array<{ id: string; name?: string; endpoint?: string }> {
+function extractModelIdsFromDiscoveryPayload(
+  payload: unknown
+): Array<{ id: string; name?: string; endpoint?: string }> {
   if (!payload || typeof payload !== 'object') return [];
   const obj = payload as Record<string, unknown>;
   const r = obj.result && typeof obj.result === 'object' ? (obj.result as Record<string, unknown>) : null;
@@ -169,7 +308,6 @@ function extractModelIdsFromDiscoveryPayload(payload: unknown): Array<{ id: stri
         const rec = item as Record<string, unknown>;
         const id = String(rec.id || rec.model || rec.name || '').trim();
         if (!id) continue;
-        // Skip non-chat utilities (guard, whisper, tts, image/video tools)
         const task = String(rec.task || rec.type || '').toLowerCase();
         if (
           /whisper|orpheus|prompt-guard|speech-to-text|text-to-speech|image|video|moderation/i.test(
@@ -249,25 +387,44 @@ export async function runDynamicModelDiscovery(forceRefresh = false): Promise<Di
         if (seenDiscovered.has(regId)) continue;
         seenDiscovered.add(regId);
         const tier = inferTierFromModelId(item.id);
+        const measured = getMeasuredProbeEntry(regId);
         discoveredCoreModels.push({
           id: regId,
+          canonicalId: `omegatech-core:${entry.sourceName.toLowerCase()}:${item.id}`,
           name: item.name || humanizeDiscoveredModelName(item.id, entry.sourceName),
           model: item.id,
           badge: entry.sourceName,
-          description: `Modelo real descoberto dinamicamente via catálogo ${entry.sourceName}.`,
+          description: `Modelo descoberto no catálogo ${entry.sourceName} com contrato action=chat.`,
           providerLabel: `LOID · Core ${entry.sourceName}`,
+          providerId: 'omegatech-core',
+          providerModelId: item.id,
+          adapterId: 'omega-action-session',
+          entityKind: 'model',
           origin: 'core',
           supportsVision: tier === 'vision',
           supportsFileReading: true,
           supportsReasoning: tier === 'reasoning',
-          supportsSessionMemory: entry.sourceName === 'MiMo' || entry.sourceName === 'Secret' || entry.sourceName === 'ChatDay',
+          supportsSessionMemory:
+            entry.sourceName === 'MiMo' || entry.sourceName === 'Secret' || entry.sourceName === 'ChatDay',
+          capabilityEvidence: measured ? 'measured' : 'catalog-declared',
+          capabilities: buildCapabilitiesSpec({
+            supportsVision: tier === 'vision',
+            supportsFileReading: true,
+            supportsSessionMemory:
+              entry.sourceName === 'MiMo' || entry.sourceName === 'Secret' || entry.sourceName === 'ChatDay',
+          }),
           tier,
-          availability: 'verified',
-          availabilityReason: 'Catálogo ativo e verificado.',
+          // NEVER mark unprobed discovery catalog items as "verified"!
+          availability: measured ? measured.availability : 'configured',
+          providerStatus: 'verified',
+          availabilityReason: measured
+            ? measured.reason
+            : `Listagem ${entry.sourceName} ativa; aguardando medição em execução real.`,
           source: 'builtin',
           endpoint: entry.endpoint,
           kind: entry.kind,
-          lastCheckedAt: Date.now(),
+          lastCheckedAt: measured?.checkedAt || Date.now(),
+          lastProbeLatencyMs: measured?.latencyMs ?? null,
         });
       }
     }
@@ -303,40 +460,41 @@ export function getStaticModelAvailability(spec: BuiltinAiModelSpec): {
   availability: ModelAvailability;
   reason: string;
 } {
+  const measured = getMeasuredProbeEntry(spec.id);
+  if (measured) {
+    return { availability: measured.availability, reason: measured.reason };
+  }
+
   if (spec.origin === 'core') {
     if (discoveryCache) {
       return discoveryCache.coreOnline
-        ? { availability: 'verified', reason: 'Provedor Core online.' }
+        ? {
+            availability: 'unverified',
+            reason: 'Provedor Core online; modelo aguardando medição ao vivo.',
+          }
         : {
             availability: 'unavailable',
             reason:
               discoveryCache.coreReason ||
-              'Provedor Core indisponível na origem; failover Neural automático ativo.',
+              'Provedor Core indisponível na origem; failover compatível ativo.',
           };
     }
     return {
       availability: 'unverified',
-      reason: 'Verificação em andamento (com failover automático ativo).',
+      reason: 'Configurado no catálogo Core; aguardando verificação ao vivo.',
     };
   }
 
-  if (STATIC_VERIFIED_NEURAL_IDS.has(spec.id)) {
-    return {
-      availability: 'verified',
-      reason: 'Rota ativa e verificada sem chave.',
-    };
-  }
-
-  if (STATIC_DEGRADED_NEURAL_IDS.has(spec.id)) {
+  if (STATIC_INTERMITTENT_NEURAL_IDS.has(spec.id)) {
     return {
       availability: 'degraded',
-      reason: 'Provedor externo instável/lento; failover para modelo ativo habilitado.',
+      reason: 'Rota upstream historicamente intermitente; failover explícito habilitado.',
     };
   }
 
   return {
     availability: 'unverified',
-    reason: 'Motor registrado no catálogo Neural.',
+    reason: 'Configurado no catálogo Neural; aguardando medição ao vivo.',
   };
 }
 
@@ -349,8 +507,8 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Geração de vídeos cinematográficos por prompt com gerenciamento automático de tarefa no servidor.',
       origin: 'neural',
       endpoint: '/ai/sora',
-      availability: 'verified',
-      availabilityReason: 'Rota Sora AI ativa via servidor LOID com fila assíncrona segura.',
+      availability: 'configured',
+      availabilityReason: 'Rota Sora AI configurada via servidor LOID com fila assíncrona segura.',
     },
     {
       id: 'ai-video',
@@ -359,8 +517,8 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Gerador de vídeo texto-para-MP4 multi-servidor com animação de imagens.',
       origin: 'neural',
       endpoint: '/ai/video',
-      availability: 'verified',
-      availabilityReason: 'Rota AI Video ativa.',
+      availability: 'configured',
+      availabilityReason: 'Rota AI Video configurada.',
     },
     {
       id: 'nano-banana',
@@ -369,10 +527,10 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Geração de imagens em alta definição com failover automático para AI Imagine.',
       origin: 'core',
       endpoint: '/api/ai/nano-banana-pro',
-      availability: coreOnline ? 'verified' : 'degraded',
+      availability: coreOnline ? 'configured' : 'degraded',
       availabilityReason: coreOnline
-        ? 'Nano Banana Pro ativo.'
-        : 'Core indisponível na origem; geração usa failover automático de imagem.',
+        ? 'Nano Banana Pro configurado no Core.'
+        : 'Core indisponível na origem; geração usa failover explícito para AI Imagine.',
     },
     {
       id: 'ai-imagine',
@@ -381,8 +539,8 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Criação de ilustrações e fotos artísticas diretamente pela rota Neural.',
       origin: 'neural',
       endpoint: '/ai/imagine',
-      availability: 'verified',
-      availabilityReason: 'Rota Neural de imagem ativa.',
+      availability: 'configured',
+      availabilityReason: 'Rota Neural de imagem configurada.',
     },
     {
       id: 'veo3-video',
@@ -391,7 +549,7 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Geração de vídeos curtos MP4 via Veo.',
       origin: 'core',
       endpoint: '/api/ai/veo3',
-      availability: coreOnline ? 'verified' : 'unavailable',
+      availability: coreOnline ? 'configured' : 'unavailable',
       availabilityReason: coreOnline
         ? 'Veo Core disponível.'
         : 'Provedor Core indisponível na origem; use Sora AI como motor principal.',
@@ -403,8 +561,8 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Transcrição de áudio e fala para texto.',
       origin: 'neural',
       endpoint: '/ai/whisper',
-      availability: 'verified',
-      availabilityReason: 'Transcrição ativa.',
+      availability: 'configured',
+      availabilityReason: 'Transcrição configurada.',
     },
     {
       id: 'orpheus-tts',
@@ -413,8 +571,8 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
       description: 'Síntese de voz masculina e em português brasileiro.',
       origin: 'neural',
       endpoint: '/ai/tts',
-      availability: 'verified',
-      availabilityReason: 'TTS Neural ativo.',
+      availability: 'configured',
+      availabilityReason: 'TTS Neural configurado.',
     },
   ];
 }
@@ -422,67 +580,69 @@ export function buildMediaToolsInventory(coreOnline = false): MediaToolSpec[] {
 export async function getUnifiedModelsSnapshot(options: {
   customModels: RegisteredAiModel[];
   forceRefresh?: boolean;
-  includeUnverifiedStatic?: boolean;
 }): Promise<DynamicRegistrySnapshot> {
   const disc = await runDynamicModelDiscovery(Boolean(options.forceRefresh)).catch(() => null);
   const refreshedAt = disc?.refreshedAt || Date.now();
   const coreOnline = Boolean(disc?.coreOnline);
+  const neuralOnline = disc ? disc.neuralOnline : true;
 
   const chatSpecs = BUILTIN_AI_MODELS.filter(
     (m) => m.kind !== 'imagine' && m.kind !== 'video'
   );
 
   const builtinChat: RegisteredAiModel[] = chatSpecs.map((spec) => {
+    const measured = getMeasuredProbeEntry(spec.id);
+    const providerStatus: ModelAvailability =
+      spec.origin === 'core'
+        ? disc
+          ? disc.coreOnline
+            ? 'verified'
+            : 'unavailable'
+          : 'unverified'
+        : disc
+          ? disc.neuralOnline
+            ? 'verified'
+            : 'degraded'
+          : 'unverified';
+
     let availability: ModelAvailability;
     let availabilityReason: string;
+    let capabilityEvidence: CapabilityEvidence = spec.capabilityEvidence || 'catalog-declared';
 
-    if (spec.origin === 'core') {
-      if (disc) {
-        availability = disc.coreOnline ? 'verified' : 'unavailable';
-        availabilityReason = disc.coreOnline
-          ? 'Provedor Core online e respondendo.'
-          : disc.coreReason || 'Provedor Core bloqueado na origem (CF 1000).';
+    if (measured) {
+      availability = measured.availability;
+      availabilityReason = measured.reason;
+      capabilityEvidence = 'measured';
+    } else if (spec.origin === 'core') {
+      if (disc && !disc.coreOnline) {
+        availability = 'unavailable';
+        availabilityReason = disc.coreReason || 'Provedor Core bloqueado ou offline na origem.';
       } else {
-        availability = 'unverified';
-        availabilityReason = 'Status do provedor Core aguardando verificação.';
+        availability = 'configured';
+        availabilityReason = 'Configurado no catálogo Core; aguardando medição em execução.';
       }
-    } else if (STATIC_VERIFIED_NEURAL_IDS.has(spec.id)) {
-      availability = 'verified';
-      availabilityReason = 'Verificado ao vivo · responde direto sem chave.';
-    } else if (STATIC_DEGRADED_NEURAL_IDS.has(spec.id)) {
+    } else if (STATIC_INTERMITTENT_NEURAL_IDS.has(spec.id)) {
       availability = 'degraded';
-      availabilityReason = 'Fonte upstream intermitente; failover para motor ativo habilitado.';
+      availabilityReason = 'Fonte upstream intermitente; fallback compatível habilitado.';
+    } else if (disc && (disc.obitoLiveModels.has(spec.model) || disc.duckLiveModels.has(spec.model))) {
+      availability = 'configured';
+      availabilityReason = 'Listado no catálogo Neural ativo; aguardando primeira medição real.';
     } else {
-      availability = 'unverified';
-      availabilityReason = 'Registrado no catálogo Neural.';
+      availability = 'configured';
+      availabilityReason = 'Configurado no catálogo Neural; aguardando primeira medição real.';
     }
 
-    return {
-      id: spec.id,
-      name: spec.name,
-      model: spec.model,
-      badge: spec.badge,
-      description: spec.description,
-      providerLabel: spec.providerLabel,
-      origin: spec.origin || 'neural',
-      supportsVision: spec.supportsVision,
-      supportsFileReading: spec.supportsFileReading,
-      supportsReasoning: Boolean(spec.supportsReasoning),
-      supportsSessionMemory: Boolean(spec.supportsSessionMemory),
-      tier: spec.tier || 'default',
+    return toRegisteredFromBuiltin(
+      spec,
       availability,
+      providerStatus,
       availabilityReason,
-      source: 'builtin',
-      endpoint: spec.endpoint,
-      kind: spec.kind,
-      queryParam: spec.queryParam,
-      systemParam: spec.systemParam,
-      extraParams: spec.extraParams,
-      lastCheckedAt: refreshedAt,
-    };
+      capabilityEvidence,
+      measured?.checkedAt || refreshedAt,
+      measured?.latencyMs ?? null
+    );
   });
 
-  // Add any newly discovered Core models (if Core is online) or ObitoTech models not yet listed
   const existingModelIds = new Set(builtinChat.map((m) => m.id));
   const extraDiscovered: RegisteredAiModel[] = [];
 
@@ -495,32 +655,197 @@ export async function getUnifiedModelsSnapshot(options: {
     }
   }
 
-  // Sort: verified Neural first -> degraded -> custom -> unavailable Core at bottom
+  const normalizedCustom: RegisteredAiModel[] = options.customModels.map((cm) => {
+    const measured = getMeasuredProbeEntry(cm.id);
+    return {
+      ...cm,
+      availability: measured ? measured.availability : cm.availability === 'verified' ? 'configured' : cm.availability,
+      availabilityReason: measured ? measured.reason : cm.availabilityReason || 'Provedor personalizado configurado no cofre.',
+      capabilityEvidence: measured ? 'measured' : cm.capabilityEvidence || 'catalog-declared',
+      lastProbeLatencyMs: measured?.latencyMs ?? cm.lastProbeLatencyMs ?? null,
+    };
+  });
+
   const rankOrder: Record<ModelAvailability, number> = {
     verified: 0,
-    degraded: 1,
-    unverified: 2,
-    unavailable: 3,
+    configured: 1,
+    probing: 2,
+    unverified: 3,
+    degraded: 4,
+    unavailable: 5,
+    unsupported: 6,
   };
 
-  const combined = [...builtinChat, ...extraDiscovered, ...options.customModels].sort((a, b) => {
-    const rDiff = rankOrder[a.availability] - rankOrder[b.availability];
+  const combined = [...builtinChat, ...extraDiscovered, ...normalizedCustom].sort((a, b) => {
+    const rDiff = (rankOrder[a.availability] ?? 9) - (rankOrder[b.availability] ?? 9);
     if (rDiff !== 0) return rDiff;
     return 0;
   });
 
   const verifiedCount = combined.filter((m) => m.availability === 'verified').length;
+  const configuredCount = combined.filter((m) => m.availability === 'configured').length;
 
   return {
     models: combined,
     mediaTools: buildMediaToolsInventory(coreOnline),
     discoverySummary: {
-      neuralOnline: disc ? disc.neuralOnline : true,
+      neuralOnline,
       coreOnline,
       coreReason: disc?.coreReason,
       discoveredChatModelsCount: combined.length,
       verifiedCount,
+      configuredCount,
       refreshedAt,
     },
+  };
+}
+
+export type StrictModelResolutionResult =
+  | {
+      ok: true;
+      model: RegisteredAiModel;
+      requestedId: string;
+      canonicalId: string;
+      resolvedViaAlias: boolean;
+      aliasOf?: string;
+    }
+  | {
+      ok: false;
+      code: 'MODEL_NOT_FOUND' | 'NO_ADAPTER';
+      requestedId: string;
+      error: string;
+    };
+
+export function resolveExecutableModelStrict(
+  requestedModelId: string | undefined,
+  extraModels: RegisteredAiModel[] = []
+): StrictModelResolutionResult {
+  const raw = String(requestedModelId || '').trim();
+  if (!raw) {
+    return {
+      ok: false,
+      code: 'MODEL_NOT_FOUND',
+      requestedId: '',
+      error: 'Nenhum modelId informado.',
+    };
+  }
+
+  const aliasTarget = MODEL_ALIAS_TARGETS[raw];
+  const lookupId = aliasTarget || raw;
+
+  const builtInPool = BUILTIN_AI_MODELS.map((spec) => {
+    const measured = getMeasuredProbeEntry(spec.id);
+    return toRegisteredFromBuiltin(
+      spec,
+      measured ? measured.availability : STATIC_INTERMITTENT_NEURAL_IDS.has(spec.id) ? 'degraded' : 'configured',
+      'unverified',
+      measured ? measured.reason : 'Configurado no catálogo.',
+      measured ? 'measured' : spec.capabilityEvidence || 'catalog-declared',
+      measured?.checkedAt || Date.now(),
+      measured?.latencyMs ?? null
+    );
+  });
+
+  const discovered = discoveryCache?.discoveredCoreModels || [];
+  const all = [...extraModels, ...discovered, ...builtInPool];
+
+  const found =
+    all.find((m) => m.id === lookupId) ||
+    all.find((m) => m.canonicalId === lookupId);
+
+  if (!found) {
+    return {
+      ok: false,
+      code: 'MODEL_NOT_FOUND',
+      requestedId: raw,
+      error: `Modelo "${raw}" não existe no catálogo nem nos provedores configurados.`,
+    };
+  }
+
+  const adapter = findAdapterForModel({
+    kind: found.kind,
+    adapterId: found.adapterId,
+    origin: found.origin,
+  });
+
+  if (!adapter) {
+    return {
+      ok: false,
+      code: 'NO_ADAPTER',
+      requestedId: raw,
+      error: `Modelo "${found.id}" não possui adapter executável compatível.`,
+    };
+  }
+
+  return {
+    ok: true,
+    model: aliasTarget ? { ...found, aliasOf: raw } : found,
+    requestedId: raw,
+    canonicalId: found.canonicalId,
+    resolvedViaAlias: Boolean(aliasTarget),
+    ...(aliasTarget ? { aliasOf: raw } : {}),
+  };
+}
+
+export async function probeRegisteredModel(
+  modelId: string,
+  extraTargets: RegisteredAiModel[] = [],
+  fetchImpl: typeof fetch = fetch
+): Promise<
+  | {
+      ok: true;
+      modelId: string;
+      availability: ModelAvailability;
+      latencyMs: number;
+      reason: string;
+      providerId: string;
+      adapterId: string;
+    }
+  | { ok: false; code: 'MODEL_NOT_FOUND' | 'NO_ADAPTER'; error: string }
+> {
+  const resolved = resolveExecutableModelStrict(modelId, extraTargets);
+  if (!resolved.ok) {
+    return resolved;
+  }
+  const target: AdapterModelTarget = {
+    id: resolved.model.id,
+    canonicalId: resolved.model.canonicalId,
+    name: resolved.model.name,
+    model: resolved.model.model,
+    origin: resolved.model.origin,
+    kind: resolved.model.kind,
+    providerId: resolved.model.providerId,
+    adapterId: resolved.model.adapterId,
+    endpoint: resolved.model.endpoint,
+    queryParam: resolved.model.queryParam,
+    systemParam: resolved.model.systemParam,
+    extraParams: resolved.model.extraParams,
+    preferFallbackFirst: resolved.model.preferFallbackFirst,
+    fallbackGetEndpoint: resolved.model.fallbackGetEndpoint,
+    fallbackQueryParam: resolved.model.fallbackQueryParam,
+    supportsVision: resolved.model.supportsVision,
+    supportsFileReading: resolved.model.supportsFileReading,
+    supportsReasoning: resolved.model.supportsReasoning,
+    supportsSessionMemory: resolved.model.supportsSessionMemory,
+    supportsStructuredOutput: resolved.model.supportsStructuredOutput,
+  };
+
+  const probe = await probeModelAdapterHealth(target, fetchImpl);
+  if (probe.availability === 'verified' || probe.availability === 'degraded' || probe.availability === 'unavailable') {
+    recordMeasuredModelOutcome(resolved.model.id, {
+      ok: probe.ok,
+      degraded: probe.availability === 'degraded',
+      latencyMs: probe.latencyMs,
+      reason: probe.reason,
+    });
+  }
+  return {
+    ok: true,
+    modelId: resolved.model.id,
+    availability: probe.availability,
+    latencyMs: probe.latencyMs,
+    reason: probe.reason,
+    providerId: probe.providerId,
+    adapterId: probe.adapterId,
   };
 }

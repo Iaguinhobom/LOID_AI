@@ -202,8 +202,11 @@ function compactMessagesForCloud(messages: Conversation['messages']) {
     content: String(m.content || '').slice(0, 16000),
     createdAt: Number(m.createdAt || Date.now()),
     ...(m.modelName ? { modelName: String(m.modelName).slice(0, 100) } : {}),
+    ...(m.providerId ? { providerId: String(m.providerId).slice(0, 60) } : {}),
+    ...(m.adapterId ? { adapterId: String(m.adapterId).slice(0, 60) } : {}),
     ...(m.mode ? { mode: m.mode } : {}),
     ...(m.fallbackUsed ? { fallbackUsed: true } : {}),
+    ...(m.fallbackReason ? { fallbackReason: String(m.fallbackReason).slice(0, 200) } : {}),
     ...(m.isError ? { isError: true } : {}),
   }));
 }

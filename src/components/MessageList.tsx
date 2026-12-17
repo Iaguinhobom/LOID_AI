@@ -257,16 +257,25 @@ export function MessageList({
                 {message.modelName && (
                   <span
                     title={
-                      message.fallbackUsed && message.requestedModelName
-                        ? `${message.requestedModelName} indisponível; respondido por ${message.modelName}`
-                        : message.modelName
+                      message.fallbackUsed
+                        ? message.fallbackReason ||
+                          `${message.requestedModelName || 'Modelo'} indisponível; respondido por ${message.modelName}`
+                        : [message.modelName, message.providerId].filter(Boolean).join(' · ')
                     }
-                    className="font-mono text-[11px] text-[#9693A0]"
+                    className={`font-mono text-[11px] ${
+                      message.fallbackUsed ? 'text-amber-300/90' : 'text-[#9693A0]'
+                    }`}
                   >
                     {message.fallbackUsed ? `Alternado · ${message.modelName}` : message.modelName}
                   </span>
                 )}
               </div>
+
+              {message.fallbackUsed && message.fallbackReason && (
+                <p className="mb-2 text-[11px] text-amber-200/80">
+                  Roteamento transparente: {message.fallbackReason}
+                </p>
+              )}
 
               {isThinkingEmpty ? (
                 <div className="flex items-center gap-2 py-2 text-sm text-[#9693A0]">
@@ -340,9 +349,14 @@ export function MessageList({
                                   {step.agent} · {step.roleLabel}
                                 </span>
                                 <span className="truncate text-[#D8D8E0]">
-                                  {step.modelName || 'LOID Core'} · {step.durationMs}ms
+                                  {step.modelName || 'LOID Core'}
+                                  {step.providerId ? ` (${step.providerId})` : ''}
+                                  {step.fallbackUsed ? ' · fallback' : ''} · {step.durationMs}ms
                                 </span>
-                                <p className="w-full text-[10px] text-[#9693A0]">{step.summary}</p>
+                                <p className="w-full text-[10px] text-[#9693A0]">
+                                  {step.summary}
+                                  {step.fallbackReason ? ` (${step.fallbackReason})` : ''}
+                                </p>
                               </div>
                             ))}
                           </div>

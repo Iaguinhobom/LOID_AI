@@ -20,7 +20,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'wrangler.toml',
 ]);
 
-const ALLOWED_ROOT_DIRS = ['public', 'server', 'src'];
+const ALLOWED_ROOT_DIRS = ['docs', 'public', 'server', 'src'];
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type {
+  ExpandedAgentRole,
   WorkflowDefinition,
   WorkflowRunRecord,
   WorkflowRunStepState,
@@ -7,7 +8,11 @@ import type {
 } from '../src/types/chat';
 import { executeConnectorAction, invokeBuiltinModelWithTelemetry } from './aiService';
 import { getMergedFieldsWithVaultSecrets } from './connectorVault';
+import { getEvalLeaderboardByCategory } from './evalLabService';
 import { SKILL_REGISTRY, validateSkillToolPermission } from './intelligenceCore';
+import { getUnifiedModelsSnapshot } from './modelRegistry';
+import { selectBestModelForTask } from './orchestrator/modelRouter';
+import type { RequiredModelCapabilities } from './orchestrator/types';
 import { createTaskRecord, updateTaskRecord } from './taskCenterService';
 
 export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
@@ -21,7 +26,10 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_analyze',
         title: 'Diagnóstico Técnico',
         type: 'skill_task',
+        role: 'FRONTEND_DEVELOPER',
         skillId: 'developer-react',
+        fallbackPolicy: 'compatible',
+        requiredCapabilities: { code: true, files: true },
         requiresApproval: false,
         promptTemplate: 'Analise tecnicamente e liste riscos/oportunidades para:\n{{input}}',
       },
@@ -29,7 +37,10 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_checklist',
         title: 'Checklist de Entrega',
         type: 'generate_file',
+        role: 'ARCHITECT',
         skillId: 'developer-react',
+        fallbackPolicy: 'compatible',
+        requiredCapabilities: { reasoning: true, files: true },
         requiresApproval: false,
         promptTemplate:
           'Com base na análise abaixo, gere um checklist técnico Markdown objetivo (máx 10 itens):\n{{prev}}',
@@ -46,7 +57,9 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_research',
         title: 'Mapeamento de Segmento',
         type: 'skill_task',
+        role: 'RESEARCHER',
         skillId: 'researcher',
+        fallbackPolicy: 'compatible',
         requiresApproval: false,
         promptTemplate: 'Defina público, tom visual e seções essenciais para:\n{{input}}',
       },
@@ -54,7 +67,10 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_seo',
         title: 'Especificação SEO & Meta Tags',
         type: 'skill_task',
+        role: 'QA_ENGINEER',
         skillId: 'seo-specialist',
+        fallbackPolicy: 'compatible',
+        requiredCapabilities: { reasoning: true },
         requiresApproval: false,
         promptTemplate:
           'Gere título SEO, meta description (<155 chars) e estrutura H1/H2 para o briefing:\n{{prev}}',
@@ -72,7 +88,9 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_summarize',
         title: 'Síntese Executiva',
         type: 'skill_task',
+        role: 'DOCUMENTATION_AGENT',
         skillId: 'document-analyst',
+        fallbackPolicy: 'compatible',
         requiresApproval: false,
         promptTemplate: 'Resuma em 4 tópicos curtos prontos para compartilhamento:\n{{input}}',
       },
@@ -80,6 +98,7 @@ export const BUILT_IN_WORKFLOW_TEMPLATES: WorkflowDefinition[] = [
         id: 'step_dispatch',
         title: 'Disparo Externo via Conector',
         type: 'connector_action',
+        role: 'SUPERVISOR',
         connectorId: 'discord',
         requiresApproval: true,
         promptTemplate: '{{prev}}',
@@ -106,6 +125,19 @@ export function listWorkflowRuns(): WorkflowRunRecord[] {
     .slice(0, 30);
 }
 
+export function inferWorkflowStepRole(step: WorkflowStepSpec): ExpandedAgentRole {
+  if (step.role) return step.role;
+  if (step.skillId === 'developer-react') return 'FRONTEND_DEVELOPER';
+  if (step.skillId === 'game-engineer') return 'GAME_ENGINEER';
+  if (step.skillId === 'seo-specialist') return 'QA_ENGINEER';
+  if (step.skillId === 'ui-designer') return 'DESIGNER';
+  if (step.skillId === 'document-analyst') return 'DOCUMENTATION_AGENT';
+  if (step.skillId === 'researcher') return 'RESEARCHER';
+  if (step.type === 'generate_file') return 'DEVELOPER';
+  if (step.type === 'analyze') return 'ARCHITECT';
+  return 'SUPERVISOR';
+}
+
 export function createCustomWorkflow(input: {
   name: string;
   description?: string;
@@ -120,8 +152,12 @@ export function createCustomWorkflow(input: {
     id: s.id || `step_${idx + 1}`,
     title: String(s.title || `Etapa ${idx + 1}`).slice(0, 70),
     type: s.type || 'analyze',
+    role: s.role,
     skillId: s.skillId,
     connectorId: s.connectorId,
+    preferredModelId: s.preferredModelId,
+    fallbackPolicy: s.fallbackPolicy || 'compatible',
+    requiredCapabilities: s.requiredCapabilities,
     requiresApproval: s.type === 'connector_action' ? true : Boolean(s.requiresApproval),
     promptTemplate: String(s.promptTemplate || '{{input}}').slice(0, 2000),
   }));
@@ -143,7 +179,17 @@ async function executeSingleWorkflowStep(
   inputText: string,
   prevOutput: string,
   vaultSessionId?: string
-): Promise<{ ok: boolean; output: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  output: string;
+  error?: string;
+  usedModelId?: string;
+  usedModelName?: string;
+  providerId?: string;
+  adapterId?: string;
+  fallbackUsed?: boolean;
+  routingReason?: string;
+}> {
   const compiledPrompt = stepDef.promptTemplate
     .replace(/\{\{input\}\}/g, inputText)
     .replace(/\{\{prev\}\}/g, prevOutput || inputText);
@@ -181,17 +227,73 @@ async function executeSingleWorkflowStep(
     }
   }
 
-  const aiRes = await invokeBuiltinModelWithTelemetry({
-    modelId: 'gpt-5.4-mini',
-    prompt: compiledPrompt,
-    systemInstruction: sys,
-    timeoutMs: 11_000,
+  // Dynamic routing using Model Registry 2.0 + Eval Leaderboard instead of hardcoded modelId
+  const role = inferWorkflowStepRole(stepDef);
+  const snapshot = await getUnifiedModelsSnapshot({ customModels: [], forceRefresh: false });
+  const requiredCapabilities: RequiredModelCapabilities = {
+    ...(stepDef.requiredCapabilities || {}),
+    ...(stepDef.type === 'generate_file' ? { files: true } : {}),
+  };
+
+  const routing = selectBestModelForTask({
+    models: snapshot.models,
+    role,
+    preferredModelId: stepDef.preferredModelId,
+    requiredCapabilities,
+    fallbackPolicy: stepDef.fallbackPolicy || 'compatible',
+    evalScoresByModel: getEvalLeaderboardByCategory(),
   });
 
-  if (!aiRes.ok) {
-    return { ok: false, output: '', error: aiRes.error || 'Falha na etapa de IA.' };
+  if (!routing.ok || routing.fallbackChain.length === 0) {
+    return {
+      ok: false,
+      output: '',
+      error: routing.error || 'Nenhum modelo elegível para esta etapa do workflow.',
+      routingReason: routing.rationale,
+    };
   }
-  return { ok: true, output: aiRes.text };
+
+  const maxAttempts = stepDef.fallbackPolicy === 'none' || stepDef.fallbackPolicy === 'strict' ? 1 : 3;
+  const attemptsChain = routing.fallbackChain.slice(0, maxAttempts);
+  let lastError = 'Falha na etapa de IA.';
+
+  for (let i = 0; i < attemptsChain.length; i++) {
+    const candidate = attemptsChain[i];
+    const aiRes = await invokeBuiltinModelWithTelemetry({
+      modelId: candidate.id,
+      prompt: compiledPrompt,
+      systemInstruction: sys,
+      timeoutMs: 11_000,
+    });
+
+    if (aiRes.ok) {
+      const usedFallback =
+        routing.fallbackUsed ||
+        i > 0 ||
+        Boolean(stepDef.preferredModelId && candidate.id !== stepDef.preferredModelId);
+      return {
+        ok: true,
+        output: aiRes.text,
+        usedModelId: aiRes.usedModelId,
+        usedModelName: aiRes.usedModelName,
+        providerId: aiRes.providerId || candidate.providerId,
+        adapterId: aiRes.adapterId || candidate.adapterId,
+        fallbackUsed: usedFallback,
+        routingReason:
+          i > 0
+            ? `Fallback automático para "${aiRes.usedModelName}" após falha no candidato anterior.`
+            : routing.rationale,
+      };
+    }
+    lastError = aiRes.error || `${candidate.name} indisponível.`;
+  }
+
+  return {
+    ok: false,
+    output: '',
+    error: lastError,
+    routingReason: routing.rationale,
+  };
 }
 
 async function advanceRunFromCurrentIndex(
@@ -230,6 +332,12 @@ async function advanceRunFromCurrentIndex(
 
     const stepRes = await executeSingleWorkflowStep(stepDef, run.inputText, prevOutput, vaultSessionId);
     stepState.durationMs = Date.now() - start;
+    stepState.usedModelId = stepRes.usedModelId;
+    stepState.usedModelName = stepRes.usedModelName;
+    stepState.providerId = stepRes.providerId;
+    stepState.adapterId = stepRes.adapterId;
+    stepState.fallbackUsed = stepRes.fallbackUsed;
+    stepState.routingReason = stepRes.routingReason;
 
     if (!stepRes.ok) {
       stepState.status = 'failed';
@@ -352,6 +460,12 @@ export async function approveWorkflowRun(
   const start = Date.now();
   const res = await executeSingleWorkflowStep(stepDef, run.inputText, prevOutput, vaultSessionId);
   stepState.durationMs = Date.now() - start;
+  stepState.usedModelId = res.usedModelId;
+  stepState.usedModelName = res.usedModelName;
+  stepState.providerId = res.providerId;
+  stepState.adapterId = res.adapterId;
+  stepState.fallbackUsed = res.fallbackUsed;
+  stepState.routingReason = res.routingReason;
 
   if (!res.ok) {
     stepState.status = 'failed';

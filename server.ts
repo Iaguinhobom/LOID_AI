@@ -98,6 +98,7 @@ import {
 import { getSystemObservabilityReport } from './server/observabilityService';
 import {
   EVAL_PROMPT_PRESETS,
+  getEvalLeaderboardByCategory,
   listEvalHistory,
   runParallelModelEvaluation,
   voteEvalRun,
@@ -118,7 +119,9 @@ import {
   startWorkflowRun,
 } from './server/workflowEngine';
 import { SKILL_REGISTRY } from './server/intelligenceCore';
-import type { RegisteredAiModel } from './server/modelRegistry';
+import { probeRegisteredModel, type RegisteredAiModel } from './server/modelRegistry';
+import { getOrchestratorCapabilitiesSummary } from './server/orchestrator/orchestratorService';
+import { initLocalRuntimePersistence } from './server/localPersistence';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -179,6 +182,7 @@ function sanitizeDownloadFilename(raw: string, fallback = 'loid-media'): string 
 
 async function startServer() {
   hydrateHostedSitesFromDisk();
+  initLocalRuntimePersistence();
   const app = express();
   app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
@@ -242,23 +246,47 @@ async function startServer() {
     const now = Date.now();
     const mapped: RegisteredAiModel[] = vaultSpecs.map((p) => ({
       id: p.id,
+      canonicalId: `custom-vault:${p.id}`,
       name: p.name,
       model: p.model,
       badge: p.badge || p.keyName || 'Custom',
       description: p.description || `Chave ${p.keyName} (${p.keyHint || 'cofre AES-256'})`,
       providerLabel: p.keyName || 'Cofre Personalizado',
+      providerId: 'custom-vault',
+      providerModelId: p.model,
+      adapterId: 'custom-vault',
+      entityKind: 'model',
       origin: 'custom',
       supportsVision: p.capabilities.vision,
       supportsFileReading: p.capabilities.files,
       supportsReasoning: p.capabilities.reasoning,
       supportsSessionMemory: false,
+      supportsStructuredOutput: true,
+      supportsTools: false,
+      capabilityEvidence: p.lastTestResult ? 'measured' : 'catalog-declared',
+      capabilities: {
+        chat: true,
+        streaming: true,
+        vision: p.capabilities.vision,
+        fileReading: p.capabilities.files,
+        reasoning: p.capabilities.reasoning,
+        sessionMemory: false,
+        structuredOutput: true,
+        tools: false,
+        mediaGeneration: false,
+        inputModalities: p.capabilities.vision ? ['text', 'image'] : ['text'],
+        outputModalities: ['text'],
+      },
       tier: 'default',
-      availability: p.lastTestResult ? (p.lastTestResult.ok ? 'verified' : 'degraded') : 'verified',
+      availability: p.lastTestResult ? (p.lastTestResult.ok ? 'verified' : 'degraded') : 'configured',
+      providerStatus: p.lastTestResult ? (p.lastTestResult.ok ? 'verified' : 'degraded') : 'unverified',
       availabilityReason: p.lastTestResult
         ? `${p.lastTestResult.statusText} (${p.lastTestResult.latencyMs}ms)`
-        : 'Provedor pessoal criptografado no cofre.',
+        : 'Provedor pessoal criptografado no cofre (ainda não testado ao vivo).',
       source: 'custom',
+      kind: 'get-prompt',
       lastCheckedAt: p.lastTestResult?.testedAt || now,
+      lastProbeLatencyMs: p.lastTestResult?.latencyMs ?? null,
     }));
     const seen = new Set(mapped.map((m) => m.id));
     return [...mapped, ...baseModels.filter((m) => !seen.has(m.id))];
@@ -299,6 +327,35 @@ async function startServer() {
       models: mergeVaultModelsForRequest(req, snapshot.models),
       mediaTools: snapshot.mediaTools,
       discoverySummary: snapshot.discoverySummary,
+    });
+  });
+
+  app.post('/api/models/:id/probe', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const modelId = String(req.params.id || '').trim();
+    if (!modelId) {
+      res.status(400).json({ ok: false, error: 'modelId obrigatório.' });
+      return;
+    }
+    const baseModels = getAllAvailableModels(process.env.PROVIDERS_JSON);
+    const extraModels = mergeVaultModelsForRequest(req, baseModels);
+    const probe = await probeRegisteredModel(modelId, extraModels);
+    if (!probe.ok) {
+      res.status(probe.code === 'MODEL_NOT_FOUND' ? 404 : 400).json({
+        ok: false,
+        code: probe.code,
+        error: probe.error,
+      });
+      return;
+    }
+    res.json({ ok: true, probe });
+  });
+
+  app.get('/api/orchestrator/capabilities', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      ...getOrchestratorCapabilitiesSummary(),
     });
   });
 
@@ -1108,6 +1165,15 @@ async function startServer() {
       ok: true,
       presets: EVAL_PROMPT_PRESETS,
       runs: listEvalHistory(),
+      leaderboard: getEvalLeaderboardByCategory(),
+    });
+  });
+
+  app.get('/api/eval/leaderboard', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      leaderboard: getEvalLeaderboardByCategory(),
     });
   });
 
@@ -1603,7 +1669,10 @@ async function startServer() {
         modelName: result.usedModelName,
         requestedModel: result.requestedModelId,
         requestedModelName: result.requestedModelName,
+        providerId: result.providerId,
+        adapterId: result.adapterId,
         fallbackUsed: result.fallbackUsed,
+        ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
         orchestrationSteps: result.orchestrationSteps || [],
         content: result.text,
         usage: null,
@@ -1631,7 +1700,10 @@ async function startServer() {
         modelName: result.usedModelName,
         requestedModel: result.requestedModelId,
         requestedModelName: result.requestedModelName,
+        providerId: result.providerId,
+        adapterId: result.adapterId,
         fallbackUsed: result.fallbackUsed,
+        ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
         orchestrationSteps: result.orchestrationSteps || [],
       })}\n\n`
     );

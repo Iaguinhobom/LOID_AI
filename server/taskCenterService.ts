@@ -95,6 +95,50 @@ export function deleteTaskRecord(id: string): boolean {
   return taskMap.delete(id);
 }
 
+const taskChangeListeners = new Set<(tasks: LoidTaskRecord[]) => void>();
+
+export function onTaskStoreChange(listener: (tasks: LoidTaskRecord[]) => void): () => void {
+  taskChangeListeners.add(listener);
+  return () => taskChangeListeners.delete(listener);
+}
+
+function notifyTaskStoreChanged() {
+  if (taskChangeListeners.size === 0) return;
+  const snapshot = Array.from(taskMap.values())
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 60);
+  for (const listener of taskChangeListeners) {
+    try {
+      listener(snapshot);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function hydrateTaskRecords(records: LoidTaskRecord[]): void {
+  for (const rec of records) {
+    if (rec?.id && !taskMap.has(rec.id)) {
+      // Never resume stale in-flight tasks from previous process as active processing
+      const safeStatus: LoidTaskStatus =
+        rec.status === 'processing' || rec.status === 'queued' || rec.status === 'verifying'
+          ? 'failed'
+          : rec.status;
+      taskMap.set(rec.id, {
+        ...rec,
+        status: safeStatus,
+        cancellable: safeStatus === 'awaiting_approval',
+        ...(safeStatus === 'failed' && rec.status !== 'failed'
+          ? { error: rec.error || 'Interrompido após reinício do servidor.' }
+          : {}),
+      });
+    }
+  }
+}
+
+export const createLoidTask = createTaskRecord;
+export const updateLoidTask = updateTaskRecord;
+
 export async function listUnifiedTasks(soraStore: SoraJobStore = memorySoraJobStore): Promise<LoidTaskRecord[]> {
   const merged = new Map<string, LoidTaskRecord>();
   for (const t of taskMap.values()) {
@@ -138,6 +182,7 @@ export async function listUnifiedTasks(soraStore: SoraJobStore = memorySoraJobSt
     // ignore store list failure
   }
 
+  notifyTaskStoreChanged();
   return Array.from(merged.values())
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 60);

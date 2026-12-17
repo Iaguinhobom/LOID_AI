@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ModelAvailability } from '../types/chat';
+import type { ModelAvailability, ModelEntityKind } from '../types/chat';
 
 export interface LoidSelectOption {
   value: string;
@@ -25,6 +25,8 @@ export interface LoidSelectOption {
   supportsSessionMemory?: boolean;
   availability?: ModelAvailability;
   availabilityReason?: string;
+  entityKind?: ModelEntityKind;
+  lastProbeLatencyMs?: number | null;
   tier?: string;
   groupLabel?: string;
 }
@@ -61,10 +63,16 @@ function getAvailabilityDotClass(availability?: ModelAvailability): string {
   switch (availability) {
     case 'verified':
       return 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.65)]';
+    case 'configured':
+      return 'bg-sky-400/80';
+    case 'probing':
+      return 'bg-sky-300 animate-pulse';
     case 'degraded':
       return 'bg-amber-400';
     case 'unavailable':
+    case 'unsupported':
       return 'bg-rose-400/80';
+    case 'unverified':
     default:
       return 'bg-white/35';
   }
@@ -73,11 +81,32 @@ function getAvailabilityDotClass(availability?: ModelAvailability): string {
 function getAvailabilityShortLabel(availability?: ModelAvailability): string | null {
   switch (availability) {
     case 'verified':
-      return 'Ativo';
+      return 'Verificado';
+    case 'configured':
+      return 'Configurado';
+    case 'probing':
+      return 'Sondando';
+    case 'unverified':
+      return 'Não verificado';
     case 'degraded':
-      return 'Oscilando';
+      return 'Degradado';
     case 'unavailable':
       return 'Indisponível';
+    case 'unsupported':
+      return 'Não suportado';
+    default:
+      return null;
+  }
+}
+
+function getEntityKindTag(kind?: ModelEntityKind): string | null {
+  switch (kind) {
+    case 'variant':
+      return 'Variante';
+    case 'aggregator':
+      return 'Agregador';
+    case 'alias':
+      return 'Alias';
     default:
       return null;
   }
@@ -395,9 +424,16 @@ export function LoidSelect({
                                     </span>
                                   )}
                                 </div>
-                                {(opt.subtitle || statusLabel) && (
+                                {(opt.subtitle || statusLabel || getEntityKindTag(opt.entityKind) || typeof opt.lastProbeLatencyMs === 'number') && (
                                   <p className="mt-0.5 truncate text-[11px] text-[#9693A0]">
-                                    {[opt.subtitle, statusLabel].filter(Boolean).join(' · ')}
+                                    {[
+                                      opt.subtitle,
+                                      getEntityKindTag(opt.entityKind),
+                                      statusLabel,
+                                      typeof opt.lastProbeLatencyMs === 'number' ? `${opt.lastProbeLatencyMs}ms` : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
                                   </p>
                                 )}
                                 {opt.description && (
@@ -440,12 +476,12 @@ export function LoidSelect({
           <div
             role="listbox"
             aria-label={ariaLabel}
-            className={`loid-glass-elevated hidden sm:block absolute top-[calc(100%+6px)] z-50 overflow-hidden rounded-2xl shadow-2xl ${menuWidthClassName} ${
+            className={`loid-glass-menu hidden sm:block absolute top-[calc(100%+6px)] z-50 overflow-hidden rounded-2xl shadow-2xl ${menuWidthClassName} ${
               align === 'right' ? 'right-0' : 'left-0'
             }`}
           >
             {(showSearch || onRefresh || (filterPills && filterPills.length > 0)) && (
-              <div className="space-y-2 border-b border-white/[0.08] bg-black/35 p-2">
+              <div className="space-y-2 border-b border-white/[0.08] bg-black/45 p-2">
                 {(showSearch || onRefresh) && (
                   <div className="flex items-center gap-1.5">
                     {showSearch && (
@@ -481,7 +517,7 @@ export function LoidSelect({
                 )}
 
                 {filterPills && filterPills.length > 0 && onChangeFilter && (
-                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  <div className="flex flex-wrap items-center gap-1">
                     {filterPills.map((pill) => {
                       const active = activeFilter === pill.id;
                       return (
@@ -492,7 +528,7 @@ export function LoidSelect({
                           className={`h-6.5 shrink-0 rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#C83249] text-white'
-                              : 'bg-white/[0.04] text-[#9693A0] hover:bg-white/[0.08] hover:text-white'
+                              : 'bg-white/[0.05] text-[#B6B3C2] hover:bg-white/[0.1] hover:text-white'
                           }`}
                         >
                           {pill.label}
@@ -557,9 +593,16 @@ export function LoidSelect({
                             )}
                           </div>
 
-                          {(opt.subtitle || statusLabel) && (
+                          {(opt.subtitle || statusLabel || getEntityKindTag(opt.entityKind) || typeof opt.lastProbeLatencyMs === 'number') && (
                             <p className="mt-0.5 truncate text-[11px] text-[#9693A0]">
-                              {[opt.subtitle, statusLabel].filter(Boolean).join(' · ')}
+                              {[
+                                opt.subtitle,
+                                getEntityKindTag(opt.entityKind),
+                                statusLabel,
+                                typeof opt.lastProbeLatencyMs === 'number' ? `${opt.lastProbeLatencyMs}ms` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </p>
                           )}
 

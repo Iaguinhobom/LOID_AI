@@ -54,6 +54,9 @@ const HostedSiteViewer = lazy(() =>
 const ImageLightbox = lazy(() =>
   import('./components/ImageLightbox').then((m) => ({ default: m.ImageLightbox }))
 );
+const OperationsHubModal = lazy(() =>
+  import('./components/OperationsHubModal').then((m) => ({ default: m.OperationsHubModal }))
+);
 const ProjectsView = lazy(() =>
   import('./components/ProjectsView').then((m) => ({ default: m.ProjectsView }))
 );
@@ -80,6 +83,7 @@ function ObsidianTabFallback() {
     </div>
   );
 }
+import type { OperationsHubTab } from './components/OperationsHubModal';
 import type {
   AppSettings,
   AppViewTab,
@@ -88,13 +92,17 @@ import type {
   ChatMessage,
   Conversation,
   HealthStatus,
+  KnowledgeCitation,
   LightboxImage,
   LoidModeId,
   LoidModelOption,
   ModeOption,
   ModelId,
+  OrchestrationStepSummary,
   PresetOption,
   ProjectItem,
+  ProjectKnowledgeDoc,
+  SyncStateStatus,
   VoiceOption,
   WorkspaceFile,
 } from './types/chat';
@@ -118,6 +126,11 @@ import {
 } from './utils/chatLogic';
 import { readGenericAttachmentFile } from './utils/fileAnalysis';
 import { optimizeImageFile, runImageOcr } from './utils/imageResize';
+import {
+  KNOWLEDGE_STORAGE_KEY,
+  parseStoredKnowledgeDocs,
+  retrieveRelevantKnowledgeChunks,
+} from './utils/projectKnowledge';
 import {
   CONNECTORS_STORAGE_KEY,
   buildSafeConnectorsPromptContext,
@@ -333,6 +346,9 @@ function LoidWorkspaceApp() {
   const [projects, setProjects] = useState<ProjectItem[]>(() =>
     parseStoredProjects(localStorage.getItem(PROJECTS_STORAGE_KEY))
   );
+  const [knowledgeDocs, setKnowledgeDocs] = useState<ProjectKnowledgeDoc[]>(() =>
+    parseStoredKnowledgeDocs(localStorage.getItem(KNOWLEDGE_STORAGE_KEY))
+  );
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppViewTab>('chat');
   const [tabDirection, setTabDirection] = useState<1 | -1>(1);
@@ -393,6 +409,8 @@ function LoidWorkspaceApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);
+  const [operationsHubOpen, setOperationsHubOpen] = useState(false);
+  const [operationsHubTab, setOperationsHubTab] = useState<OperationsHubTab>('observability');
   const [soraModalOpen, setSoraModalOpen] = useState(false);
   const [soraInitialPrompt, setSoraInitialPrompt] = useState('');
   const [connectorsModalOpen, setConnectorsModalOpen] = useState(false);
@@ -400,6 +418,14 @@ function LoidWorkspaceApp() {
   const [fileWorkspaceOpen, setFileWorkspaceOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStateStatus>(() => {
+    const stored = parseStoredAuthSession(localStorage.getItem(AUTH_SESSION_STORAGE_KEY));
+    return stored && (stored.method === 'google' || stored.method === 'email')
+      ? 'synced'
+      : 'local-only';
+  });
+  const hydratingCloudRef = useRef(false);
+  const syncedHashesRef = useRef<Map<string, string>>(new Map());
 
   const [connectors, setConnectors] = useState<Record<ConnectorId, ConnectorConnectionState>>(() =>
     parseStoredConnectorStates(localStorage.getItem(CONNECTORS_STORAGE_KEY))
@@ -534,7 +560,7 @@ function LoidWorkspaceApp() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetch('/api/models', { cache: 'no-store' })
+      fetch('/api/models', { cache: 'no-store', credentials: 'include' })
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
       fetch('/api/health', { cache: 'no-store' })
@@ -584,11 +610,27 @@ function LoidWorkspaceApp() {
     };
   }, [activeId]);
 
+  const handleReloadModelsFromVault = useCallback(async () => {
+    try {
+      const res = await fetch('/api/models', { cache: 'no-store', credentials: 'include' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && Array.isArray(data.models) && data.models.length > 0) {
+        setModels(data.models);
+      }
+    } catch {
+      // ignore silent reload failure
+    }
+  }, []);
+
   const handleRefreshModels = useCallback(async () => {
     if (refreshingModels) return;
     setRefreshingModels(true);
     try {
-      const res = await fetch('/api/models/refresh', { method: 'POST', cache: 'no-store' });
+      const res = await fetch('/api/models/refresh', {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'include',
+      });
       const data = await res.json().catch(() => null);
       if (res.ok && data && Array.isArray(data.models) && data.models.length > 0) {
         setModels(data.models);
@@ -646,6 +688,17 @@ function LoidWorkspaceApp() {
   }, [projects]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(KNOWLEDGE_STORAGE_KEY, JSON.stringify(knowledgeDocs.slice(0, 80)));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [knowledgeDocs]);
+
+  useEffect(() => {
     try {
       if (authSession) {
         localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(authSession));
@@ -666,6 +719,13 @@ function LoidWorkspaceApp() {
     }
   }, [activeConversation]);
 
+  const cloudUid = useMemo(() => {
+    if (!authSession) return null;
+    if (authSession.method !== 'google' && authSession.method !== 'email') return null;
+    if (!authSession.uid || authSession.uid.startsWith('guest_')) return null;
+    return authSession.uid;
+  }, [authSession]);
+
   const shouldLoadFirebase =
     authModalOpen || authSession?.method === 'google' || authSession?.method === 'email';
 
@@ -675,48 +735,290 @@ function LoidWorkspaceApp() {
     let unsubscribe: (() => void) | undefined;
 
     import('./firebase')
-      .then(({ subscribeFirebaseAuthState, syncUserProfileToFirestore }) =>
-        subscribeFirebaseAuthState((firebaseUser) => {
-          if (!active || !firebaseUser) return;
-          const isGoogle = firebaseUser.providerData.some((p) => p.providerId === 'google.com');
-          let hydrated: LoidAuthSession | null = null;
-          if (isGoogle) {
-            hydrated = createGoogleAuthSession({
-              uid: firebaseUser.uid,
-              email: firebaseUser.email || `${firebaseUser.uid}@google.user`,
-              displayName: firebaseUser.displayName,
-              photoUrl: firebaseUser.photoURL,
-            });
-          } else if (firebaseUser.email) {
-            const res = createEmailAuthSession(
-              firebaseUser.email,
-              firebaseUser.displayName || '',
-              firebaseUser.uid
-            );
-            if (res.ok) hydrated = res.session;
-          }
-          if (!hydrated) return;
-          setAuthSession((prev) => {
-            if (prev && prev.uid === hydrated!.uid && prev.method === hydrated!.method) {
-              return prev;
+      .then(
+        ({
+          loadUserWorkspaceFromFirestore,
+          subscribeFirebaseAuthState,
+          syncUserProfileToFirestore,
+        }) =>
+          subscribeFirebaseAuthState((firebaseUser) => {
+            if (!active || !firebaseUser) return;
+            const isGoogle = firebaseUser.providerData.some((p) => p.providerId === 'google.com');
+            let hydrated: LoidAuthSession | null = null;
+            if (isGoogle) {
+              hydrated = createGoogleAuthSession({
+                uid: firebaseUser.uid,
+                email: firebaseUser.email || `${firebaseUser.uid}@google.user`,
+                displayName: firebaseUser.displayName,
+                photoUrl: firebaseUser.photoURL,
+              });
+            } else if (firebaseUser.email) {
+              const res = createEmailAuthSession(
+                firebaseUser.email,
+                firebaseUser.displayName || '',
+                firebaseUser.uid
+              );
+              if (res.ok) hydrated = res.session;
             }
-            return hydrated;
-          });
-          setAuthModalOpen(false);
-          void syncUserProfileToFirestore(firebaseUser.uid, hydrated).catch(() => {});
-        })
+            if (!hydrated) return;
+            setAuthSession((prev) => {
+              if (prev && prev.uid === hydrated!.uid && prev.method === hydrated!.method) {
+                return prev;
+              }
+              return hydrated;
+            });
+            setAuthModalOpen(false);
+            setSyncStatus('syncing');
+            void syncUserProfileToFirestore(firebaseUser.uid, hydrated).catch(() => {});
+
+            void loadUserWorkspaceFromFirestore(firebaseUser.uid)
+              .then((cloud) => {
+                if (!active || !cloud) return;
+                hydratingCloudRef.current = true;
+                if (cloud.settings) {
+                  setSettings((prev) => ({
+                    ...prev,
+                    ...Object.fromEntries(
+                      Object.entries(cloud.settings || {}).filter(([, v]) => v !== undefined)
+                    ),
+                  }));
+                }
+                if (cloud.conversations.length > 0) {
+                  setConversations((local) => {
+                    const map = new Map<string, Conversation>();
+                    for (const c of local) map.set(c.id, c);
+                    for (const rc of cloud.conversations) {
+                      const prev = map.get(rc.id);
+                      if (!prev || rc.updatedAt > prev.updatedAt) {
+                        map.set(rc.id, rc);
+                      }
+                      syncedHashesRef.current.set(
+                        `conv:${rc.id}`,
+                        `${rc.updatedAt}:${rc.messages.length}:${rc.pinned ? 1 : 0}`
+                      );
+                    }
+                    return Array.from(map.values())
+                      .sort((a, b) => b.updatedAt - a.updatedAt)
+                      .slice(0, 60);
+                  });
+                }
+                if (cloud.projects.length > 0) {
+                  setProjects((local) => {
+                    const map = new Map<string, ProjectItem>();
+                    for (const p of local) map.set(p.id, p);
+                    for (const rp of cloud.projects) {
+                      const prev = map.get(rp.id);
+                      if (!prev || rp.updatedAt > prev.updatedAt) map.set(rp.id, rp);
+                      syncedHashesRef.current.set(`proj:${rp.id}`, `${rp.updatedAt}:${rp.name}`);
+                    }
+                    return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+                  });
+                }
+                if (cloud.knowledgeDocs.length > 0) {
+                  setKnowledgeDocs((local) => {
+                    const map = new Map<string, ProjectKnowledgeDoc>();
+                    for (const k of local) map.set(k.id, k);
+                    for (const rk of cloud.knowledgeDocs) {
+                      const prev = map.get(rk.id);
+                      if (!prev || rk.updatedAt > prev.updatedAt) map.set(rk.id, rk);
+                      syncedHashesRef.current.set(`know:${rk.id}`, `${rk.updatedAt}:${rk.title}`);
+                    }
+                    return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+                  });
+                }
+                setSyncStatus('synced');
+                window.setTimeout(() => {
+                  hydratingCloudRef.current = false;
+                }, 400);
+              })
+              .catch(() => {
+                if (active) setSyncStatus('error');
+              });
+          })
       )
       .then((unsub) => {
         if (active) unsubscribe = unsub;
         else unsub();
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setSyncStatus('error');
+      });
 
     return () => {
       active = false;
       unsubscribe?.();
     };
   }, [shouldLoadFirebase]);
+
+  // Incremental Firestore sync when authenticated with Google/Email
+  useEffect(() => {
+    if (!cloudUid || hydratingCloudRef.current) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        setSyncStatus('syncing');
+        const {
+          syncConversationToFirestore,
+          syncKnowledgeDocToFirestore,
+          syncProjectToFirestore,
+          syncSettingsToFirestore,
+        } = await import('./firebase');
+
+        const settingsSig = JSON.stringify(settings);
+        if (syncedHashesRef.current.get('settings') !== settingsSig) {
+          await syncSettingsToFirestore(cloudUid, settings);
+          syncedHashesRef.current.set('settings', settingsSig);
+        }
+
+        for (const c of conversations.slice(0, 20)) {
+          const sig = `${c.updatedAt}:${c.messages.length}:${c.pinned ? 1 : 0}`;
+          if (syncedHashesRef.current.get(`conv:${c.id}`) !== sig) {
+            await syncConversationToFirestore(cloudUid, c);
+            syncedHashesRef.current.set(`conv:${c.id}`, sig);
+          }
+        }
+
+        for (const p of projects.slice(0, 25)) {
+          const sig = `${p.updatedAt}:${p.name}`;
+          if (syncedHashesRef.current.get(`proj:${p.id}`) !== sig) {
+            await syncProjectToFirestore(cloudUid, p);
+            syncedHashesRef.current.set(`proj:${p.id}`, sig);
+          }
+        }
+
+        for (const k of knowledgeDocs.slice(0, 40)) {
+          const sig = `${k.updatedAt}:${k.title}`;
+          if (syncedHashesRef.current.get(`know:${k.id}`) !== sig) {
+            await syncKnowledgeDocToFirestore(cloudUid, k);
+            syncedHashesRef.current.set(`know:${k.id}`, sig);
+          }
+        }
+
+        setSyncStatus('synced');
+      } catch {
+        setSyncStatus('error');
+      }
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [cloudUid, conversations, knowledgeDocs, projects, settings]);
+
+  const handleForceCloudSync = useCallback(async () => {
+    if (!cloudUid) {
+      showToast('Faça login com Google ou E-mail para sincronizar na nuvem.', 'info');
+      return;
+    }
+    try {
+      setSyncStatus('syncing');
+      const {
+        syncConversationToFirestore,
+        syncKnowledgeDocToFirestore,
+        syncProjectToFirestore,
+        syncSettingsToFirestore,
+      } = await import('./firebase');
+      await syncSettingsToFirestore(cloudUid, settings);
+      for (const p of projects.slice(0, 25)) {
+        await syncProjectToFirestore(cloudUid, p);
+      }
+      for (const k of knowledgeDocs.slice(0, 40)) {
+        await syncKnowledgeDocToFirestore(cloudUid, k);
+      }
+      for (const c of conversations.slice(0, 20)) {
+        await syncConversationToFirestore(cloudUid, c);
+      }
+      setSyncStatus('synced');
+      showToast('Workspace sincronizado com o Firestore.', 'info');
+    } catch {
+      setSyncStatus('error');
+      showToast('Falha ao sincronizar com a nuvem. Dados locais preservados.', 'error');
+    }
+  }, [cloudUid, conversations, knowledgeDocs, projects, settings, showToast]);
+
+  const handleExportWorkspaceJson = useCallback(() => {
+    const payload = {
+      schema: 'loid-workspace-backup-v3',
+      exportedAt: new Date().toISOString(),
+      settings,
+      conversations,
+      projects,
+      knowledgeDocs,
+      workspaceFiles,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `loid-workspace-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON completo baixado.', 'info');
+  }, [conversations, knowledgeDocs, projects, settings, showToast, workspaceFiles]);
+
+  const handleImportWorkspaceJson = useCallback(
+    (rawJson: string) => {
+      try {
+        const parsed = JSON.parse(rawJson);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('JSON inválido.');
+        }
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          setSettings((prev) => ({ ...prev, ...parsed.settings }));
+        }
+        if (Array.isArray(parsed.conversations)) {
+          setConversations(parseStoredConversations(JSON.stringify(parsed.conversations)));
+        }
+        if (Array.isArray(parsed.projects)) {
+          setProjects(parseStoredProjects(JSON.stringify(parsed.projects)));
+        }
+        if (Array.isArray(parsed.knowledgeDocs)) {
+          setKnowledgeDocs(parseStoredKnowledgeDocs(JSON.stringify(parsed.knowledgeDocs)));
+        }
+        if (Array.isArray(parsed.workspaceFiles)) {
+          setWorkspaceFiles(parseStoredWorkspaceFiles(JSON.stringify(parsed.workspaceFiles)));
+        }
+        showToast('Backup restaurado com sucesso.', 'info');
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Arquivo de backup JSON inválido.',
+          'error'
+        );
+      }
+    },
+    [showToast]
+  );
+
+  const handleSaveProjectsWithSync = useCallback(
+    (next: ProjectItem[]) => {
+      if (cloudUid) {
+        const nextIds = new Set(next.map((p) => p.id));
+        const removed = projects.filter((p) => !nextIds.has(p.id));
+        if (removed.length > 0) {
+          void import('./firebase').then(({ deleteProjectFromFirestore }) =>
+            Promise.all(removed.map((r) => deleteProjectFromFirestore(cloudUid, r.id)))
+          ).catch(() => {});
+        }
+      }
+      setProjects(next);
+    },
+    [cloudUid, projects]
+  );
+
+  const handleSaveKnowledgeDocsWithSync = useCallback(
+    (next: ProjectKnowledgeDoc[]) => {
+      if (cloudUid) {
+        const nextIds = new Set(next.map((d) => d.id));
+        const removed = knowledgeDocs.filter((d) => !nextIds.has(d.id));
+        if (removed.length > 0) {
+          void import('./firebase').then(({ deleteKnowledgeDocFromFirestore }) =>
+            Promise.all(removed.map((r) => deleteKnowledgeDocFromFirestore(cloudUid, r.id)))
+          ).catch(() => {});
+        }
+      }
+      setKnowledgeDocs(next);
+    },
+    [cloudUid, knowledgeDocs]
+  );
 
   const handleNewChat = useCallback(() => {
     if (abortControllerRef.current) {
@@ -746,6 +1048,8 @@ function LoidWorkspaceApp() {
         setLightboxImage(null);
         setSettingsOpen(false);
         setApiHubOpen(false);
+        setOperationsHubOpen(false);
+        setConnectorsModalOpen(false);
         setFileWorkspaceOpen(false);
         setMobileSidebarOpen(false);
         if (authSession) {
@@ -944,11 +1248,25 @@ function LoidWorkspaceApp() {
           })),
         }));
 
+        const projectDocs = activeProject
+          ? knowledgeDocs.filter((d) => d.projectId === activeProject.id)
+          : [];
+        const latestUserQuery =
+          [...historyForRequest].reverse().find((m) => m.role === 'user')?.content || '';
+        const { citations, contextBlock } = retrieveRelevantKnowledgeChunks(
+          projectDocs,
+          latestUserQuery,
+          4
+        );
+
         const safeConnectorsContext = buildSafeConnectorsPromptContext(connectors);
         const combinedInstruction = [
           settings.customInstruction?.trim(),
           activeProject?.instruction?.trim()
             ? `[Contexto do Projeto "${activeProject.name}"]: ${activeProject.instruction.trim()}`
+            : '',
+          contextBlock
+            ? `[Base de Conhecimento do Projeto "${activeProject?.name || 'Atual'}"] (use e cite naturalmente se relevante):\n${contextBlock}`
             : '',
           safeConnectorsContext ? `[Conectores e Integrações Conectadas]:\n${safeConnectorsContext}` : '',
         ]
@@ -958,6 +1276,7 @@ function LoidWorkspaceApp() {
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           signal: controller.signal,
           body: JSON.stringify({
             conversationId: convId,
@@ -1010,6 +1329,7 @@ function LoidWorkspaceApp() {
               modelName?: string;
               requestedModelName?: string;
               fallbackUsed?: boolean;
+              orchestrationSteps?: OrchestrationStepSummary[];
             };
             try {
               parsed = JSON.parse(jsonStr);
@@ -1025,6 +1345,11 @@ function LoidWorkspaceApp() {
                 modelName: parsed.modelName,
                 requestedModelName: parsed.requestedModelName,
                 fallbackUsed: Boolean(parsed.fallbackUsed),
+                orchestrationSteps: Array.isArray(parsed.orchestrationSteps)
+                  ? parsed.orchestrationSteps
+                  : undefined,
+                knowledgeCitations:
+                  citations.length > 0 ? (citations as KnowledgeCitation[]) : undefined,
               });
             } else if (parsed.type === 'error') {
               throw new Error(parsed.error || 'Erro ao gerar resposta.');
@@ -1067,7 +1392,16 @@ function LoidWorkspaceApp() {
         setIsStreaming(false);
       }
     },
-    [activeProject, models, settings.customInstruction, settings.preset, settings.userName, showToast]
+    [
+      activeProject,
+      connectors,
+      knowledgeDocs,
+      models,
+      settings.customInstruction,
+      settings.preset,
+      settings.userName,
+      showToast,
+    ]
   );
 
   const handleSend = useCallback(
@@ -1310,8 +1644,13 @@ function LoidWorkspaceApp() {
       if (activeId === id) {
         setActiveId(null);
       }
+      if (cloudUid) {
+        void import('./firebase')
+          .then(({ deleteConversationFromFirestore }) => deleteConversationFromFirestore(cloudUid, id))
+          .catch(() => {});
+      }
     },
-    [activeId]
+    [activeId, cloudUid]
   );
 
   const handleClearHistory = useCallback(() => {
@@ -1369,6 +1708,7 @@ function LoidWorkspaceApp() {
         totalCatalogEndpoints={health?.totalCatalogEndpoints}
         workspaceFilesCount={workspaceFiles.length}
         activeConnectorsCount={activeConnectorsCount}
+        syncStatus={syncStatus}
         authSession={authSession}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNewChat={handleNewChat}
@@ -1380,6 +1720,10 @@ function LoidWorkspaceApp() {
         onDeleteConversation={handleDeleteConversation}
         onClearHistory={handleClearHistory}
         onOpenApiHub={() => setApiHubOpen(true)}
+        onOpenOperationsHub={() => {
+          setOperationsHubTab('observability');
+          setOperationsHubOpen(true);
+        }}
         onOpenConnectors={() => setConnectorsModalOpen(true)}
         onOpenFileWorkspace={() => navigateToTab('terminal')}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -1559,8 +1903,10 @@ function LoidWorkspaceApp() {
                 <ProjectsView
                   projects={projects}
                   conversations={conversations}
+                  knowledgeDocs={knowledgeDocs}
                   activeProjectId={activeProjectId}
-                  onSaveProjects={setProjects}
+                  onSaveProjects={handleSaveProjectsWithSync}
+                  onSaveKnowledgeDocs={handleSaveKnowledgeDocsWithSync}
                   onSelectProject={setActiveProjectId}
                   onStartChatInProject={(projectId) => {
                     setActiveProjectId(projectId);
@@ -1780,6 +2126,15 @@ function LoidWorkspaceApp() {
             onExportActive={handleExportActive}
             onClearAllHistory={handleClearHistory}
             onOpenApiHub={() => setApiHubOpen(true)}
+            onProvidersChanged={() => {
+              void handleReloadModelsFromVault();
+            }}
+            syncStatus={syncStatus}
+            onForceCloudSync={() => {
+              void handleForceCloudSync();
+            }}
+            onExportWorkspaceJson={handleExportWorkspaceJson}
+            onImportWorkspaceJson={handleImportWorkspaceJson}
             authSession={authSession}
             onOpenAuth={() => {
               setSettingsOpen(false);
@@ -1798,6 +2153,15 @@ function LoidWorkspaceApp() {
               setSoraInitialPrompt(initial || '');
               setSoraModalOpen(true);
             }}
+          />
+        )}
+
+        {operationsHubOpen && (
+          <OperationsHubModal
+            isOpen={operationsHubOpen}
+            initialTab={operationsHubTab}
+            models={models}
+            onClose={() => setOperationsHubOpen(false)}
           />
         )}
 
@@ -1843,9 +2207,29 @@ function LoidWorkspaceApp() {
             onClose={() => setCommandPaletteOpen(false)}
             models={models}
             selectedModelId={selectedModel}
+            conversations={conversations}
+            projects={projects}
+            knowledgeDocs={knowledgeDocs}
+            workspaceFiles={workspaceFiles}
             onSelectModel={handleChangeModel}
+            onSelectConversation={(id) => {
+              setActiveId(id);
+              navigateToTab('chat');
+            }}
+            onSelectProject={(projectId) => {
+              setActiveProjectId(projectId);
+              navigateToTab('projects');
+            }}
+            onOpenWorkspaceFile={(fileId) => {
+              setActiveWorkspaceFileId(fileId);
+              navigateToTab('terminal');
+            }}
             onNewChat={handleNewChat}
             onOpenStudios={() => navigateToTab('terminal')}
+            onOpenOperationsHub={() => {
+              setOperationsHubTab('observability');
+              setOperationsHubOpen(true);
+            }}
             onOpenApiHub={() => setApiHubOpen(true)}
             onOpenConnectors={() => setConnectorsModalOpen(true)}
             onOpenSoraStudio={() => {

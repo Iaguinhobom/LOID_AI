@@ -73,6 +73,7 @@ import {
   updateConnectorVerificationInVault,
   type OAuthProviderId,
 } from './connectorVault';
+import { SKILL_REGISTRY } from './intelligenceCore';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -848,6 +849,9 @@ export default {
         html: validated.html,
         files: validated.files,
         versions: nextVersions,
+        qaScore: validated.qaReport?.score,
+        qaIssuesCount: validated.qaReport?.issues.length ?? 0,
+        qaAutoFixes: validated.qaReport?.autoFixesApplied ?? [],
         createdAt: existing?.createdAt || now,
         updatedAt: now,
       });
@@ -944,6 +948,10 @@ export default {
         status: 200,
         headers: { 'Content-Type': resolved.contentType, ...HOSTED_SITE_SECURITY_HEADERS },
       });
+    }
+
+    if (pathname === '/api/skills' && request.method === 'GET') {
+      return jsonResponse({ ok: true, skills: SKILL_REGISTRY });
     }
 
     if (
@@ -1298,6 +1306,7 @@ export default {
 
       const result = await runObitoTechChat({
         modelId: body?.model,
+        mode: body?.mode,
         messages: validated.messages,
         systemInstruction,
         conversationId: body?.conversationId,
@@ -1315,6 +1324,7 @@ export default {
           requestedModel: result.requestedModelId,
           requestedModelName: result.requestedModelName,
           fallbackUsed: result.fallbackUsed,
+          orchestrationSteps: result.orchestrationSteps || [],
           content: result.text,
           usage: null,
         });
@@ -1339,6 +1349,7 @@ export default {
           requestedModel: result.requestedModelId,
           requestedModelName: result.requestedModelName,
           fallbackUsed: result.fallbackUsed,
+          orchestrationSteps: result.orchestrationSteps || [],
         })}\n\n`,
       ].join('');
       return new Response(okSse, {

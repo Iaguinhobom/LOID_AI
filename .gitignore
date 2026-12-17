@@ -7,5 +7,6 @@ coverage/
 .env*
 !.env.example
 .loid-sites.json
+.loid-vault.enc
 .playwright-cli/
 public/assets/aistudio/

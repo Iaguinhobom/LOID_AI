@@ -86,6 +86,39 @@ import {
   updateConnectorVerificationInVault,
   type OAuthProviderId,
 } from './server/connectorVault';
+import {
+  deleteScopedCustomProvider,
+  getRuntimeCustomProvidersForScope,
+  isVaultMasterKeyConfigured,
+  listScopedCustomProvidersPublic,
+  rotateScopedProviderKey,
+  testScopedCustomProvider,
+  upsertScopedCustomProvider,
+} from './server/providerVault';
+import { getSystemObservabilityReport } from './server/observabilityService';
+import {
+  EVAL_PROMPT_PRESETS,
+  listEvalHistory,
+  runParallelModelEvaluation,
+  voteEvalRun,
+} from './server/evalLabService';
+import {
+  cancelTaskRecord,
+  createTaskRecord,
+  deleteTaskRecord,
+  listUnifiedTasks,
+  updateTaskRecord,
+} from './server/taskCenterService';
+import {
+  approveWorkflowRun,
+  cancelWorkflowRun,
+  createCustomWorkflow,
+  listWorkflowRuns,
+  listWorkflows,
+  startWorkflowRun,
+} from './server/workflowEngine';
+import { SKILL_REGISTRY } from './server/intelligenceCore';
+import type { RegisteredAiModel } from './server/modelRegistry';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -199,11 +232,44 @@ async function startServer() {
     res.send(buildAriManifestJson(resolveOrigin(req)));
   });
 
-  app.get('/api/models', async (_req: Request, res: Response) => {
+  const mergeVaultModelsForRequest = (req: Request, baseModels: RegisteredAiModel[]): RegisteredAiModel[] => {
+    const existingVault = getExistingVaultSession(req.headers.cookie);
+    if (!existingVault) return baseModels;
+    const vaultSpecs = listScopedCustomProvidersPublic(existingVault.sessionId, undefined).filter(
+      (p) => p.source === 'vault' && p.enabled
+    );
+    if (!vaultSpecs.length) return baseModels;
+    const now = Date.now();
+    const mapped: RegisteredAiModel[] = vaultSpecs.map((p) => ({
+      id: p.id,
+      name: p.name,
+      model: p.model,
+      badge: p.badge || p.keyName || 'Custom',
+      description: p.description || `Chave ${p.keyName} (${p.keyHint || 'cofre AES-256'})`,
+      providerLabel: p.keyName || 'Cofre Personalizado',
+      origin: 'custom',
+      supportsVision: p.capabilities.vision,
+      supportsFileReading: p.capabilities.files,
+      supportsReasoning: p.capabilities.reasoning,
+      supportsSessionMemory: false,
+      tier: 'default',
+      availability: p.lastTestResult ? (p.lastTestResult.ok ? 'verified' : 'degraded') : 'verified',
+      availabilityReason: p.lastTestResult
+        ? `${p.lastTestResult.statusText} (${p.lastTestResult.latencyMs}ms)`
+        : 'Provedor pessoal criptografado no cofre.',
+      source: 'custom',
+      lastCheckedAt: p.lastTestResult?.testedAt || now,
+    }));
+    const seen = new Set(mapped.map((m) => m.id));
+    return [...mapped, ...baseModels.filter((m) => !seen.has(m.id))];
+  };
+
+  app.get('/api/models', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     const snapshot = await getDynamicChatModelsSnapshot(process.env.PROVIDERS_JSON, false).catch(() => null);
+    const baseModels = snapshot ? snapshot.models : getAllAvailableModels(process.env.PROVIDERS_JSON);
     res.json({
-      models: snapshot ? snapshot.models : getAllAvailableModels(process.env.PROVIDERS_JSON),
+      models: mergeVaultModelsForRequest(req, baseModels),
       mediaTools: snapshot?.mediaTools || [],
       discoverySummary: snapshot?.discoverySummary || null,
       modes: LOID_MODES.map(({ id, label, description }) => ({
@@ -225,12 +291,12 @@ async function startServer() {
     });
   });
 
-  app.post('/api/models/refresh', async (_req: Request, res: Response) => {
+  app.post('/api/models/refresh', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     const snapshot = await getDynamicChatModelsSnapshot(process.env.PROVIDERS_JSON, true);
     res.json({
       ok: true,
-      models: snapshot.models,
+      models: mergeVaultModelsForRequest(req, snapshot.models),
       mediaTools: snapshot.mediaTools,
       discoverySummary: snapshot.discoverySummary,
     });
@@ -554,6 +620,9 @@ async function startServer() {
       html: validated.html,
       files: validated.files,
       versions: nextVersions,
+      qaScore: validated.qaReport?.score,
+      qaIssuesCount: validated.qaReport?.issues.length ?? 0,
+      qaAutoFixes: validated.qaReport?.autoFixesApplied ?? [],
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     });
@@ -913,6 +982,263 @@ async function startServer() {
     }
   });
 
+  // V3 Custom Provider Vault (AES-256-GCM)
+  app.get('/api/providers', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    res.json({
+      ok: true,
+      masterKeyConfigured: isVaultMasterKeyConfigured(),
+      providers: listScopedCustomProvidersPublic(vault.sessionId, process.env.PROVIDERS_JSON),
+    });
+  });
+
+  app.post('/api/providers', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    const result = upsertScopedCustomProvider(vault.sessionId, (req.body || {}) as {
+      id?: string;
+      name: string;
+      keyName?: string;
+      model: string;
+      endpoint: string;
+      type?: 'openai' | 'anthropic' | 'get-prompt';
+      queryParam?: string;
+      badge?: string;
+      description?: string;
+      apiKey?: string;
+      enabled?: boolean;
+      priority?: number;
+      fallbackEnabled?: boolean;
+      isDefault?: boolean;
+      rateLimitRpm?: number;
+      capabilities?: { vision?: boolean; files?: boolean; reasoning?: boolean; streaming?: boolean };
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, provider: result.provider });
+  });
+
+  app.post('/api/providers/:id/test', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const vault = resolveVaultSession(req.headers.cookie);
+    if (vault.isNew) {
+      res.cookie(CONNECTOR_SESSION_COOKIE, vault.signedCookieValue, {
+        ...getCookieOptionsForRequest(req, '/'),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+    }
+    const tested = await testScopedCustomProvider(vault.sessionId, String(req.params.id || '').trim());
+    if (!tested.ok) {
+      res.status(tested.status).json({ ok: false, error: tested.error });
+      return;
+    }
+    res.json({ ok: true, result: tested.result, provider: tested.provider });
+  });
+
+  app.post('/api/providers/:id/rotate', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const vault = getExistingVaultSession(req.headers.cookie);
+    if (!vault) {
+      res.status(401).json({ ok: false, error: 'Sessão do cofre não inicializada.' });
+      return;
+    }
+    const newApiKey = String((req.body as { apiKey?: string } | undefined)?.apiKey || '');
+    const rotated = rotateScopedProviderKey(vault.sessionId, String(req.params.id || '').trim(), newApiKey);
+    if (!rotated.ok) {
+      res.status(rotated.status).json({ ok: false, error: rotated.error });
+      return;
+    }
+    res.json({ ok: true, provider: rotated.provider });
+  });
+
+  app.delete('/api/providers/:id', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, req)) {
+      res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+      return;
+    }
+    const vault = getExistingVaultSession(req.headers.cookie);
+    const removed = vault ? deleteScopedCustomProvider(vault.sessionId, String(req.params.id || '').trim()) : false;
+    res.json({ ok: removed });
+  });
+
+  // V3 Observability, Eval Lab, Unified Task Center, Skills & Workflows
+  app.get('/api/observability', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const forceRefresh = req.query.refresh === '1';
+    const report = await getSystemObservabilityReport({
+      forceRefresh,
+      storageBackend: localStorageMeta.storageBackend,
+      storageDurable: localStorageMeta.durable,
+      firebaseConfigured: true,
+    });
+    res.json({ ok: true, report });
+  });
+
+  app.get('/api/eval/history', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      presets: EVAL_PROMPT_PRESETS,
+      runs: listEvalHistory(),
+    });
+  });
+
+  app.post('/api/eval/run', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body || {}) as { category?: string; prompt?: string; modelIds?: string[] };
+    const task = createTaskRecord({
+      kind: 'eval',
+      title: `Eval Comparativo (${Array.isArray(body.modelIds) ? body.modelIds.length : 3} modelos)`,
+      stageLabel: 'Executando comparação em paralelo',
+      cancellable: true,
+    });
+    const result = await runParallelModelEvaluation({
+      category: body.category,
+      prompt: body.prompt || '',
+      modelIds: body.modelIds,
+    });
+    if (!result.ok) {
+      updateTaskRecord(task.id, { status: 'failed', stageLabel: 'Erro no Eval', error: result.error, cancellable: false });
+      res.status(400).json({ ok: false, error: result.error });
+      return;
+    }
+    updateTaskRecord(task.id, { status: 'completed', stageLabel: 'Comparação concluída', cancellable: false });
+    res.json({ ok: true, run: result.run });
+  });
+
+  app.post('/api/eval/vote', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body || {}) as { runId?: string; preferredModelId?: string };
+    const updated = voteEvalRun(String(body.runId || ''), String(body.preferredModelId || ''));
+    if (!updated) {
+      res.status(404).json({ ok: false, error: 'Execução de avaliação não encontrada.' });
+      return;
+    }
+    res.json({ ok: true, run: updated });
+  });
+
+  app.get('/api/tasks', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const tasks = await listUnifiedTasks(memorySoraJobStore);
+    res.json({ ok: true, tasks });
+  });
+
+  app.post('/api/tasks/:id/cancel', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const id = String(req.params.id || '').trim();
+    if (!id) {
+      res.status(400).json({ ok: false, error: 'ID obrigatório.' });
+      return;
+    }
+    if (id.startsWith('wfrun_')) {
+      cancelWorkflowRun(id);
+    }
+    const task = cancelTaskRecord(id);
+    res.json({ ok: true, task });
+  });
+
+  app.delete('/api/tasks/:id', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const id = String(req.params.id || '').trim();
+    const deleted = id ? deleteTaskRecord(id) : false;
+    res.json({ ok: deleted });
+  });
+
+  app.get('/api/skills', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, skills: SKILL_REGISTRY });
+  });
+
+  app.get('/api/workflows', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      workflows: listWorkflows(),
+      runs: listWorkflowRuns(),
+    });
+  });
+
+  app.post('/api/workflows', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body || {}) as { name?: string; description?: string; steps?: Array<Record<string, unknown>> };
+    const created = createCustomWorkflow({
+      name: String(body.name || ''),
+      description: body.description,
+      steps: Array.isArray(body.steps) ? (body.steps as never) : [],
+    });
+    if (!created.ok) {
+      res.status(400).json({ ok: false, error: created.error });
+      return;
+    }
+    res.json({ ok: true, workflow: created.workflow });
+  });
+
+  app.post('/api/workflows/run', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = (req.body || {}) as { workflowId?: string; inputText?: string; connectorOverride?: string };
+    const vault = getExistingVaultSession(req.headers.cookie);
+    const result = await startWorkflowRun({
+      workflowId: String(body.workflowId || ''),
+      inputText: String(body.inputText || ''),
+      connectorOverride: body.connectorOverride,
+      vaultSessionId: vault?.sessionId,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, run: result.run });
+  });
+
+  app.post('/api/workflows/runs/:id/approve', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const vault = getExistingVaultSession(req.headers.cookie);
+    const result = await approveWorkflowRun(String(req.params.id || '').trim(), vault?.sessionId);
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, run: result.run });
+  });
+
+  app.post('/api/workflows/runs/:id/cancel', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cancelled = cancelWorkflowRun(String(req.params.id || '').trim());
+    if (!cancelled) {
+      res.status(404).json({ ok: false, error: 'Execução não encontrada.' });
+      return;
+    }
+    res.json({ ok: true, run: cancelled });
+  });
+
   // Voice turn endpoint (Whisper STT + Unified AI with Silent Failover + Male TTS)
   app.post('/api/voice/turn', async (req: Request, res: Response) => {
     const body = req.body as {
@@ -1008,7 +1334,11 @@ async function startServer() {
       body?.customInstruction,
       body?.userName
     );
-    const customProviders = parseCustomProviders(process.env.PROVIDERS_JSON);
+    const existingVault = getExistingVaultSession(req.headers.cookie);
+    const customProviders = getRuntimeCustomProvidersForScope(
+      existingVault?.sessionId,
+      process.env.PROVIDERS_JSON
+    );
     const customProvider = customProviders.find((p) => p.id === body?.model);
     const wantStream = body?.stream !== false;
 
@@ -1216,13 +1546,51 @@ async function startServer() {
       if (!res.writableEnded) abortController.abort();
     });
 
+    const lastUserText = validated.messages[validated.messages.length - 1]?.rawContent || '';
+    const isComplexTask =
+      body?.mode === 'deep' ||
+      /\b(site|landing|jogo|game|sistema|arquitetura|pesquise)\b/i.test(lastUserText);
+    const chatTask = isComplexTask
+      ? createTaskRecord({
+          kind: /\b(site|landing|portf[oó]lio|loja)\b/i.test(lastUserText)
+            ? 'site'
+            : /\b(jogo|game|arcade|rpg|puzzle)\b/i.test(lastUserText)
+              ? 'game'
+              : 'chat',
+          title: lastUserText.slice(0, 72) || 'Execução LOID AI',
+          stageLabel: 'Orquestrando resposta e validação',
+          cancellable: true,
+        })
+      : null;
+
     const result = await runObitoTechChat({
       modelId: body?.model,
+      mode: body?.mode,
       messages: validated.messages,
       systemInstruction,
       conversationId: body?.conversationId,
       signal: abortController.signal,
     });
+
+    if (chatTask) {
+      if (result.ok) {
+        updateTaskRecord(chatTask.id, {
+          status: 'completed',
+          stageLabel: `Concluído (${result.usedModelName})`,
+          detail: result.orchestrationSteps?.length
+            ? `${result.orchestrationSteps.length} etapas executadas`
+            : undefined,
+          cancellable: false,
+        });
+      } else {
+        updateTaskRecord(chatTask.id, {
+          status: 'failed',
+          stageLabel: 'Falha na geração',
+          error: result.error,
+          cancellable: false,
+        });
+      }
+    }
 
     if (!wantStream) {
       if (!result.ok) {
@@ -1236,6 +1604,7 @@ async function startServer() {
         requestedModel: result.requestedModelId,
         requestedModelName: result.requestedModelName,
         fallbackUsed: result.fallbackUsed,
+        orchestrationSteps: result.orchestrationSteps || [],
         content: result.text,
         usage: null,
       });
@@ -1263,6 +1632,7 @@ async function startServer() {
         requestedModel: result.requestedModelId,
         requestedModelName: result.requestedModelName,
         fallbackUsed: result.fallbackUsed,
+        orchestrationSteps: result.orchestrationSteps || [],
       })}\n\n`
     );
     res.end();

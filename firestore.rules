@@ -51,6 +51,94 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll(['uid', 'preset', 'customInstruction', 'defaultModel', 'defaultMode', 'userName', 'voiceName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'preset', 'customInstruction', 'defaultModel', 'defaultMode', 'userName', 'voiceName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.preset is string
+        && data.preset in ['default', 'developer', 'vision', 'tutor']
+        && data.customInstruction is string
+        && data.customInstruction.size() <= 2000
+        && data.defaultModel is string
+        && data.defaultModel.size() >= 1
+        && data.defaultModel.size() <= 120
+        && data.defaultMode is string
+        && data.defaultMode in ['fast', 'balanced', 'deep']
+        && data.userName is string
+        && data.userName.size() <= 48
+        && data.voiceName is string
+        && data.voiceName.size() >= 1
+        && data.voiceName.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationDoc(data, convId) {
+      return data.keys().hasAll(['uid', 'id', 'title', 'model', 'mode', 'pinned', 'clientUpdatedAt', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'id', 'title', 'model', 'mode', 'projectId', 'pinned', 'clientUpdatedAt', 'messages', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidId(data.id)
+        && data.id == convId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.model is string
+        && data.model.size() >= 1
+        && data.model.size() <= 120
+        && data.mode is string
+        && data.mode in ['fast', 'balanced', 'deep']
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && data.pinned is bool
+        && data.clientUpdatedAt is number
+        && data.messages is list
+        && data.messages.size() <= 80
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectDoc(data, projectId) {
+      return data.keys().hasAll(['uid', 'id', 'name', 'description', 'instruction', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'id', 'name', 'description', 'instruction', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidId(data.id)
+        && data.id == projectId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.description is string
+        && data.description.size() <= 300
+        && data.instruction is string
+        && data.instruction.size() <= 4000
+        && data.clientUpdatedAt is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeDoc(data, docId) {
+      return data.keys().hasAll(['uid', 'id', 'projectId', 'title', 'category', 'content', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'id', 'projectId', 'title', 'category', 'content', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidId(data.id)
+        && data.id == docId
+        && isValidId(data.projectId)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.category is string
+        && data.category in ['doc', 'spec', 'reference', 'code', 'decision', 'summary']
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 60000
+        && data.clientUpdatedAt is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -84,6 +172,85 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time;
         allow delete: if isOwner(userId) && docId == 'contact';
+      }
+
+      match /settings/{docId} {
+        allow get: if isOwner(userId) && docId == 'preferences';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && docId == 'preferences'
+          && isValidWorkspaceSettings(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && docId == 'preferences'
+          && exists(/databases/$(database)/documents/users/$(userId)/settings/$(docId))
+          && isValidWorkspaceSettings(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['preset', 'customInstruction', 'defaultModel', 'defaultMode', 'userName', 'voiceName', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && docId == 'preferences';
+      }
+
+      match /conversations/{convId} {
+        allow get: if isOwner(userId) && isValidId(convId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(convId)
+          && isValidConversationDoc(incoming(), convId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(convId)
+          && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(convId))
+          && isValidConversationDoc(incoming(), convId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'model', 'mode', 'projectId', 'pinned', 'clientUpdatedAt', 'messages', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(convId);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(projectId)
+          && isValidProjectDoc(incoming(), projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(projectId)
+          && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId))
+          && isValidProjectDoc(incoming(), projectId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'instruction', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      match /knowledge/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(docId)
+          && isValidKnowledgeDoc(incoming(), docId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(docId)
+          && exists(/databases/$(database)/documents/users/$(userId)/knowledge/$(docId))
+          && isValidKnowledgeDoc(incoming(), docId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'title', 'category', 'content', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(docId);
       }
     }
   }

@@ -33,6 +33,23 @@ export interface WorkspaceFile {
   source?: 'user' | 'loid';
 }
 
+export interface OrchestrationStepSummary {
+  agent: 'PLANNER' | 'RESEARCHER' | 'ARCHITECT' | 'DEVELOPER' | 'DESIGNER' | 'VERIFIER' | 'SUPERVISOR';
+  roleLabel: string;
+  modelName: string;
+  status: 'completed' | 'skipped' | 'failed';
+  durationMs: number;
+  summary: string;
+}
+
+export interface KnowledgeCitation {
+  docId: string;
+  title: string;
+  docTitle?: string;
+  chunkIndex?: number;
+  excerpt: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -45,6 +62,8 @@ export interface ChatMessage {
   requestedModelName?: string;
   fallbackUsed?: boolean;
   mode?: LoidModeId;
+  orchestrationSteps?: OrchestrationStepSummary[];
+  knowledgeCitations?: KnowledgeCitation[];
 }
 
 export type AppViewTab = 'chat' | 'projects' | 'terminal' | 'artifacts';
@@ -54,6 +73,23 @@ export interface ProjectItem {
   name: string;
   description: string;
   instruction: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type KnowledgeDocCategory = 'doc' | 'spec' | 'reference' | 'code' | 'decision' | 'summary';
+export type ProjectKnowledgeCategory = KnowledgeDocCategory;
+
+export interface ProjectKnowledgeDoc {
+  id: string;
+  projectId: string;
+  title: string;
+  category: KnowledgeDocCategory;
+  content: string;
+  summary?: string;
+  tags?: string[];
+  chunkCount?: number;
+  active?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -141,6 +177,170 @@ export interface SoraVideoJobPublic {
   updatedAt: number;
 }
 
+export interface CustomProviderCapabilities {
+  vision: boolean;
+  files: boolean;
+  reasoning: boolean;
+  streaming: boolean;
+}
+
+export interface CustomProviderTestHistoryEntry {
+  testedAt: number;
+  ok: boolean;
+  latencyMs: number;
+  statusText: string;
+}
+
+export interface CustomProviderPublicSpec {
+  id: string;
+  name: string;
+  keyName: string;
+  model: string;
+  endpoint: string;
+  type: 'openai' | 'anthropic' | 'get-prompt';
+  queryParam?: string;
+  badge: string;
+  description: string;
+  enabled: boolean;
+  priority: number;
+  fallbackEnabled: boolean;
+  isDefault?: boolean;
+  hasApiKey: boolean;
+  keyHint?: string;
+  rateLimitRpm?: number;
+  capabilities: CustomProviderCapabilities;
+  source: 'vault' | 'env';
+  lastTestResult?: CustomProviderTestHistoryEntry;
+  failureHistory: CustomProviderTestHistoryEntry[];
+  updatedAt: number;
+}
+
+export type ObservabilitySubsystemStatus = 'operational' | 'degraded' | 'unavailable' | 'unverified';
+
+export interface ObservabilitySubsystemCheck {
+  id: string;
+  name: string;
+  status: ObservabilitySubsystemStatus;
+  latencyMs: number | null;
+  checkedAt: number;
+  lastError?: string;
+  fallbackActive?: string;
+  recommendation?: string;
+}
+
+export interface ObservabilityReport {
+  checkedAt: number;
+  overallStatus: ObservabilitySubsystemStatus;
+  cacheHit: boolean;
+  subsystems: ObservabilitySubsystemCheck[];
+}
+
+export type LoidTaskKind =
+  | 'video'
+  | 'image'
+  | 'website'
+  | 'game'
+  | 'export'
+  | 'file'
+  | 'multi-agent'
+  | 'workflow'
+  | 'eval'
+  | 'site'
+  | 'chat';
+
+export type LoidTaskStatus =
+  | 'queued'
+  | 'processing'
+  | 'verifying'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface LoidTaskRecord {
+  id: string;
+  kind: LoidTaskKind;
+  title: string;
+  status: LoidTaskStatus;
+  stageLabel: string;
+  detail?: string;
+  error?: string;
+  retries: number;
+  cancellable: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface EvalModelOutcome {
+  modelId: string;
+  modelName: string;
+  usedModelId?: string;
+  usedModelName?: string;
+  fallbackUsed: boolean;
+  latencyMs: number;
+  status: 'ok' | 'error';
+  output: string;
+  error?: string;
+}
+
+export interface EvalRunRecord {
+  id: string;
+  category: string;
+  prompt: string;
+  createdAt: number;
+  outcomes: EvalModelOutcome[];
+  preferredModelId?: string;
+}
+
+export interface WorkflowStepSpec {
+  id: string;
+  title: string;
+  type: 'analyze' | 'summarize' | 'generate_file' | 'skill_task' | 'connector_action';
+  skillId?: string;
+  connectorId?: string;
+  requiresApproval: boolean;
+  promptTemplate: string;
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  name: string;
+  description: string;
+  steps: WorkflowStepSpec[];
+  createdAt: number;
+}
+
+export interface WorkflowRunStepState {
+  stepId: string;
+  title: string;
+  type: WorkflowStepSpec['type'];
+  status: 'pending' | 'running' | 'awaiting_approval' | 'completed' | 'failed' | 'cancelled';
+  output?: string;
+  error?: string;
+  durationMs?: number;
+}
+
+export interface WorkflowRunRecord {
+  id: string;
+  workflowId: string;
+  workflowName: string;
+  status: 'running' | 'awaiting_approval' | 'completed' | 'failed' | 'cancelled';
+  inputText: string;
+  currentStepIndex: number;
+  steps: WorkflowRunStepState[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SkillSpec {
+  id: string;
+  name: string;
+  description: string;
+  allowedTools: string[];
+  qualityCriteria: string[];
+  instruction: string;
+}
+
 export interface ModeOption {
   id: LoidModeId;
   label: string;
@@ -170,6 +370,8 @@ export interface HealthStatus {
   voiceLiveAvailable: boolean;
   voiceTurnAvailable: boolean;
 }
+
+export type SyncStateStatus = 'local-only' | 'syncing' | 'synced' | 'offline' | 'error';
 
 export interface AppSettings {
   preset: PresetId;

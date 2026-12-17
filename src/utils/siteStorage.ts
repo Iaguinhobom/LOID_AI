@@ -5,6 +5,7 @@ export interface SiteVersionSummary {
   createdAt: number;
   title: string;
   fileCount: number;
+  diffSummary?: string;
 }
 
 export interface LocalPublishedSite {
@@ -19,6 +20,9 @@ export interface LocalPublishedSite {
   versions?: SiteVersionSummary[];
   durable?: boolean;
   storageBackend?: string;
+  qaScore?: number;
+  qaIssuesCount?: number;
+  qaAutoFixes?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -39,6 +43,9 @@ export interface MergedPublishedSiteItem {
   versions?: SiteVersionSummary[];
   durable?: boolean;
   storageBackend?: string;
+  qaScore?: number;
+  qaIssuesCount?: number;
+  qaAutoFixes?: string[];
 }
 
 export const PUBLISHED_SITES_STORAGE_KEY = 'loid_published_sites_v1';

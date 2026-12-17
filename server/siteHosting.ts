@@ -9,6 +9,13 @@ import {
   type ProjectKind,
 } from '../src/utils/projectSchema';
 
+import {
+  computeSiteVersionDiff,
+  runSiteQaAudit,
+  type SiteQaReport,
+  type SiteVersionDiffSummary,
+} from './siteQaEngine';
+
 export type HostedStorageBackend = 'r2+kv' | 'kv' | 'r2' | 'local-disk' | 'edge-cache-ephemeral';
 
 export interface HostedSiteVersion {
@@ -26,6 +33,7 @@ export interface HostedSiteVersionSummary {
   createdAt: number;
   title: string;
   fileCount: number;
+  diffSummary?: string;
 }
 
 export interface HostedSiteRecord {
@@ -37,6 +45,9 @@ export interface HostedSiteRecord {
   html: string;
   files?: ProjectFileEntry[];
   versions?: HostedSiteVersion[];
+  qaScore?: number;
+  qaIssuesCount?: number;
+  qaAutoFixes?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -51,6 +62,9 @@ export interface HostedSiteSummary {
   fileCount: number;
   versionsCount: number;
   versions?: HostedSiteVersionSummary[];
+  qaScore?: number;
+  qaIssuesCount?: number;
+  qaAutoFixes?: string[];
   durable?: boolean;
   storageBackend?: HostedStorageBackend;
   createdAt: number;
@@ -58,6 +72,7 @@ export interface HostedSiteSummary {
 }
 
 export const MAX_SITE_VERSIONS = 5;
+export type { SiteQaReport, SiteVersionDiffSummary };
 
 export function sanitizeSiteSlug(raw: string, fallback = 'meu-site'): string {
   const cleaned = String(raw || '')
@@ -220,6 +235,7 @@ export function validateIncomingHostedPayload(body: {
       entrypoint: string;
       html: string;
       files: ProjectFileEntry[];
+      qaReport?: SiteQaReport;
     }
   | { ok: false; error: string } {
   const projectType: ProjectKind = body?.projectType === 'game' ? 'game' : 'website';
@@ -260,13 +276,15 @@ export function validateIncomingHostedPayload(body: {
     extractSiteTitleFromHtml(rawHtml, 'Site LOID AI');
 
   const preparedEntryHtml = prepareHostedSiteHtml(rawHtml, inferredTitle);
+  const qaReport = projectType === 'website' ? runSiteQaAudit(preparedEntryHtml, inferredTitle) : undefined;
+  const finalEntryHtml = qaReport ? qaReport.fixedHtml : preparedEntryHtml;
   const effectiveEntry = entryFile?.path || rawEntry;
 
   if (files.length === 0) {
-    files = [{ path: effectiveEntry, content: preparedEntryHtml, type: 'html' }];
+    files = [{ path: effectiveEntry, content: finalEntryHtml, type: 'html' }];
   } else {
     files = files.map((f) =>
-      f.path === effectiveEntry ? { ...f, content: preparedEntryHtml, type: 'html' } : f
+      f.path === effectiveEntry ? { ...f, content: finalEntryHtml, type: 'html' } : f
     );
   }
 
@@ -282,8 +300,9 @@ export function validateIncomingHostedPayload(body: {
     projectType,
     framework,
     entrypoint: effectiveEntry,
-    html: preparedEntryHtml,
+    html: finalEntryHtml,
     files,
+    qaReport,
   };
 }
 
@@ -316,6 +335,7 @@ export function toHostedSiteSummary(
   storageMeta?: { durable: boolean; storageBackend: HostedStorageBackend }
 ): HostedSiteSummary {
   const norm = normalizeHostedRecord(record);
+  const currentFiles = norm.files || [];
   const versions = Array.isArray(norm.versions) ? norm.versions : [];
   return {
     slug: norm.slug,
@@ -324,14 +344,21 @@ export function toHostedSiteSummary(
     projectType: norm.projectType || 'website',
     framework: norm.framework || 'static',
     entrypoint: norm.entrypoint || 'index.html',
-    fileCount: norm.files?.length || 1,
+    fileCount: currentFiles.length || 1,
     versionsCount: versions.length,
-    versions: versions.map((v) => ({
-      versionId: v.versionId,
-      createdAt: v.createdAt,
-      title: v.title,
-      fileCount: v.fileCount,
-    })),
+    versions: versions.map((v) => {
+      const diff = computeSiteVersionDiff(currentFiles, v.files || []);
+      return {
+        versionId: v.versionId,
+        createdAt: v.createdAt,
+        title: v.title,
+        fileCount: v.fileCount,
+        diffSummary: diff.summaryText,
+      };
+    }),
+    ...(record.qaScore !== undefined ? { qaScore: record.qaScore } : {}),
+    ...(record.qaIssuesCount !== undefined ? { qaIssuesCount: record.qaIssuesCount } : {}),
+    ...(record.qaAutoFixes ? { qaAutoFixes: record.qaAutoFixes } : {}),
     ...(storageMeta ? { durable: storageMeta.durable, storageBackend: storageMeta.storageBackend } : {}),
     createdAt: norm.createdAt,
     updatedAt: norm.updatedAt,

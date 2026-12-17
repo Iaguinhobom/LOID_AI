@@ -5,7 +5,13 @@ export type GameEngineMode = '2d' | '3d' | 'pixel-art';
 export interface GameDesignBrief {
   title: string;
   engineMode: GameEngineMode;
-  genre: 'space-shooter' | 'racing-3d' | 'pixel-platformer' | 'arcade-survival';
+  genre:
+    | 'space-shooter'
+    | 'racing-3d'
+    | 'pixel-platformer'
+    | 'topdown-rpg'
+    | 'puzzle-match'
+    | 'arcade-survival';
   instructions: string;
   accentHex: string;
   secondaryHex: string;
@@ -20,7 +26,9 @@ export function buildStructuredGameBrief(rawQuery: string): GameDesignBrief {
 
   const fullText = `${rawQuery || ''} ${clean}`.toLowerCase();
   const is3D = /\b3d|three\.?js|webgl|corrida\s*3d\b/i.test(fullText);
-  const isPixel = /\bpixel|pixel[-_\s]*art|retr[oô]|plataforma|crystal|cristal|masmorra\b/i.test(fullText);
+  const isPixel = /\bpixel|pixel[-_\s]*art|retr[oô]|plataforma|crystal|cristal\b/i.test(fullText);
+  const isRpg = /\brpg|masmorra|dungeon|espada|her[oó]i|top[-_\s]?down|aventura\b/i.test(fullText);
+  const isPuzzle = /\bpuzzle|quebra[-_\s]?cabe[çc]a|gemas|match|l[oó]gica|blocos|tetris\b/i.test(fullText);
 
   if (is3D) {
     return {
@@ -31,6 +39,30 @@ export function buildStructuredGameBrief(rawQuery: string): GameDesignBrief {
       accentHex: '#e05267',
       secondaryHex: '#38bdf8',
       playerLabel: 'TURBO',
+    };
+  }
+
+  if (isPuzzle) {
+    return {
+      title: 'LOID GEM MATRIX PUZZLE',
+      engineMode: '2d',
+      genre: 'puzzle-match',
+      instructions: 'Combine pares/sequências adjacentes de gemas para fazer combos antes do tempo acabar!',
+      accentHex: '#e05267',
+      secondaryHex: '#a855f7',
+      playerLabel: 'COMBO',
+    };
+  }
+
+  if (isRpg) {
+    return {
+      title: 'OBSIDIAN DUNGEON RPG',
+      engineMode: isPixel ? 'pixel-art' : '2d',
+      genre: 'topdown-rpg',
+      instructions: 'Explore a arena, desvie dos espectros e ataque com Espaço/Botão Ação ou WASD.',
+      accentHex: '#e05267',
+      secondaryHex: '#22c55e',
+      playerLabel: 'HP',
     };
   }
 
@@ -640,6 +672,253 @@ export function createGameScene(canvas, ui, input) {
   return { resize, start, step, triggerAction, getScore: () => Math.floor(score) };
 }
 `
+      : brief.genre === 'topdown-rpg'
+        ? `import { GAME_CONFIG } from '../game/config.js';
+import { playTone } from '../systems/audio.js';
+
+export function createGameScene(canvas, ui, input) {
+  const ctx = canvas.getContext('2d');
+  let W = 360, H = 400;
+  let score = 0, hp = 5, wave = 1;
+  let hero = { x: 180, y: 200, dirX: 1, dirY: 0, attackCd: 0, inv: 0 };
+  let slimes = [], gems = [], slashArc = 0, spawnTimer = 0.8;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, GAME_CONFIG.maxDpr);
+    W = window.innerWidth || 360;
+    H = Math.max(200, window.innerHeight || 400);
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function start() {
+    score = 0; hp = 5; wave = 1; slimes = []; gems = []; slashArc = 0;
+    hero = { x: W / 2, y: H / 2, dirX: 1, dirY: 0, attackCd: 0, inv: GAME_CONFIG.spawnShieldSeconds };
+    ui.setScore(0);
+    ui.setStatus('HP: ' + hp + ' · ONDA 1');
+    ui.setState('playing');
+    playTone(500, 0.12);
+  }
+
+  function triggerAction() {
+    if (window.gameState !== 'playing' || hero.attackCd > 0) return;
+    hero.attackCd = 0.32;
+    slashArc = 0.22;
+    playTone(760, 0.08, 'sawtooth');
+    for (let i = slimes.length - 1; i >= 0; i--) {
+      const s = slimes[i];
+      if (Math.hypot(s.x - hero.x, s.y - hero.y) < 64) {
+        score += 40;
+        ui.setScore(score);
+        gems.push({ x: s.x, y: s.y });
+        slimes.splice(i, 1);
+      }
+    }
+  }
+
+  function step(dt) {
+    ctx.fillStyle = '#090910';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    for (let gx = 0; gx < W; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+    for (let gy = 0; gy < H; gy += 32) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+    if (window.gameState === 'playing') {
+      const spd = 195;
+      let vx = 0, vy = 0;
+      if (input.keys.ArrowLeft || input.keys.a || input.keys.A) vx -= 1;
+      if (input.keys.ArrowRight || input.keys.d || input.keys.D) vx += 1;
+      if (input.keys.ArrowUp || input.keys.w || input.keys.W) vy -= 1;
+      if (input.keys.ArrowDown || input.keys.s || input.keys.S) vy += 1;
+      const px = input.getPointerXNorm();
+      if (px !== null) vx = Math.sign(px * W - hero.x);
+      if (vx || vy) {
+        const len = Math.hypot(vx, vy) || 1;
+        hero.dirX = vx / len; hero.dirY = vy / len;
+        hero.x = Math.max(24, Math.min(W - 24, hero.x + hero.dirX * spd * dt));
+        hero.y = Math.max(54, Math.min(H - 54, hero.y + hero.dirY * spd * dt));
+      }
+      hero.attackCd = Math.max(0, hero.attackCd - dt);
+      hero.inv = Math.max(0, hero.inv - dt);
+      slashArc = Math.max(0, slashArc - dt);
+
+      wave = 1 + Math.floor(score / 200);
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && slimes.length < 10) {
+        spawnTimer = Math.max(0.55, 1.4 - wave * 0.12);
+        const edge = Math.random() < 0.5;
+        slimes.push({
+          x: edge ? (Math.random() < 0.5 ? 10 : W - 10) : Math.random() * W,
+          y: edge ? 60 + Math.random() * (H - 120) : (Math.random() < 0.5 ? 54 : H - 40),
+          spd: 62 + wave * 12,
+        });
+      }
+
+      for (let i = gems.length - 1; i >= 0; i--) {
+        const g = gems[i];
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(g.x - 5, g.y - 5, 10, 10);
+        if (Math.hypot(g.x - hero.x, g.y - hero.y) < 26) {
+          score += 25; ui.setScore(score); playTone(920, 0.06);
+          gems.splice(i, 1);
+        }
+      }
+
+      for (let i = slimes.length - 1; i >= 0; i--) {
+        const s = slimes[i];
+        const dx = hero.x - s.x, dy = hero.y - s.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        s.x += (dx / dist) * s.spd * dt;
+        s.y += (dy / dist) * s.spd * dt;
+        ctx.fillStyle = '#c83249';
+        ctx.beginPath(); ctx.arc(s.x, s.y, 12, 0, Math.PI * 2); ctx.fill();
+        if (hero.inv <= 0 && dist < 24) {
+          hp--; hero.inv = 1.6; slimes.splice(i, 1);
+          ui.setStatus('HP: ' + hp + ' · ONDA ' + wave);
+          playTone(180, 0.2);
+          if (hp <= 0) ui.showGameOver(score);
+        }
+      }
+
+      if (slashArc > 0) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(hero.x, hero.y, 44, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = hero.inv > 0 && Math.floor(performance.now() / 100) % 2 === 0 ? '#94a3b8' : '#22c55e';
+      ctx.beginPath(); ctx.arc(hero.x, hero.y, 14, 0, Math.PI * 2); ctx.fill();
+      ui.setStatus('HP: ' + hp + ' · ONDA ' + wave);
+    }
+  }
+
+  resize();
+  return { resize, start, step, triggerAction, getScore: () => score };
+}
+`
+        : brief.genre === 'puzzle-match'
+          ? `import { GAME_CONFIG } from '../game/config.js';
+import { playTone } from '../systems/audio.js';
+
+export function createGameScene(canvas, ui, input) {
+  const ctx = canvas.getContext('2d');
+  const COLS = 6, ROWS = 6;
+  const COLORS = ['#e05267', '#38bdf8', '#f59e0b', '#22c55e', '#a855f7'];
+  let W = 360, H = 400, score = 0, combo = 1, timeLeft = 60, board = [];
+  let cursor = { r: 2, c: 2 }, selected = null;
+
+  function fillBoard() {
+    board = Array.from({ length: ROWS }, () =>
+      Array.from({ length: COLS }, () => Math.floor(Math.random() * COLORS.length))
+    );
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, GAME_CONFIG.maxDpr);
+    W = window.innerWidth || 360;
+    H = Math.max(200, window.innerHeight || 400);
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function start() {
+    score = 0; combo = 1; timeLeft = 60; selected = null;
+    fillBoard();
+    ui.setScore(0);
+    ui.setStatus('60s · COMBO x1');
+    ui.setState('playing');
+    playTone(580, 0.1);
+  }
+
+  function clearMatchedGroups() {
+    const hits = new Set();
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS - 1; c++) {
+        if (board[r][c] === board[r][c + 1]) {
+          hits.add(r + ',' + c); hits.add(r + ',' + (c + 1));
+        }
+      }
+    }
+    if (hits.size >= 2) {
+      score += hits.size * 25 * combo;
+      combo = Math.min(6, combo + 1);
+      ui.setScore(score);
+      playTone(740, 0.08);
+      for (const key of hits) {
+        const [r, c] = key.split(',').map(Number);
+        board[r][c] = Math.floor(Math.random() * COLORS.length);
+      }
+      return true;
+    }
+    combo = 1;
+    return false;
+  }
+
+  function triggerAction() {
+    if (window.gameState !== 'playing') return;
+    if (!selected) {
+      selected = { ...cursor };
+      playTone(460, 0.05);
+      return;
+    }
+    const dr = Math.abs(selected.r - cursor.r), dc = Math.abs(selected.c - cursor.c);
+    if (dr + dc <= 1) {
+      const tmp = board[selected.r][selected.c];
+      board[selected.r][selected.c] = board[cursor.r][cursor.c];
+      board[cursor.r][cursor.c] = tmp;
+      clearMatchedGroups();
+    }
+    selected = null;
+  }
+
+  let moveCooldown = 0;
+  function step(dt) {
+    ctx.fillStyle = '#090910';
+    ctx.fillRect(0, 0, W, H);
+    const cell = Math.min(Math.floor((W - 40) / COLS), Math.floor((H - 130) / ROWS), 54);
+    const ox = (W - cell * COLS) / 2;
+    const oy = Math.max(58, (H - cell * ROWS) / 2 - 12);
+
+    if (window.gameState === 'playing') {
+      timeLeft = Math.max(0, timeLeft - dt);
+      if (timeLeft <= 0) { ui.showGameOver(score); return; }
+      ui.setStatus(Math.ceil(timeLeft) + 's · COMBO x' + combo);
+
+      moveCooldown = Math.max(0, moveCooldown - dt);
+      if (moveCooldown <= 0) {
+        if (input.keys.ArrowLeft || input.keys.a) { cursor.c = Math.max(0, cursor.c - 1); moveCooldown = 0.16; }
+        else if (input.keys.ArrowRight || input.keys.d) { cursor.c = Math.min(COLS - 1, cursor.c + 1); moveCooldown = 0.16; }
+        else if (input.keys.ArrowUp || input.keys.w) { cursor.r = Math.max(0, cursor.r - 1); moveCooldown = 0.16; }
+        else if (input.keys.ArrowDown || input.keys.s) { cursor.r = Math.min(ROWS - 1, cursor.r + 1); moveCooldown = 0.16; }
+      }
+      const px = input.getPointerXNorm();
+      if (px !== null) {
+        cursor.c = Math.max(0, Math.min(COLS - 1, Math.floor((px * W - ox) / cell)));
+      }
+    }
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = ox + c * cell + 3, y = oy + r * cell + 3, s = cell - 6;
+        ctx.fillStyle = COLORS[board[r]?.[c] ?? 0];
+        ctx.fillRect(x, y, s, s);
+        if (cursor.r === r && cursor.c === c) {
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+          ctx.strokeRect(x - 1, y - 1, s + 2, s + 2);
+        }
+        if (selected && selected.r === r && selected.c === c) {
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+          ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+        }
+      }
+    }
+  }
+
+  resize();
+  return { resize, start, step, triggerAction, getScore: () => score };
+}
+`
       : `import { GAME_CONFIG } from '../game/config.js';
 import { playTone } from '../systems/audio.js';
 import { createStarfield } from '../entities/entities.js';
@@ -896,4 +1175,40 @@ requestAnimationFrame(loop);
     { path: 'src/entities/entities.js', content: entitiesJs, type: 'js' },
     { path: 'loid.project.json', content: manifestJson, type: 'json' },
   ];
+}
+
+export function validateModularGameFiles(files: ProjectFileEntry[]): {
+  ok: boolean;
+  checks: string[];
+  issues: string[];
+} {
+  const checks: string[] = [];
+  const issues: string[] = [];
+  const joined = files.map((f) => f.content).join('\n');
+
+  if (files.some((f) => f.path === 'index.html') && files.some((f) => f.path.startsWith('src/'))) {
+    checks.push('Arquitetura modular com entrypoint + módulos em src/');
+  } else {
+    issues.push('Estrutura modular incompleta.');
+  }
+  if (/id=["']gameCanvas["']|<canvas\b/i.test(joined)) {
+    checks.push('Canvas de renderização presente');
+  } else {
+    issues.push('Elemento <canvas> ausente.');
+  }
+  if (/setPaused|pauseBtn|visibilitychange/i.test(joined)) {
+    checks.push('Pausa manual e pausa automática ao trocar aba configuradas');
+  } else {
+    issues.push('Controles de pausa ausentes.');
+  }
+  if (/touchLeft|touchRight|touchAction|pointerdown/i.test(joined)) {
+    checks.push('Controles touch e desktop integrados');
+  } else {
+    issues.push('Controles táteis móveis ausentes.');
+  }
+  if (/maxDpr\s*:\s*1\.\d+|Math\.min\([^)]*devicePixelRatio/i.test(joined)) {
+    checks.push('DPR limitado para preservar FPS no mobile');
+  }
+
+  return { ok: issues.length === 0, checks, issues };
 }

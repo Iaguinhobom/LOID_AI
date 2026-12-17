@@ -26,6 +26,12 @@ import {
   buildModularGameFiles,
   buildStructuredGameBrief,
 } from './gamePipeline';
+import {
+  buildOperationalStepSummary,
+  classifyRequestComplexity,
+  selectVerifiedModelForRole,
+} from './intelligenceCore';
+import type { OrchestrationStepSummary } from '../src/types/chat';
 
 export interface IncomingImage {
   mimeType: string;
@@ -4377,8 +4383,68 @@ async function callSingleAiModel(
   return null;
 }
 
+export async function invokeBuiltinModelWithTelemetry(params: {
+  modelId: string;
+  prompt: string;
+  systemInstruction?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<{
+  ok: boolean;
+  text: string;
+  latencyMs: number;
+  usedModelId: string;
+  usedModelName: string;
+  fallbackUsed: boolean;
+  error?: string;
+}> {
+  const started = Date.now();
+  const spec = resolveBuiltinAiModel(params.modelId);
+  const msg: NormalizedMessage = {
+    role: 'user',
+    rawContent: params.prompt,
+    enrichedContent: params.prompt,
+    images: [],
+    files: [],
+  };
+  const sys =
+    params.systemInstruction ||
+    `${LOID_CORE_IDENTITY}\nResponda de forma precisa, objetiva e direta no idioma do pedido.`;
+
+  const directText = await callSingleAiModel(
+    spec,
+    [msg],
+    sys,
+    undefined,
+    params.signal,
+    params.timeoutMs ?? 12000,
+    false
+  );
+  if (directText && !isBrokenAiResponse(directText)) {
+    return {
+      ok: true,
+      text: directText,
+      latencyMs: Date.now() - started,
+      usedModelId: spec.id,
+      usedModelName: spec.name,
+      fallbackUsed: false,
+    };
+  }
+
+  return {
+    ok: false,
+    text: '',
+    latencyMs: Date.now() - started,
+    usedModelId: spec.id,
+    usedModelName: spec.name,
+    fallbackUsed: false,
+    error: `${spec.name} indisponível ou excedeu o tempo limite.`,
+  };
+}
+
 export async function runObitoTechChat(params: {
   modelId?: string;
+  mode?: string;
   messages: NormalizedMessage[];
   systemInstruction: string;
   conversationId?: string;
@@ -4392,6 +4458,7 @@ export async function runObitoTechChat(params: {
       requestedModelId: string;
       requestedModelName: string;
       fallbackUsed: boolean;
+      orchestrationSteps?: OrchestrationStepSummary[];
     }
   | { ok: false; error: string }
 > {
@@ -4480,13 +4547,79 @@ export async function runObitoTechChat(params: {
 
   const maxCandidates = isCodingForge ? candidates.slice(0, 3) : candidates;
   const codingAssets = skillResult.fetchedAssets || [];
+  const taskClassification = classifyRequestComplexity({
+    prompt: lastMsg.rawContent,
+    mode: params.mode,
+    hasToolSkill: Boolean(skillResult.injectedContext),
+    preferWebsiteCodingChain: skillResult.preferWebsiteCodingChain,
+    preferGameCodingChain: skillResult.preferGameCodingChain,
+  });
+
+  const orchestrationSteps: OrchestrationStepSummary[] = [];
+  let effectiveSystemInstruction = params.systemInstruction;
+  let workingMessages = effectiveMessages;
+
+  if (taskClassification.strategy === 'multi-agent' && !params.signal?.aborted) {
+    const planStarted = Date.now();
+    const snapshot = await getUnifiedModelsSnapshot({ customModels: [], forceRefresh: false }).catch(() => null);
+    const plannerRegistered = snapshot
+      ? selectVerifiedModelForRole(snapshot.models, 'PLANNER')
+      : undefined;
+    const plannerSpec = plannerRegistered
+      ? resolveBuiltinAiModel(plannerRegistered.id)
+      : BUILTIN_AI_MODELS.find((m) => m.id === 'gpt-oss-120b') || primary;
+
+    const planReply = await callSingleAiModel(
+      plannerSpec,
+      [
+        {
+          role: 'user',
+          rawContent: `Elabore um plano técnico enxuto (máximo 5 tópicos objetivos) para responder com rigor ao pedido abaixo:\n\n${lastMsg.enrichedContent.slice(0, 2600)}`,
+          enrichedContent: `Elabore um plano técnico enxuto (máximo 5 tópicos objetivos) para responder com rigor ao pedido abaixo:\n\n${lastMsg.enrichedContent.slice(0, 2600)}`,
+          images: [],
+          files: [],
+        },
+      ],
+      'Você é o agente PLANNER. Responda apenas com o plano estruturado objetivo em tópicos curtos.',
+      undefined,
+      params.signal,
+      6000,
+      true
+    ).catch(() => null);
+
+    if (planReply && !isBrokenAiResponse(planReply)) {
+      orchestrationSteps.push(
+        buildOperationalStepSummary({
+          agent: 'PLANNER',
+          roleLabel: 'Planejamento Técnico',
+          modelName: plannerSpec.name,
+          status: 'completed',
+          durationMs: Date.now() - planStarted,
+          summary: 'Estrutura técnica e pontos-chave mapeados antes da síntese.',
+        })
+      );
+      effectiveSystemInstruction = `${params.systemInstruction}\n\n[Plano técnico estruturado para guiar sua resposta]:\n${planReply.slice(0, 1400)}`;
+    } else {
+      orchestrationSteps.push(
+        buildOperationalStepSummary({
+          agent: 'PLANNER',
+          roleLabel: 'Planejamento Técnico',
+          modelName: plannerSpec.name,
+          status: 'skipped',
+          durationMs: Date.now() - planStarted,
+          summary: 'Seguindo diretamente para execução principal.',
+        })
+      );
+    }
+  }
 
   for (const candidate of maxCandidates) {
     if (params.signal?.aborted) break;
+    const candidateStart = Date.now();
     const text = await callSingleAiModel(
       candidate,
-      effectiveMessages,
-      params.systemInstruction,
+      workingMessages,
+      effectiveSystemInstruction,
       visionEnriched.primaryImageUrl,
       params.signal,
       isCodingForge ? 9500 : undefined,
@@ -4512,10 +4645,21 @@ export async function runObitoTechChat(params: {
       }
       if (!validCandidateText || !isValidGameForgeResponse(validCandidateText)) continue;
 
-      // Stage 2 Reviewer: independent distinct AI reviews syntax, game loop, pause/touch & runtime hazards
+      orchestrationSteps.push(
+        buildOperationalStepSummary({
+          agent: 'DEVELOPER',
+          roleLabel: 'Engenharia Game Forge',
+          modelName: candidate.name,
+          status: 'completed',
+          durationMs: Date.now() - candidateStart,
+          summary: 'Motor do jogo gerado com loop e controles integrados.',
+        })
+      );
+
       let attributionNote = '';
       const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
       if (reviewer && !params.signal?.aborted) {
+        const revStart = Date.now();
         const reviewReply = await callSingleAiModel(
           reviewer,
           [
@@ -4536,8 +4680,17 @@ export async function runObitoTechChat(params: {
 
         if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
           attributionNote = ` · Revisado por ${reviewer.name}`;
+          orchestrationSteps.push(
+            buildOperationalStepSummary({
+              agent: 'VERIFIER',
+              roleLabel: 'Auditoria de Jogabilidade',
+              modelName: reviewer.name,
+              status: 'completed',
+              durationMs: Date.now() - revStart,
+              summary: 'Sintaxe JS, loop de quadros e controles móveis aprovados.',
+            })
+          );
         } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
-          // If reviewer flagged a critical defect, do not blindly ship a broken draft; try next or fallback modular
           continue;
         }
       }
@@ -4550,6 +4703,7 @@ export async function runObitoTechChat(params: {
         requestedModelId: primary.id,
         requestedModelName: primary.name,
         fallbackUsed: candidate.id !== primary.id,
+        orchestrationSteps,
       };
     }
 
@@ -4570,10 +4724,22 @@ export async function runObitoTechChat(params: {
       }
       if (!validCandidateText || !isValidWebsiteBuilderResponse(validCandidateText)) continue;
 
+      orchestrationSteps.push(
+        buildOperationalStepSummary({
+          agent: 'DEVELOPER',
+          roleLabel: 'Construção Web',
+          modelName: candidate.name,
+          status: 'completed',
+          durationMs: Date.now() - candidateStart,
+          summary: 'Layout responsivo e ativos visuais estruturados.',
+        })
+      );
+
       const siteBrief = buildStructuredSiteBrief(skillResult.rawQuery || lastMsg.rawContent);
       let attributionNote = '';
       const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
       if (reviewer && !params.signal?.aborted) {
+        const revStart = Date.now();
         const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
         const reviewReply = await callSingleAiModel(
           reviewer,
@@ -4595,6 +4761,16 @@ export async function runObitoTechChat(params: {
 
         if (reviewReply && /\bAPPROVED\b/i.test(reviewReply)) {
           attributionNote = ` · Revisado por ${reviewer.name}`;
+          orchestrationSteps.push(
+            buildOperationalStepSummary({
+              agent: 'VERIFIER',
+              roleLabel: 'QA & Direção Visual',
+              modelName: reviewer.name,
+              status: 'completed',
+              durationMs: Date.now() - revStart,
+              summary: 'Coerência de nicho, links e responsividade aprovados.',
+            })
+          );
         } else if (reviewReply && /\bDEFECT:/i.test(reviewReply)) {
           continue;
         }
@@ -4608,7 +4784,59 @@ export async function runObitoTechChat(params: {
         requestedModelId: primary.id,
         requestedModelName: primary.name,
         fallbackUsed: candidate.id !== primary.id,
+        orchestrationSteps,
       };
+    }
+
+    if (taskClassification.strategy === 'multi-agent') {
+      orchestrationSteps.push(
+        buildOperationalStepSummary({
+          agent: 'ARCHITECT',
+          roleLabel: 'Síntese Principal',
+          modelName: candidate.name,
+          status: 'completed',
+          durationMs: Date.now() - candidateStart,
+          summary: 'Resposta técnica construída com base no plano.',
+        })
+      );
+
+      const verifierCandidate = maxCandidates.find((c) => c.id !== candidate.id);
+      if (verifierCandidate && !params.signal?.aborted) {
+        const verStart = Date.now();
+        const verReply = await callSingleAiModel(
+          verifierCandidate,
+          [
+            {
+              role: 'user',
+              rawContent: `Verifique rapidamente esta resposta ao pedido "${lastMsg.rawContent.slice(0, 320)}":\n\n${text.slice(0, 3200)}\n\nResponda APENAS "APPROVED" se consistente e segura, ou uma nota curta de correção objetiva (máx. 2 frases).`,
+              enrichedContent: `Verifique rapidamente esta resposta ao pedido "${lastMsg.rawContent.slice(0, 320)}":\n\n${text.slice(0, 3200)}\n\nResponda APENAS "APPROVED" se consistente e segura, ou uma nota curta de correção objetiva (máx. 2 frases).`,
+              images: [],
+              files: [],
+            },
+          ],
+          'Você é o agente VERIFIER. Seja breve e técnico.',
+          undefined,
+          params.signal,
+          4500,
+          true
+        ).catch(() => null);
+
+        if (verReply && !isBrokenAiResponse(verReply)) {
+          const isApproved = /\bAPPROVED\b/i.test(verReply);
+          orchestrationSteps.push(
+            buildOperationalStepSummary({
+              agent: 'VERIFIER',
+              roleLabel: 'Revisão Cruzada',
+              modelName: verifierCandidate.name,
+              status: 'completed',
+              durationMs: Date.now() - verStart,
+              summary: isApproved
+                ? 'Consistência e completude confirmadas.'
+                : verReply.slice(0, 180),
+            })
+          );
+        }
+      }
     }
 
     return {
@@ -4619,6 +4847,7 @@ export async function runObitoTechChat(params: {
       requestedModelId: primary.id,
       requestedModelName: primary.name,
       fallbackUsed: candidate.id !== primary.id,
+      ...(orchestrationSteps.length > 0 ? { orchestrationSteps } : {}),
     };
   }
 
@@ -4639,6 +4868,17 @@ export async function runObitoTechChat(params: {
       requestedModelId: primary.id,
       requestedModelName: primary.name,
       fallbackUsed: true,
+      orchestrationSteps: [
+        ...orchestrationSteps,
+        buildOperationalStepSummary({
+          agent: 'DEVELOPER',
+          roleLabel: 'Website Forge Resiliente',
+          modelName: 'LOID Website Forge',
+          status: 'completed',
+          durationMs: 120,
+          summary: `Gerados ${projectFiles.length} arquivos estruturados com fallback garantido.`,
+        }),
+      ],
     };
   }
 
@@ -4655,6 +4895,17 @@ export async function runObitoTechChat(params: {
       requestedModelId: primary.id,
       requestedModelName: primary.name,
       fallbackUsed: true,
+      orchestrationSteps: [
+        ...orchestrationSteps,
+        buildOperationalStepSummary({
+          agent: 'DEVELOPER',
+          roleLabel: 'Game Forge Modular',
+          modelName: 'LOID Game Forge Modular',
+          status: 'completed',
+          durationMs: 110,
+          summary: `Gerados ${gameFiles.length} arquivos modulares de jogo.`,
+        }),
+      ],
     };
   }
 

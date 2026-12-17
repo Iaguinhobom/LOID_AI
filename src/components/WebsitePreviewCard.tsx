@@ -120,6 +120,8 @@ export function WebsitePreviewCard({
     storageBackend?: string;
     versions?: SiteVersionSummary[];
     title?: string;
+    qaScore?: number;
+    qaAutoFixes?: string[];
   }>(() => {
     const initialSlug = suggestSlugFromFilenameOrHtml(filename, code);
     const stored = getStoredPublishedSite(initialSlug);
@@ -129,6 +131,8 @@ export function WebsitePreviewCard({
           storageBackend: stored.storageBackend,
           versions: stored.versions,
           title: stored.title,
+          qaScore: stored.qaScore,
+          qaAutoFixes: stored.qaAutoFixes,
         }
       : {};
   });
@@ -226,6 +230,9 @@ export function WebsitePreviewCard({
           durable?: boolean;
           storageBackend?: string;
           versions?: SiteVersionSummary[];
+          qaScore?: number;
+          qaIssuesCount?: number;
+          qaAutoFixes?: string[];
           createdAt?: number;
           updatedAt?: number;
         };
@@ -247,6 +254,9 @@ export function WebsitePreviewCard({
           durable: json.site.durable,
           storageBackend: json.site.storageBackend,
           versions: json.site.versions,
+          qaScore: json.site.qaScore,
+          qaIssuesCount: json.site.qaIssuesCount,
+          qaAutoFixes: json.site.qaAutoFixes,
           createdAt: json.site.createdAt || now,
           updatedAt: json.site.updatedAt || now,
         });
@@ -259,6 +269,8 @@ export function WebsitePreviewCard({
           storageBackend: json.site.storageBackend,
           versions: json.site.versions,
           title: finalTitle,
+          qaScore: json.site.qaScore,
+          qaAutoFixes: json.site.qaAutoFixes,
         });
         setPublishNotice(
           json.site.durable
@@ -622,6 +634,18 @@ export function WebsitePreviewCard({
                   {durableState.durable ? 'Durável' : 'Temporário (configure KV/R2)'}
                 </span>
               )}
+              {typeof durableState.qaScore === 'number' && (
+                <span
+                  title={durableState.qaAutoFixes?.length ? durableState.qaAutoFixes.join(' · ') : 'Site QA Engine'}
+                  className={`hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold sm:inline-block ${
+                    durableState.qaScore >= 85
+                      ? 'bg-emerald-500/20 text-emerald-200'
+                      : 'bg-amber-500/20 text-amber-200'
+                  }`}
+                >
+                  QA {durableState.qaScore}/100
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -695,8 +719,9 @@ export function WebsitePreviewCard({
             <div className="flex flex-col gap-1 rounded-lg border border-white/[0.08] bg-[#08080C]/90 p-2">
               {durableState.versions.map((ver) => (
                 <div key={ver.versionId} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate font-mono text-[#D8D8E0]">
+                  <span className="truncate font-mono text-[#D8D8E0]" title={ver.diffSummary || ver.title}>
                     {ver.title} · {new Date(ver.createdAt).toLocaleTimeString()} ({ver.fileCount} arq.)
+                    {ver.diffSummary ? ` · ${ver.diffSummary}` : ''}
                   </span>
                   <button
                     type="button"

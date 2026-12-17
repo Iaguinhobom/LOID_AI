@@ -1,10 +1,15 @@
 import {
+  Activity,
+  BookOpen,
   Compass,
   Cpu,
   ExternalLink,
+  FileCode2,
   Film,
+  FolderKanban,
   Gamepad2,
   Globe,
+  MessageSquare,
   Mic,
   PlugZap,
   Plus,
@@ -15,7 +20,13 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LoidModelOption } from '../types/chat';
+import type {
+  Conversation,
+  LoidModelOption,
+  ProjectItem,
+  ProjectKnowledgeDoc,
+  WorkspaceFile,
+} from '../types/chat';
 
 interface PublishedSiteEntry {
   slug: string;
@@ -28,9 +39,17 @@ interface CommandPaletteProps {
   onClose: () => void;
   models: LoidModelOption[];
   selectedModelId: string;
+  conversations?: Conversation[];
+  projects?: ProjectItem[];
+  knowledgeDocs?: ProjectKnowledgeDoc[];
+  workspaceFiles?: WorkspaceFile[];
   onSelectModel: (modelId: string) => void;
+  onSelectConversation?: (id: string) => void;
+  onSelectProject?: (projectId: string) => void;
+  onOpenWorkspaceFile?: (fileId: string) => void;
   onNewChat: () => void;
   onOpenStudios: () => void;
+  onOpenOperationsHub?: () => void;
   onOpenApiHub: () => void;
   onOpenConnectors?: () => void;
   onOpenSoraStudio?: () => void;
@@ -53,9 +72,17 @@ export function CommandPalette({
   onClose,
   models,
   selectedModelId,
+  conversations = [],
+  projects = [],
+  knowledgeDocs = [],
+  workspaceFiles = [],
   onSelectModel,
+  onSelectConversation,
+  onSelectProject,
+  onOpenWorkspaceFile,
   onNewChat,
   onOpenStudios,
+  onOpenOperationsHub,
   onOpenApiHub,
   onOpenConnectors,
   onOpenSoraStudio,
@@ -150,6 +177,21 @@ export function CommandPalette({
           onClose();
         },
       },
+      ...(onOpenOperationsHub
+        ? [
+            {
+              id: 'open-ops-hub',
+              group: 'Espaços',
+              label: 'Central Operacional V3',
+              hint: 'Observabilidade, Eval Lab, Tarefas e Workflows',
+              icon: Activity,
+              onExecute: () => {
+                onOpenOperationsHub();
+                onClose();
+              },
+            },
+          ]
+        : []),
       ...(onOpenSoraStudio
         ? [
             {
@@ -206,6 +248,67 @@ export function CommandPalette({
       },
     ];
 
+    if (onSelectConversation) {
+      for (const conv of conversations.slice(0, 8)) {
+        base.push({
+          id: `conv-${conv.id}`,
+          group: 'Conversas',
+          label: conv.title,
+          hint: `${conv.messages.length} mensagens · ${conv.model}`,
+          icon: MessageSquare,
+          onExecute: () => {
+            onSelectConversation(conv.id);
+            onClose();
+          },
+        });
+      }
+    }
+
+    if (onSelectProject) {
+      for (const proj of projects.slice(0, 6)) {
+        base.push({
+          id: `proj-${proj.id}`,
+          group: 'Projetos',
+          label: proj.name,
+          hint: proj.description || 'Abrir e ativar projeto',
+          icon: FolderKanban,
+          onExecute: () => {
+            onSelectProject(proj.id);
+            onClose();
+          },
+        });
+      }
+      for (const doc of knowledgeDocs.slice(0, 8)) {
+        base.push({
+          id: `kdoc-${doc.id}`,
+          group: 'Base de Conhecimento',
+          label: doc.title,
+          hint: `${doc.category} · ${doc.content.slice(0, 64)}`,
+          icon: BookOpen,
+          onExecute: () => {
+            onSelectProject(doc.projectId);
+            onClose();
+          },
+        });
+      }
+    }
+
+    if (onOpenWorkspaceFile) {
+      for (const file of workspaceFiles.slice(0, 8)) {
+        base.push({
+          id: `wfile-${file.id}`,
+          group: 'Arquivos do Workspace',
+          label: file.name,
+          hint: `${file.language} · Editor LOID Studios`,
+          icon: FileCode2,
+          onExecute: () => {
+            onOpenWorkspaceFile(file.id);
+            onClose();
+          },
+        });
+      }
+    }
+
     for (const site of publishedSites.slice(0, 6)) {
       base.push({
         id: `site-${site.slug}`,
@@ -214,7 +317,7 @@ export function CommandPalette({
         hint: `/s/${site.slug}`,
         icon: ExternalLink,
         onExecute: () => {
-          window.open(`/s/${site.slug}`, '_blank', 'noopener,noreferrer');
+          window.location.assign(`/s/${site.slug}`);
           onClose();
         },
       });
@@ -236,19 +339,27 @@ export function CommandPalette({
 
     return base;
   }, [
+    conversations,
+    knowledgeDocs,
     models,
     onClose,
     onNewChat,
     onOpenApiHub,
     onOpenConnectors,
+    onOpenOperationsHub,
     onOpenSoraStudio,
     onOpenStudios,
     onOpenVoiceMode,
+    onOpenWorkspaceFile,
     onRunPrompt,
+    onSelectConversation,
     onSelectModel,
+    onSelectProject,
+    projects,
     publishedSites,
     selectedModelId,
     totalCatalogEndpoints,
+    workspaceFiles,
   ]);
 
   const filtered = useMemo(() => {

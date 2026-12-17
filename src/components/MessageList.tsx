@@ -1,9 +1,12 @@
 import {
   AlertTriangle,
+  BookOpen,
   Check,
+  ChevronDown,
   Copy,
   FileAudio,
   FileText,
+  Layers,
   Loader2,
   RotateCcw,
   Volume2,
@@ -41,6 +44,7 @@ export function MessageList({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [expandedStepsId, setExpandedStepsId] = useState<string | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: isStreaming ? 'auto' : 'smooth', block: 'end' });
@@ -280,6 +284,73 @@ export function MessageList({
                   />
                 </div>
               )}
+
+              {!isThinkingEmpty &&
+                ((message.orchestrationSteps && message.orchestrationSteps.length > 0) ||
+                  (message.knowledgeCitations && message.knowledgeCitations.length > 0)) && (
+                  <div className="mt-2.5 space-y-1.5">
+                    {message.knowledgeCitations && message.knowledgeCitations.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#9693A0]">
+                          <BookOpen className="h-3 w-3 text-[#E05267]" />
+                          <span>Fontes do Projeto:</span>
+                        </span>
+                        {message.knowledgeCitations.map((cit, cIdx) => (
+                          <span
+                            key={`${cit.docId}-${cit.chunkIndex ?? cIdx}`}
+                            title={cit.excerpt}
+                            className="rounded-md border border-white/[0.08] bg-[#101017] px-2 py-0.5 text-[10px] text-[#D8D8E0]"
+                          >
+                            {cit.docTitle || cit.title} #{(cit.chunkIndex ?? cIdx) + 1}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {message.orchestrationSteps && message.orchestrationSteps.length > 0 && (
+                      <div className="rounded-xl border border-white/[0.07] bg-[#101017]/80 px-2.5 py-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          aria-expanded={expandedStepsId === message.id}
+                          onClick={() =>
+                            setExpandedStepsId((prev) => (prev === message.id ? null : message.id))
+                          }
+                          className="flex w-full items-center justify-between gap-2 text-left text-[#D8D8E0] hover:text-white"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Layers className="h-3 w-3 text-[#E05267]" />
+                            <span>
+                              Orquestração multiagente ({message.orchestrationSteps.length} etapas)
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 transition-transform ${
+                              expandedStepsId === message.id ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {expandedStepsId === message.id && (
+                          <div className="mt-2 space-y-1 border-t border-white/[0.06] pt-1.5">
+                            {message.orchestrationSteps.map((step, sIdx) => (
+                              <div
+                                key={`${step.agent}-${sIdx}`}
+                                className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9693A0]"
+                              >
+                                <span className="font-mono text-[#E05267]">
+                                  {step.agent} · {step.roleLabel}
+                                </span>
+                                <span className="truncate text-[#D8D8E0]">
+                                  {step.modelName || 'LOID Core'} · {step.durationMs}ms
+                                </span>
+                                <p className="w-full text-[10px] text-[#9693A0]">{step.summary}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {!isThinkingEmpty && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">

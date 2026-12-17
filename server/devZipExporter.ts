@@ -13,6 +13,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'metadata.json',
   'package-lock.json',
   'package.json',
+  'security_spec.md',
   'server.ts',
   'tsconfig.json',
   'vite.config.ts',

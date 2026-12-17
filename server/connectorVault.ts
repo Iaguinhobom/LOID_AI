@@ -201,6 +201,10 @@ const globalVault = globalThis as typeof globalThis & {
 const pendingOAuthStates = (globalVault.__loidPendingOAuthStates ??= new Map());
 const connectorSessions = (globalVault.__loidConnectorSessions ??= new Map());
 
+export function isVaultCookieSecretConfigured(): boolean {
+  return Boolean(process.env['SESSION_SECRET'] && process.env['SESSION_SECRET'].length >= 16);
+}
+
 function getVaultHmacSecret(): string {
   if (process.env['SESSION_SECRET'] && process.env['SESSION_SECRET'].length >= 16) {
     return process.env['SESSION_SECRET'];

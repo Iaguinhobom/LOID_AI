@@ -892,6 +892,8 @@ export function TerminalStudioView({
                 {[
                   { label: 'Nave Espacial', q: 'nave espacial com chefes e tiros de plasma' },
                   { label: 'Corrida 3D', q: 'corrida futurista em pista neon 3D com velocidade progressiva' },
+                  { label: 'RPG Top-Down', q: 'rpg aventura top-down com mapa, cristais de mana e guardiões' },
+                  { label: 'Puzzle Matrix', q: 'puzzle tático grid 4x4 match com combos e pontuação' },
                   { label: 'Plataforma Retrô', q: 'aventura pixel art pulando plataformas e coletando cristais' },
                 ].map((preset) => (
                   <button

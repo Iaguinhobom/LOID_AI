@@ -1,14 +1,31 @@
-import { FolderKanban, MessageSquarePlus, Pencil, Plus, Trash2, Check, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  FolderKanban,
+  MessageSquarePlus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import type { Conversation, ProjectItem } from '../types/chat';
+import type {
+  Conversation,
+  ProjectItem,
+  ProjectKnowledgeCategory,
+  ProjectKnowledgeDoc,
+} from '../types/chat';
 import { makeId } from '../utils/chatLogic';
+import { chunkDocument } from '../utils/projectKnowledge';
 
 interface ProjectsViewProps {
   projects: ProjectItem[];
   conversations: Conversation[];
+  knowledgeDocs?: ProjectKnowledgeDoc[];
   activeProjectId: string | null;
   onSaveProjects: (next: ProjectItem[]) => void;
+  onSaveKnowledgeDocs?: (next: ProjectKnowledgeDoc[]) => void;
   onSelectProject: (projectId: string | null) => void;
   onStartChatInProject: (projectId: string) => void;
   onOpenConversation: (convId: string) => void;
@@ -17,8 +34,10 @@ interface ProjectsViewProps {
 export function ProjectsView({
   projects,
   conversations,
+  knowledgeDocs = [],
   activeProjectId,
   onSaveProjects,
+  onSaveKnowledgeDocs,
   onSelectProject,
   onStartChatInProject,
   onOpenConversation,
@@ -28,6 +47,12 @@ export function ProjectsView({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [instruction, setInstruction] = useState('');
+
+  // Project Knowledge Base state
+  const [kbOpenProjectId, setKbOpenProjectId] = useState<string | null>(null);
+  const [kbTitle, setKbTitle] = useState('');
+  const [kbCategory, setKbCategory] = useState<ProjectKnowledgeCategory>('doc');
+  const [kbContent, setKbContent] = useState('');
 
   const resetForm = () => {
     setCreating(false);
@@ -82,7 +107,48 @@ export function ProjectsView({
 
   const handleDelete = (id: string) => {
     onSaveProjects(projects.filter((p) => p.id !== id));
+    if (onSaveKnowledgeDocs) {
+      onSaveKnowledgeDocs(knowledgeDocs.filter((d) => d.projectId !== id));
+    }
     if (activeProjectId === id) onSelectProject(null);
+  };
+
+  const handleAddKnowledgeDoc = (projectId: string) => {
+    if (!onSaveKnowledgeDocs) return;
+    const cleanTitle = kbTitle.trim();
+    const cleanContent = kbContent.trim();
+    if (!cleanTitle || !cleanContent) return;
+    const now = Date.now();
+    const doc: ProjectKnowledgeDoc = {
+      id: makeId('kdoc'),
+      projectId,
+      title: cleanTitle.slice(0, 90),
+      category: kbCategory,
+      content: cleanContent.slice(0, 24000),
+      summary: cleanContent.slice(0, 140),
+      tags: [],
+      chunkCount: chunkDocument(cleanContent).length,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    onSaveKnowledgeDocs([doc, ...knowledgeDocs]);
+    setKbTitle('');
+    setKbContent('');
+  };
+
+  const handleToggleKnowledgeDoc = (docId: string) => {
+    if (!onSaveKnowledgeDocs) return;
+    onSaveKnowledgeDocs(
+      knowledgeDocs.map((d) =>
+        d.id === docId ? { ...d, active: d.active === false, updatedAt: Date.now() } : d
+      )
+    );
+  };
+
+  const handleDeleteKnowledgeDoc = (docId: string) => {
+    if (!onSaveKnowledgeDocs) return;
+    onSaveKnowledgeDocs(knowledgeDocs.filter((d) => d.id !== docId));
   };
 
   return (
@@ -215,6 +281,8 @@ export function ProjectsView({
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {projects.map((proj) => {
             const linkedConvs = conversations.filter((c) => c.projectId === proj.id);
+            const projDocs = knowledgeDocs.filter((d) => d.projectId === proj.id);
+            const kbOpen = kbOpenProjectId === proj.id;
             const isActive = activeProjectId === proj.id;
             return (
               <div
@@ -242,6 +310,20 @@ export function ProjectsView({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      {onSaveKnowledgeDocs && (
+                        <button
+                          type="button"
+                          onClick={() => setKbOpenProjectId(kbOpen ? null : proj.id)}
+                          aria-expanded={kbOpen}
+                          aria-label={`Base de conhecimento de ${proj.name}`}
+                          className={`inline-flex h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-medium ${
+                            kbOpen ? 'loid-liquid-accent text-white' : 'loid-liquid-btn text-[#D8D8E0]'
+                          }`}
+                        >
+                          <BookOpen className="h-3.5 w-3.5 text-[#E05267]" />
+                          <span>Base ({projDocs.length})</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleStartEdit(proj)}
@@ -265,6 +347,98 @@ export function ProjectsView({
                     <p className="mt-2.5 line-clamp-2 rounded-xl border border-white/[0.07] bg-[#08080C] px-3 py-2 text-[11px] text-[#D8D8E0]">
                       {proj.instruction}
                     </p>
+                  )}
+
+                  {kbOpen && onSaveKnowledgeDocs && (
+                    <div className="mt-3 space-y-2 rounded-xl border border-white/[0.09] bg-[#08080C] p-3">
+                      <p className="text-[11px] font-bold text-[#F3F2F4]">
+                        Base de Conhecimento &amp; Recuperação Contextual
+                      </p>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={kbTitle}
+                          onChange={(e) => setKbTitle(e.target.value)}
+                          placeholder="Título do documento/regra"
+                          className="h-8 rounded-lg border border-white/[0.1] bg-[#101017] px-2 text-xs text-white focus:outline-none"
+                        />
+                        <select
+                          aria-label="Categoria do documento"
+                          value={kbCategory}
+                          onChange={(e) => setKbCategory(e.target.value as ProjectKnowledgeCategory)}
+                          className="h-8 rounded-lg border border-white/[0.1] bg-[#101017] px-2 text-xs text-white focus:outline-none"
+                        >
+                          <option value="doc">Documentação</option>
+                          <option value="spec">Especificação</option>
+                          <option value="decision">Decisão Arquitetural</option>
+                          <option value="code">Trecho de Código</option>
+                          <option value="reference">Referência</option>
+                          <option value="summary">Resumo</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={kbContent}
+                        onChange={(e) => setKbContent(e.target.value)}
+                        placeholder="Cole notas técnicas, decisões ou trechos. O LOID envia apenas os trechos relevantes em cada pergunta..."
+                        className="w-full rounded-lg border border-white/[0.1] bg-[#101017] p-2 text-xs text-white focus:outline-none"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-[#9693A0]">
+                          {kbContent.trim() ? `${chunkDocument(kbContent).length} trechos detectados` : 'Trechos automáticos'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!kbTitle.trim() || !kbContent.trim()}
+                          onClick={() => handleAddKnowledgeDoc(proj.id)}
+                          className="loid-liquid-accent inline-flex h-8 items-center gap-1 rounded-lg px-3 text-[11px] font-semibold text-white disabled:opacity-45"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Adicionar à Base</span>
+                        </button>
+                      </div>
+
+                      {projDocs.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {projDocs.map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#101017] px-2.5 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0 flex-1">
+                                  <p className="truncate font-semibold text-[#F3F2F4]">
+                                    {doc.title}{' '}
+                                    <span className="font-normal text-[#9693A0]">
+                                      · {doc.category} ({doc.chunkCount ?? chunkDocument(doc).length} trechos)
+                                    </span>
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleKnowledgeDoc(doc.id)}
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      doc.active !== false
+                                        ? 'bg-emerald-500/20 text-emerald-300'
+                                        : 'bg-white/[0.06] text-[#9693A0]'
+                                    }`}
+                                  >
+                                    {doc.active !== false ? 'No Contexto' : 'Pausado'}
+                                  </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteKnowledgeDoc(doc.id)}
+                                  aria-label={`Remover documento ${doc.title}`}
+                                  className="grid h-6 w-6 place-items-center text-[#9693A0] hover:text-[#E05267]"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {linkedConvs.length > 0 && (

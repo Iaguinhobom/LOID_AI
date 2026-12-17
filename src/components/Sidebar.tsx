@@ -1,4 +1,5 @@
 import {
+  Activity,
   Compass,
   FileCode2,
   MessageSquare,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { Conversation } from '../types/chat';
+import type { Conversation, SyncStateStatus } from '../types/chat';
 import type { LoidAuthSession } from '../utils/authSession';
 import { filterConversations } from '../utils/chatLogic';
 import { LoidLogo } from './LoidLogo';
@@ -24,6 +25,7 @@ interface SidebarProps {
   totalCatalogEndpoints?: number;
   workspaceFilesCount?: number;
   activeConnectorsCount?: number;
+  syncStatus?: SyncStateStatus;
   authSession?: LoidAuthSession | null;
   onCloseMobile: () => void;
   onNewChat: () => void;
@@ -32,6 +34,7 @@ interface SidebarProps {
   onDeleteConversation: (id: string) => void;
   onClearHistory: () => void;
   onOpenApiHub: () => void;
+  onOpenOperationsHub?: () => void;
   onOpenConnectors?: () => void;
   onOpenFileWorkspace: () => void;
   onOpenSettings: () => void;
@@ -44,6 +47,7 @@ export function Sidebar({
   isOpenMobile,
   totalCatalogEndpoints,
   workspaceFilesCount = 0,
+  syncStatus = 'local-only',
   authSession,
   onCloseMobile,
   onNewChat,
@@ -52,6 +56,7 @@ export function Sidebar({
   onDeleteConversation,
   onClearHistory,
   onOpenApiHub,
+  onOpenOperationsHub,
   onOpenConnectors,
   onOpenFileWorkspace,
   onOpenSettings,
@@ -380,6 +385,41 @@ export function Sidebar({
               </span>
             </span>
           </button>
+
+          {onOpenOperationsHub && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenOperationsHub();
+                onCloseMobile();
+              }}
+              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Activity className="h-4 w-4 shrink-0 text-[#E05267]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                    Central Operacional V3
+                  </span>
+                  <span className="block truncate text-[11px] text-[#9693A0]">
+                    Saúde, Eval, Tarefas &amp; Workflows
+                  </span>
+                </span>
+              </span>
+              <span
+                title={`Estado de sincronização: ${syncStatus}`}
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  syncStatus === 'synced'
+                    ? 'bg-emerald-400'
+                    : syncStatus === 'syncing'
+                      ? 'animate-pulse bg-amber-400'
+                      : syncStatus === 'error'
+                        ? 'bg-[#E05267]'
+                        : 'bg-white/25'
+                }`}
+              />
+            </button>
+          )}
 
           <button
             type="button"

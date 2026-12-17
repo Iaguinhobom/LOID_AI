@@ -73,6 +73,210 @@
         }
       },
       "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "UserWorkspaceSettings": {
+      "title": "UserWorkspaceSettings",
+      "description": "Owner-scoped synchronized user workspace preferences (without secrets).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preset": {
+          "type": "string",
+          "enum": ["default", "developer", "vision", "tutor"]
+        },
+        "customInstruction": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "defaultModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "defaultMode": {
+          "type": "string",
+          "enum": ["fast", "balanced", "deep"]
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 48
+        },
+        "voiceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "preset", "defaultModel", "defaultMode", "voiceName", "createdAt", "updatedAt"]
+    },
+    "SyncedConversation": {
+      "title": "SyncedConversation",
+      "description": "Owner-scoped synchronized chat conversation (text/metadata only, heavy blobs omitted).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["fast", "balanced", "deep"]
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "messages": {
+          "type": "array",
+          "description": "Bounded message map items (max 80)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "title", "model", "mode", "pinned", "clientUpdatedAt", "messages", "createdAt", "updatedAt"]
+    },
+    "SyncedProject": {
+      "title": "SyncedProject",
+      "description": "Owner-scoped synchronized LOID Project metadata & permanent instruction.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "name", "description", "instruction", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "SyncedKnowledgeDoc": {
+      "title": "SyncedKnowledgeDoc",
+      "description": "Owner-scoped Project Knowledge document for contextual chunk retrieval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["doc", "spec", "reference", "code", "decision", "summary"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60000
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "id", "projectId", "title", "category", "content", "clientUpdatedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -87,6 +291,30 @@
         "$ref": "#/entities/UserPrivateContact"
       },
       "description": "Isolated subcollection for owner-only PII such as email or phone number."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspaceSettings"
+      },
+      "description": "Owner-scoped workspace preferences synced across devices."
+    },
+    "/users/{userId}/conversations/{convId}": {
+      "schema": {
+        "$ref": "#/entities/SyncedConversation"
+      },
+      "description": "Owner-scoped synchronized conversations."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/SyncedProject"
+      },
+      "description": "Owner-scoped synchronized LOID Projects."
+    },
+    "/users/{userId}/knowledge/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SyncedKnowledgeDoc"
+      },
+      "description": "Owner-scoped LOID Project Knowledge documents."
     }
   }
 }

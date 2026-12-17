@@ -3,24 +3,28 @@ import {
   Brain,
   Check,
   ChevronRight,
+  Cloud,
   Compass,
   Cpu,
   Database,
   Download,
   Info,
+  KeyRound,
   Loader2,
   LogOut,
   Mic,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   AppSettings,
   HealthStatus,
@@ -30,11 +34,13 @@ import type {
   ModelId,
   PresetId,
   PresetOption,
+  SyncStateStatus,
   VoiceId,
   VoiceOption,
 } from '../types/chat';
 import type { LoidAuthSession } from '../utils/authSession';
 import { LoidSelect } from './LoidSelect';
+import { ProviderManagerPanel } from './ProviderManagerPanel';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -50,6 +56,11 @@ interface SettingsModalProps {
   onExportActive: () => void;
   onClearAllHistory: () => void;
   onOpenApiHub: () => void;
+  onProvidersChanged?: () => void;
+  syncStatus?: SyncStateStatus;
+  onForceCloudSync?: () => void;
+  onExportWorkspaceJson?: () => void;
+  onImportWorkspaceJson?: (rawJson: string) => void;
   authSession?: LoidAuthSession | null;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -60,6 +71,7 @@ type SettingsSection =
   | 'personalize'
   | 'general'
   | 'models'
+  | 'providers'
   | 'voice'
   | 'storage'
   | 'privacy';
@@ -88,6 +100,13 @@ const MENU_ROWS: MenuRowItem[] = [
     icon: Cpu,
   },
   {
+    id: 'providers',
+    title: 'Provedores & Chaves (Cofre)',
+    subtitle: 'OpenAI, Anthropic e endpoints privados AES-256',
+    keywords: 'provedores chaves api key openai anthropic cofre fallback rotacao',
+    icon: KeyRound,
+  },
+  {
     id: 'voice',
     title: 'Voz',
     subtitle: 'Voz masculina neural e teste de áudio',
@@ -96,9 +115,9 @@ const MENU_ROWS: MenuRowItem[] = [
   },
   {
     id: 'storage',
-    title: 'Armazenamento & Histórico',
-    subtitle: 'Exportar conversa e limpar dados locais',
-    keywords: 'armazenamento historico exportar apagar limpar dados',
+    title: 'Armazenamento & Sincronização',
+    subtitle: 'Sincronização Firestore, backup JSON e limpar dados',
+    keywords: 'armazenamento historico exportar apagar limpar dados backup sync firestore',
     icon: Database,
   },
   {
@@ -124,6 +143,11 @@ export function SettingsModal({
   onExportActive,
   onClearAllHistory,
   onOpenApiHub,
+  onProvidersChanged,
+  syncStatus = 'local-only',
+  onForceCloudSync,
+  onExportWorkspaceJson,
+  onImportWorkspaceJson,
   authSession,
   onOpenAuth,
   onSignOut,
@@ -134,6 +158,7 @@ export function SettingsModal({
   const [testingVoiceId, setTestingVoiceId] = useState<string | null>(null);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [zipFeedback, setZipFeedback] = useState<string | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleDownloadProjectZip = async () => {
     if (downloadingZip) return;
@@ -230,8 +255,9 @@ export function SettingsModal({
     personalize: 'Personalizar o LOID',
     general: 'Geral',
     models: 'Modelos e IA',
+    providers: 'Provedores & Cofre',
     voice: 'Voz',
-    storage: 'Armazenamento & Histórico',
+    storage: 'Armazenamento & Sync',
     privacy: 'Privacidade & APIs',
   };
 
@@ -549,6 +575,14 @@ export function SettingsModal({
             </div>
           )}
 
+          {section === 'providers' && (
+            <ProviderManagerPanel
+              onProvidersChanged={() => {
+                onProvidersChanged?.();
+              }}
+            />
+          )}
+
           {section === 'voice' && (
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101017]">
               {voices.map((voice, idx) => {
@@ -602,6 +636,73 @@ export function SettingsModal({
 
           {section === 'storage' && (
             <div className="space-y-3">
+              <div className="loid-glass rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Cloud className="h-4 w-4 text-[#E05267]" />
+                    <h3 className="text-sm font-semibold text-[#F3F2F4]">Sincronização &amp; Backup</h3>
+                  </div>
+                  <span className="rounded-lg bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-[#D8D8E0]">
+                    {syncStatus === 'synced'
+                      ? 'Sincronizado'
+                      : syncStatus === 'syncing'
+                        ? 'Sincronizando…'
+                        : syncStatus === 'error'
+                          ? 'Erro de sync (dados locais seguros)'
+                          : 'Modo Local'}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-[#9693A0]">
+                  Contas Google/E-mail sincronizam conversas, projetos e base de conhecimento no Firestore. Você também pode exportar ou restaurar um backup JSON completo.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {onForceCloudSync && (
+                    <button
+                      type="button"
+                      onClick={onForceCloudSync}
+                      className="loid-liquid-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#F3F2F4]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 text-[#E05267]" />
+                      <span>Sincronizar agora</span>
+                    </button>
+                  )}
+                  {onExportWorkspaceJson && (
+                    <button
+                      type="button"
+                      onClick={onExportWorkspaceJson}
+                      className="loid-liquid-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#F3F2F4]"
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#E05267]" />
+                      <span>Backup (.json)</span>
+                    </button>
+                  )}
+                  {onImportWorkspaceJson && (
+                    <>
+                      <input
+                        ref={backupFileInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          void file.text().then((txt) => onImportWorkspaceJson(txt));
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => backupFileInputRef.current?.click()}
+                        className="loid-liquid-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#F3F2F4]"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Restaurar (.json)</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
               <div className="loid-glass rounded-2xl p-4">
                 <h3 className="text-sm font-semibold text-[#F3F2F4]">Exportar conversa</h3>
                 <p className="mt-1 text-xs text-[#9693A0]">

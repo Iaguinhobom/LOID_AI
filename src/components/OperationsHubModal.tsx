@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   EvalRunRecord,
   LoidModelOption,
@@ -40,6 +40,7 @@ interface OperationsHubModalProps {
   isOpen: boolean;
   initialTab?: OperationsHubTab;
   models: LoidModelOption[];
+  onObservabilityUpdate?: (status: ObservabilitySubsystemStatus) => void;
   onClose: () => void;
 }
 
@@ -54,6 +55,7 @@ export function OperationsHubModal({
   isOpen,
   initialTab = 'observability',
   models,
+  onObservabilityUpdate,
   onClose,
 }: OperationsHubModalProps) {
   const [tab, setTab] = useState<OperationsHubTab>(initialTab);
@@ -61,6 +63,9 @@ export function OperationsHubModal({
   // Observability state
   const [obsReport, setObsReport] = useState<ObservabilityReport | null>(null);
   const [obsLoading, setObsLoading] = useState(false);
+  const [obsError, setObsError] = useState('');
+  const obsAbortRef = useRef<AbortController | null>(null);
+  const obsReqSeqRef = useRef(0);
 
   // Eval Lab state
   const [evalPresets, setEvalPresets] = useState<EvalPresetItem[]>([]);
@@ -68,12 +73,13 @@ export function OperationsHubModal({
   const [evalPrompt, setEvalPrompt] = useState('');
   const [evalCategory, setEvalCategory] = useState('Comparativo Geral');
   const [evalSelectedModels, setEvalSelectedModels] = useState<string[]>([
+    'omega-gpt-4o-mini',
     'gpt-5.4-mini',
     'claude-haiku-5-5',
-    'qwen3.8-27b',
   ]);
   const [evalRunning, setEvalRunning] = useState(false);
   const [evalError, setEvalError] = useState('');
+  const [highlightedEvalRunId, setHighlightedEvalRunId] = useState<string | null>(null);
 
   // Task Center state
   const [tasks, setTasks] = useState<LoidTaskRecord[]>([]);
@@ -96,20 +102,78 @@ export function OperationsHubModal({
     if (isOpen) setTab(initialTab);
   }, [isOpen, initialTab]);
 
-  const fetchObservability = useCallback(async (forceRefresh = false) => {
-    setObsLoading(true);
-    try {
-      const res = await fetch(`/api/observability${forceRefresh ? '?refresh=1' : ''}`, {
-        cache: 'no-store',
-      });
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; report?: ObservabilityReport } | null;
-      if (res.ok && data?.ok && data.report) {
-        setObsReport(data.report);
+  // Keep selected Eval models strictly valid and never silently out-of-sync with rendered options
+  const validSelectedEvalModels = useMemo(() => {
+    if (models.length === 0) return evalSelectedModels.slice(0, 4);
+    const modelIds = new Set(models.map((m) => m.id));
+    const filtered = evalSelectedModels.filter((id) => modelIds.has(id));
+    if (filtered.length > 0) return filtered.slice(0, 4);
+    return models.slice(0, Math.min(3, models.length)).map((m) => m.id);
+  }, [models, evalSelectedModels]);
+
+  // Guarantee EVERY selected model is visible inside the picker so count === highlighted chips
+  const evalPickerModels = useMemo(() => {
+    const byId = new Map(models.map((m) => [m.id, m]));
+    const picked: LoidModelOption[] = [];
+    const seen = new Set<string>();
+    for (const id of validSelectedEvalModels) {
+      const m = byId.get(id);
+      if (m && !seen.has(m.id)) {
+        picked.push(m);
+        seen.add(m.id);
       }
-    } finally {
-      setObsLoading(false);
     }
+    for (const m of models) {
+      if (picked.length >= 10) break;
+      if (!seen.has(m.id)) {
+        picked.push(m);
+        seen.add(m.id);
+      }
+    }
+    return picked;
+  }, [models, validSelectedEvalModels]);
+
+  useEffect(() => {
+    return () => {
+      obsAbortRef.current?.abort();
+    };
   }, []);
+
+  const fetchObservability = useCallback(
+    async (forceRefresh = false) => {
+      obsAbortRef.current?.abort();
+      const controller = new AbortController();
+      obsAbortRef.current = controller;
+      const reqId = ++obsReqSeqRef.current;
+
+      setObsLoading(true);
+      setObsError('');
+      try {
+        const res = await fetch(`/api/observability${forceRefresh ? '?refresh=1' : ''}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; report?: ObservabilityReport } | null;
+        if (reqId !== obsReqSeqRef.current) return;
+        if (res.ok && data?.ok && data.report) {
+          setObsReport(data.report);
+          onObservabilityUpdate?.(data.report.overallStatus);
+        } else {
+          setObsError('Não foi possível obter o diagnóstico do servidor.');
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+        if (reqId === obsReqSeqRef.current) {
+          setObsError('Falha de rede ao consultar observabilidade.');
+        }
+      } finally {
+        if (reqId === obsReqSeqRef.current) {
+          setObsLoading(false);
+        }
+      }
+    },
+    [onObservabilityUpdate]
+  );
 
   const fetchEvalHistory = useCallback(async () => {
     const res = await fetch('/api/eval/history', { cache: 'no-store' }).catch(() => null);
@@ -186,16 +250,31 @@ export function OperationsHubModal({
   if (!isOpen) return null;
 
   const toggleEvalModel = (id: string) => {
+    setEvalError('');
     setEvalSelectedModels((prev) => {
-      if (prev.includes(id)) {
-        return prev.length > 1 ? prev.filter((m) => m !== id) : prev;
+      const modelIds = models.length > 0 ? new Set(models.map((m) => m.id)) : null;
+      const base = modelIds ? prev.filter((m) => modelIds.has(m)) : [...prev];
+      if (base.includes(id)) {
+        if (base.length <= 1) {
+          setEvalError('Mantenha pelo menos 1 modelo selecionado.');
+          return base;
+        }
+        return base.filter((m) => m !== id);
       }
-      return [...prev.slice(-3), id];
+      if (base.length >= 4) {
+        setEvalError('Máximo de 4 modelos por comparação. Remova um antes de adicionar outro.');
+        return base;
+      }
+      return [...base, id];
     });
   };
 
   const handleRunEval = async () => {
     if (!evalPrompt.trim() || evalRunning) return;
+    if (validSelectedEvalModels.length < 1 || validSelectedEvalModels.length > 4) {
+      setEvalError('Selecione de 1 a 4 modelos válidos para comparar.');
+      return;
+    }
     setEvalRunning(true);
     setEvalError('');
     try {
@@ -205,7 +284,7 @@ export function OperationsHubModal({
         body: JSON.stringify({
           category: evalCategory,
           prompt: evalPrompt.trim(),
-          modelIds: evalSelectedModels,
+          modelIds: validSelectedEvalModels,
         }),
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; run?: EvalRunRecord } | null;
@@ -213,6 +292,7 @@ export function OperationsHubModal({
         setEvalError(data?.error || 'Falha ao executar comparação.');
       } else {
         setEvalRuns((prev) => [data.run!, ...prev]);
+        setHighlightedEvalRunId(data.run.id);
       }
     } catch {
       setEvalError('Erro de conexão ao rodar avaliação.');
@@ -357,16 +437,16 @@ export function OperationsHubModal({
     >
       <div className="loid-glass-elevated loid-animate-in flex h-[min(92dvh,760px)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl">
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl border border-[#C83249]/40 bg-[#C83249]/18 text-[#E05267]">
-              <Activity className="h-4.5 w-4.5" />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-3.5 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-[#C83249]/40 bg-[#C83249]/18 text-[#E05267] sm:h-9 sm:w-9">
+              <Activity className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             </span>
-            <div>
-              <h2 className="text-sm font-bold text-[#F3F2F4] sm:text-base">
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold text-[#F3F2F4] sm:text-base">
                 Central Operacional V3
               </h2>
-              <p className="text-[11px] text-[#9693A0]">
+              <p className="hidden text-[11px] text-[#9693A0] sm:block">
                 Observabilidade real, Eval comparativo, Fila de tarefas &amp; Workflows com Skills
               </p>
             </div>
@@ -376,24 +456,24 @@ export function OperationsHubModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar Central Operacional V3"
-            className="loid-liquid-btn grid h-9 w-9 place-items-center rounded-xl text-[#D8D8E0] hover:text-white"
+            className="loid-liquid-btn grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#D8D8E0] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Navigation tabs */}
+        {/* Navigation tabs — concise labels on tiny phones so zero text gets clipped */}
         <div
           role="tablist"
           aria-label="Módulos Operacionais V3"
-          className="grid grid-cols-4 gap-1 border-b border-white/[0.08] bg-[#0B0B11] px-3 py-2 sm:px-5"
+          className="grid shrink-0 grid-cols-4 gap-1 border-b border-white/[0.08] bg-[#0B0B11] px-2.5 py-2 sm:px-5"
         >
           {(
             [
-              { id: 'observability', label: 'Saúde', icon: ShieldCheck },
-              { id: 'eval', label: 'Eval Lab', icon: FlaskConical },
-              { id: 'tasks', label: 'Tarefas', icon: ListChecks },
-              { id: 'workflows', label: 'Workflows', icon: Workflow },
+              { id: 'observability', shortLabel: 'Saúde', label: 'Saúde', icon: ShieldCheck },
+              { id: 'eval', shortLabel: 'Eval', label: 'Eval Lab', icon: FlaskConical },
+              { id: 'tasks', shortLabel: 'Tarefas', label: 'Tarefas', icon: ListChecks },
+              { id: 'workflows', shortLabel: 'Fluxos', label: 'Workflows', icon: Workflow },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -405,23 +485,24 @@ export function OperationsHubModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(item.id)}
-                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap sm:gap-1.5 sm:px-2 sm:text-xs ${
                   active ? 'loid-liquid-accent text-white' : 'text-[#9693A0] hover:text-[#F3F2F4]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0 hidden sm:block" />
+                <span className="sm:hidden">{item.shortLabel}</span>
+                <span className="hidden sm:inline">{item.label}</span>
               </button>
             );
           })}
         </div>
 
         {/* Tab Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3.5 pb-6 sm:p-5">
           {tab === 'observability' && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {obsReport && (
                     <span
                       className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
@@ -433,7 +514,7 @@ export function OperationsHubModal({
                   )}
                   {obsReport && (
                     <span className="text-[11px] text-[#9693A0]">
-                      Verificado às {new Date(obsReport.checkedAt).toLocaleTimeString()}
+                      {new Date(obsReport.checkedAt).toLocaleTimeString()}
                       {obsReport.cacheHit ? ' · cache' : ''}
                     </span>
                   )}
@@ -450,9 +531,39 @@ export function OperationsHubModal({
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5 text-[#E05267]" />
                   )}
-                  <span>Atualizar diagnóstico</span>
+                  <span>Atualizar</span>
                 </button>
               </div>
+
+              {obsError && (
+                <div className="rounded-xl border border-[#C83249]/40 bg-[#191116] px-3 py-2 text-xs text-[#FFB4BF]">
+                  {obsError}
+                </div>
+              )}
+
+              {obsReport && (
+                <div className="rounded-2xl border border-white/[0.08] bg-[#101017] p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#F3F2F4]">Visão Geral</span>
+                    {obsReport.traceId && (
+                      <span className="font-mono text-[10px] text-[#9693A0]">{obsReport.traceId}</span>
+                    )}
+                  </div>
+                  {obsReport.summary && (
+                    <p className="text-[11px] leading-relaxed text-[#D8D8E0]">{obsReport.summary}</p>
+                  )}
+                  {obsReport.catalogCounts && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 font-mono text-[10px] text-[#9693A0]">
+                      <span>Catalogados: {obsReport.catalogCounts.cataloged}</span>
+                      <span>Configurados: {obsReport.catalogCounts.configured}</span>
+                      <span className="text-emerald-300">Verificados: {obsReport.catalogCounts.verified}</span>
+                      {obsReport.catalogCounts.unavailable > 0 && (
+                        <span className="text-[#FFB4BF]">Indisponíveis: {obsReport.catalogCounts.unavailable}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {obsLoading && !obsReport ? (
                 <div className="flex items-center gap-2 py-10 text-xs text-[#9693A0]">
@@ -524,15 +635,16 @@ export function OperationsHubModal({
 
                 <div>
                   <span className="mb-1.5 block text-[11px] font-medium text-[#9693A0]">
-                    Selecione de 1 a 4 modelos ({evalSelectedModels.length} escolhidos):
+                    Selecione de 1 a 4 modelos ({validSelectedEvalModels.length} escolhidos):
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {models.slice(0, 8).map((m) => {
-                      const active = evalSelectedModels.includes(m.id);
+                    {evalPickerModels.map((m) => {
+                      const active = validSelectedEvalModels.includes(m.id);
                       return (
                         <button
                           key={m.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => toggleEvalModel(m.id)}
                           className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                             active
@@ -563,7 +675,13 @@ export function OperationsHubModal({
               </div>
 
               {evalRuns.map((run) => (
-                <div key={run.id} className="rounded-2xl border border-white/[0.08] bg-[#101017] p-4 space-y-3">
+                <div
+                  key={run.id}
+                  id={`eval-run-${run.id}`}
+                  className={`rounded-2xl border bg-[#101017] p-4 space-y-3 transition-colors ${
+                    highlightedEvalRunId === run.id ? 'border-[#C83249]/60' : 'border-white/[0.08]'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="text-[10px] font-semibold uppercase tracking-wide text-[#E05267]">
@@ -681,7 +799,7 @@ export function OperationsHubModal({
                         {task.error && <p className="mt-0.5 text-[11px] text-[#FFB4BF]">{task.error}</p>}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${
                             task.status === 'completed'
@@ -693,16 +811,37 @@ export function OperationsHubModal({
                         >
                           {task.status === 'awaiting_approval'
                             ? 'Aguardando aprovação'
-                            : task.status === 'processing'
-                              ? 'Processando'
-                              : task.status === 'completed'
-                                ? 'Concluído'
-                                : task.status === 'cancelled'
-                                  ? 'Cancelado'
-                                  : task.status === 'failed'
-                                    ? 'Falhou'
-                                    : task.status}
+                            : task.status === 'queued'
+                              ? 'Enfileirado'
+                              : task.status === 'verifying'
+                                ? 'Verificando'
+                                : task.status === 'processing'
+                                  ? 'Processando'
+                                  : task.status === 'partial'
+                                    ? 'Parcial'
+                                    : task.status === 'completed'
+                                      ? 'Concluído'
+                                      : task.status === 'cancelled'
+                                        ? 'Cancelado'
+                                        : task.status === 'failed'
+                                          ? 'Falhou'
+                                          : task.status}
                         </span>
+
+                        {task.resultTab && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (task.resultTab === 'eval' && task.resultRefId) {
+                                setHighlightedEvalRunId(task.resultRefId);
+                              }
+                              setTab(task.resultTab!);
+                            }}
+                            className="loid-liquid-btn inline-flex h-8 items-center rounded-lg px-2.5 text-[10px] font-semibold text-[#F3F2F4]"
+                          >
+                            Ver resultado
+                          </button>
+                        )}
 
                         {task.cancellable && (task.status === 'processing' || task.status === 'awaiting_approval') && (
                           <button

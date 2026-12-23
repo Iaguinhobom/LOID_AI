@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { Conversation, SyncStateStatus } from '../types/chat';
+import type { Conversation, ObservabilitySubsystemStatus, SyncStateStatus } from '../types/chat';
 import type { LoidAuthSession } from '../utils/authSession';
 import { filterConversations } from '../utils/chatLogic';
 import { LoidLogo } from './LoidLogo';
@@ -26,6 +26,7 @@ interface SidebarProps {
   workspaceFilesCount?: number;
   activeConnectorsCount?: number;
   syncStatus?: SyncStateStatus;
+  systemHealthStatus?: ObservabilitySubsystemStatus | null;
   authSession?: LoidAuthSession | null;
   onCloseMobile: () => void;
   onNewChat: () => void;
@@ -47,7 +48,8 @@ export function Sidebar({
   isOpenMobile,
   totalCatalogEndpoints,
   workspaceFilesCount = 0,
-  syncStatus = 'local-only',
+  syncStatus: _syncStatus = 'local-only',
+  systemHealthStatus = null,
   authSession,
   onCloseMobile,
   onNewChat,
@@ -407,13 +409,21 @@ export function Sidebar({
                 </span>
               </span>
               <span
-                title={`Estado de sincronização: ${syncStatus}`}
+                title={
+                  systemHealthStatus === 'operational'
+                    ? 'Saúde do sistema: Operacional'
+                    : systemHealthStatus === 'degraded'
+                      ? 'Saúde do sistema: Degradado'
+                      : systemHealthStatus === 'unavailable'
+                        ? 'Saúde do sistema: Indisponível'
+                        : 'Saúde do sistema: Não verificada'
+                }
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  syncStatus === 'synced'
+                  systemHealthStatus === 'operational'
                     ? 'bg-emerald-400'
-                    : syncStatus === 'syncing'
-                      ? 'animate-pulse bg-amber-400'
-                      : syncStatus === 'error'
+                    : systemHealthStatus === 'degraded'
+                      ? 'bg-amber-400'
+                      : systemHealthStatus === 'unavailable'
                         ? 'bg-[#E05267]'
                         : 'bg-white/25'
                 }`}

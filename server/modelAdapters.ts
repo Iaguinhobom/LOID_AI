@@ -61,10 +61,72 @@ export type AdapterErrorCode =
   | 'UNSUPPORTED_CAPABILITY'
   | 'UPSTREAM_HTTP'
   | 'UPSTREAM_BROKEN_BODY'
+  | 'TLS_HOST_MISMATCH'
   | 'NETWORK_OR_TIMEOUT'
   | 'SSRF_BLOCKED'
   | 'APPROVAL_REQUIRED'
   | 'NO_ENDPOINT';
+
+export interface ClassifiedUpstreamError {
+  code: AdapterErrorCode;
+  isTlsError: boolean;
+  isHttp526: boolean;
+  message: string;
+  remediation?: string;
+}
+
+export function classifyUpstreamError(err: unknown, status?: number): ClassifiedUpstreamError {
+  const cause = (err && typeof err === 'object' && 'cause' in err ? (err as { cause?: unknown }).cause : undefined) as
+    | { code?: string; message?: string }
+    | undefined;
+  const rawParts = [
+    err instanceof Error ? err.message : String(err || ''),
+    cause?.code || '',
+    cause?.message || '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
+  if (status === 526) {
+    return {
+      code: 'TLS_HOST_MISMATCH',
+      isTlsError: true,
+      isHttp526: true,
+      message: 'HTTP 526: certificado TLS inválido ou incompatível com o domínio de origem.',
+      remediation:
+        'A origem deve corrigir o certificado SSL/SAN para corresponder ao domínio ou usar um hostname HTTPS válido. TLS não deve ser desativado.',
+    };
+  }
+
+  const tlsPattern =
+    /ERR_TLS_CERT_ALTNAME_INVALID|HOSTNAME\/IP does not match|no alternative certificate subject name|unable to verify the first certificate|self[- ]signed certificate|certificate has expired|CERT_HAS_EXPIRED|DEPTH_ZERO_SELF_SIGNED_CERT|SSL certificate|ssl_error|tls.*handshake/i;
+  if (tlsPattern.test(rawParts)) {
+    return {
+      code: 'TLS_HOST_MISMATCH',
+      isTlsError: true,
+      isHttp526: false,
+      message: `Falha de validação TLS/SSL (sem bypass): ${rawParts.slice(0, 140)}`,
+      remediation:
+        'O certificado do servidor de origem não corresponde ao hostname acessado (ex.: erro 526 no Cloudflare). Corrija o certificado na origem ou utilize um provedor com HTTPS válido.',
+    };
+  }
+
+  if (typeof status === 'number' && status >= 400) {
+    return {
+      code: 'UPSTREAM_HTTP',
+      isTlsError: false,
+      isHttp526: false,
+      message: `Origem retornou HTTP ${status}.`,
+    };
+  }
+
+  return {
+    code: 'NETWORK_OR_TIMEOUT',
+    isTlsError: false,
+    isHttp526: false,
+    message: rawParts ? rawParts.slice(0, 160) : 'Timeout ou erro de rede no provedor.',
+  };
+}
 
 export interface NormalizedAdapterResponse {
   ok: boolean;
@@ -223,14 +285,17 @@ async function runGetProbe(
     const text = await resp.text();
     const isCf = resp.status === 403 && /error code:\s*1000|cloudflare|prohibited ip/i.test(text);
     if (!resp.ok) {
+      const classified = classifyUpstreamError(null, resp.status);
       return {
         ok: false,
-        availability: isCf || resp.status >= 500 ? 'unavailable' : 'degraded',
+        availability: isCf || resp.status >= 500 || classified.isTlsError ? 'unavailable' : 'degraded',
         latencyMs,
         statusCode: resp.status,
-        reason: isCf
-          ? `Provedor bloqueado na origem (HTTP ${resp.status} / CF).`
-          : `Probe retornou HTTP ${resp.status}.`,
+        reason: classified.isTlsError
+          ? classified.message
+          : isCf
+            ? `Provedor bloqueado na origem (HTTP ${resp.status} / CF).`
+            : `Probe retornou HTTP ${resp.status}.`,
         measuredAt: Date.now(),
         providerId,
         adapterId,
@@ -259,11 +324,12 @@ async function runGetProbe(
       adapterId,
     };
   } catch (err) {
+    const classified = classifyUpstreamError(err);
     return {
       ok: false,
       availability: 'unavailable',
       latencyMs: Date.now() - started,
-      reason: err instanceof Error ? `Falha de rede no probe: ${err.message}` : 'Timeout no probe ao vivo.',
+      reason: classified.isTlsError ? classified.message : `Falha de rede no probe: ${classified.message}`,
       measuredAt: Date.now(),
       providerId,
       adapterId,
@@ -457,10 +523,14 @@ export const getPromptAdapter: ModelAdapter = {
         adapterId: 'get-prompt',
         modelId: target.id,
         statusCode: res.status,
-        errorCode: res.ok ? 'UPSTREAM_BROKEN_BODY' : 'UPSTREAM_HTTP',
-        error: `${target.name} respondeu vazio ou com erro (${res.status}).`,
+        errorCode: res.status === 526 ? 'TLS_HOST_MISMATCH' : res.ok ? 'UPSTREAM_BROKEN_BODY' : 'UPSTREAM_HTTP',
+        error:
+          res.status === 526
+            ? `${target.name} falhou por erro TLS/SSL (HTTP 526).`
+            : `${target.name} respondeu vazio ou com erro (${res.status}).`,
       };
     } catch (err) {
+      const classified = classifyUpstreamError(err);
       return {
         ok: false,
         text: '',
@@ -468,8 +538,8 @@ export const getPromptAdapter: ModelAdapter = {
         providerId,
         adapterId: 'get-prompt',
         modelId: target.id,
-        errorCode: 'NETWORK_OR_TIMEOUT',
-        error: err instanceof Error ? err.message : 'Timeout no provedor.',
+        errorCode: classified.code,
+        error: classified.message,
       };
     }
   },

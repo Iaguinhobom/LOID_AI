@@ -17,6 +17,8 @@ export function createTaskRecord(input: {
   status?: LoidTaskStatus;
   stageLabel: string;
   detail?: string;
+  resultTab?: LoidTaskRecord['resultTab'];
+  resultRefId?: string;
   cancellable?: boolean;
 }): LoidTaskRecord {
   const now = Date.now();
@@ -30,6 +32,8 @@ export function createTaskRecord(input: {
     status: input.status || 'processing',
     stageLabel: String(input.stageLabel || 'Processando').slice(0, 90),
     detail: input.detail ? String(input.detail).slice(0, 220) : undefined,
+    resultTab: input.resultTab,
+    resultRefId: input.resultRefId,
     retries: 0,
     cancellable: input.cancellable !== false,
     createdAt: now,
@@ -49,7 +53,12 @@ export function createTaskRecord(input: {
 
 export function updateTaskRecord(
   id: string,
-  patch: Partial<Pick<LoidTaskRecord, 'status' | 'stageLabel' | 'detail' | 'error' | 'retries' | 'cancellable'>>
+  patch: Partial<
+    Pick<
+      LoidTaskRecord,
+      'status' | 'stageLabel' | 'detail' | 'error' | 'resultTab' | 'resultRefId' | 'retries' | 'cancellable'
+    >
+  >
 ): LoidTaskRecord | null {
   const existing = taskMap.get(id);
   if (!existing) return null;
@@ -76,7 +85,7 @@ export function cancelTaskRecord(id: string): LoidTaskRecord | null {
   cancelledIds.add(id);
   const existing = taskMap.get(id);
   if (!existing) return null;
-  if (existing.status === 'completed' || existing.status === 'failed') {
+  if (existing.status === 'completed' || existing.status === 'failed' || existing.status === 'partial') {
     return existing;
   }
   const next: LoidTaskRecord = {

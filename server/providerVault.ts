@@ -43,6 +43,8 @@ const globalProviderState = globalThis as typeof globalThis & {
   __loidVaultMasterKeyBytes?: Buffer;
   __loidScopedProviders?: Map<string, StoredVaultProviderRecord[]>;
   __loidProviderDiskLoaded?: boolean;
+  __loidVaultLockedExistingFile?: boolean;
+  __loidVaultLockReason?: string;
 };
 
 const scopedProviders: Map<string, StoredVaultProviderRecord[]> =
@@ -100,6 +102,27 @@ export function maskSecretHint(secret: string): string {
   return `${clean.slice(0, 3)}••••${clean.slice(-4)}`;
 }
 
+export function getVaultLockStatus(): {
+  locked: boolean;
+  reason?: string;
+  fileExists: boolean;
+  masterKeyConfigured: boolean;
+} {
+  hydrateProvidersFromDiskOnce();
+  let fileExists = false;
+  try {
+    fileExists = fs.existsSync(VAULT_FILE_PATH);
+  } catch {
+    fileExists = false;
+  }
+  return {
+    locked: Boolean(globalProviderState.__loidVaultLockedExistingFile),
+    reason: globalProviderState.__loidVaultLockReason,
+    fileExists,
+    masterKeyConfigured: isVaultMasterKeyConfigured(),
+  };
+}
+
 function hydrateProvidersFromDiskOnce() {
   if (globalProviderState.__loidProviderDiskLoaded) return;
   globalProviderState.__loidProviderDiskLoaded = true;
@@ -108,7 +131,13 @@ function hydrateProvidersFromDiskOnce() {
     const raw = fs.readFileSync(VAULT_FILE_PATH, 'utf8').trim();
     if (!raw) return;
     const decrypted = decryptSecretAesGcm(raw);
-    if (!decrypted) return;
+    if (!decrypted) {
+      globalProviderState.__loidVaultLockedExistingFile = true;
+      globalProviderState.__loidVaultLockReason = isVaultMasterKeyConfigured()
+        ? 'O cofre .loid-vault.enc existente não corresponde ao LOID_VAULT_MASTER_KEY/SESSION_SECRET atual. Gravação bloqueada para evitar perda de chaves.'
+        : 'Existe um cofre .loid-vault.enc salvo, mas LOID_VAULT_MASTER_KEY/SESSION_SECRET não está definido. Gravação bloqueada para proteger os dados.';
+      return;
+    }
     const parsed = JSON.parse(decrypted) as EncryptedVaultDiskEnvelope;
     if (parsed?.v === 1 && parsed.scopes && typeof parsed.scopes === 'object') {
       for (const [scopeKey, entry] of Object.entries(parsed.scopes)) {
@@ -116,13 +145,22 @@ function hydrateProvidersFromDiskOnce() {
           scopedProviders.set(scopeKey, entry.providers.slice(0, 30));
         }
       }
+      globalProviderState.__loidVaultLockedExistingFile = false;
+      globalProviderState.__loidVaultLockReason = undefined;
+    } else {
+      globalProviderState.__loidVaultLockedExistingFile = true;
+      globalProviderState.__loidVaultLockReason =
+        'Formato inesperado em .loid-vault.enc. Gravação bloqueada para evitar sobrescrita acidental.';
     }
   } catch {
-    // ignore invalid or ephemeral-key encrypted cache
+    // ignore read-only fs errors (e.g. Cloudflare Workers)
   }
 }
 
-function persistProvidersToDisk() {
+function persistProvidersToDisk(): boolean {
+  if (globalProviderState.__loidVaultLockedExistingFile) {
+    return false;
+  }
   try {
     const scopesObj: EncryptedVaultDiskEnvelope['scopes'] = {};
     for (const [scopeKey, list] of scopedProviders.entries()) {
@@ -131,8 +169,10 @@ function persistProvidersToDisk() {
     const serialized = JSON.stringify({ v: 1, scopes: scopesObj } satisfies EncryptedVaultDiskEnvelope);
     const enc = encryptSecretAesGcm(serialized);
     fs.writeFileSync(VAULT_FILE_PATH, enc, 'utf8');
+    return true;
   } catch {
     // ignore read-only fs errors (e.g. Cloudflare Workers)
+    return false;
   }
 }
 
@@ -273,6 +313,15 @@ export function upsertScopedCustomProvider(
   }
 ): { ok: true; provider: CustomProviderPublicSpec } | { ok: false; status: number; error: string } {
   hydrateProvidersFromDiskOnce();
+  if (globalProviderState.__loidVaultLockedExistingFile) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        globalProviderState.__loidVaultLockReason ||
+        'Cofre bloqueado para evitar sobrescrita de chaves existentes.',
+    };
+  }
   if (!scopeKey) {
     return { ok: false, status: 401, error: 'Sessão de cofre inválida.' };
   }
@@ -371,6 +420,15 @@ export function rotateScopedProviderKey(
   newApiKey: string
 ): { ok: true; provider: CustomProviderPublicSpec } | { ok: false; status: number; error: string } {
   hydrateProvidersFromDiskOnce();
+  if (globalProviderState.__loidVaultLockedExistingFile) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        globalProviderState.__loidVaultLockReason ||
+        'Cofre bloqueado para evitar sobrescrita de chaves existentes.',
+    };
+  }
   const cleanKey = String(newApiKey || '').trim();
   if (cleanKey.length < 6) {
     return { ok: false, status: 400, error: 'A nova chave deve ter pelo menos 6 caracteres.' };

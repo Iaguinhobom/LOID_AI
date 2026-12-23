@@ -63,11 +63,17 @@ import {
 import {
   CONNECTOR_SESSION_COOKIE,
   OAUTH_PROVIDER_CONFIGS,
+  OAUTH_STATE_NONCE_COOKIE,
+  completeOAuthCodeExchange,
+  consumePendingOAuthState,
+  createOAuthAuthorizationRequest,
   discoverConnectorResources,
   getExistingVaultSession,
   getMergedFieldsWithVaultSecrets,
   getPublicConnectorsSnapshotMap,
+  parseCookieHeader,
   removeConnectorFromVault,
+  renderOAuthCallbackHtml,
   resolveVaultSession,
   saveConnectorCredentialsToVault,
   updateConnectorVerificationInVault,
@@ -123,8 +129,75 @@ interface R2BucketLike {
 interface WorkerEnv {
   ASSETS: AssetsFetcher;
   PROVIDERS_JSON?: string;
+  LOID_VAULT_MASTER_KEY?: string;
+  SESSION_SECRET?: string;
+  APP_URL?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  GITLAB_CLIENT_ID?: string;
+  GITLAB_CLIENT_SECRET?: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  SLACK_CLIENT_ID?: string;
+  SLACK_CLIENT_SECRET?: string;
+  NOTION_CLIENT_ID?: string;
+  NOTION_CLIENT_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  LINEAR_CLIENT_ID?: string;
+  LINEAR_CLIENT_SECRET?: string;
+  VERCEL_CLIENT_ID?: string;
+  VERCEL_CLIENT_SECRET?: string;
   LOID_SITES_KV?: KvNamespaceLike;
   LOID_SITES_R2?: R2BucketLike;
+}
+
+const WORKER_SYNC_ENV_KEYS = [
+  'LOID_VAULT_MASTER_KEY',
+  'SESSION_SECRET',
+  'APP_URL',
+  'PROVIDERS_JSON',
+  'GITHUB_CLIENT_ID',
+  'GITHUB_CLIENT_SECRET',
+  'GITLAB_CLIENT_ID',
+  'GITLAB_CLIENT_SECRET',
+  'DISCORD_CLIENT_ID',
+  'DISCORD_CLIENT_SECRET',
+  'SLACK_CLIENT_ID',
+  'SLACK_CLIENT_SECRET',
+  'NOTION_CLIENT_ID',
+  'NOTION_CLIENT_SECRET',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'LINEAR_CLIENT_ID',
+  'LINEAR_CLIENT_SECRET',
+  'VERCEL_CLIENT_ID',
+  'VERCEL_CLIENT_SECRET',
+] as const;
+
+function syncWorkerEnvToProcess(env: WorkerEnv, origin: string): void {
+  if (typeof process === 'undefined' || !process.env) return;
+  for (const key of WORKER_SYNC_ENV_KEYS) {
+    const val = env[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      process.env[key] = val.trim();
+    }
+  }
+  if (!process.env['APP_URL'] && origin) {
+    process.env['APP_URL'] = origin;
+  }
+}
+
+function buildWorkerReqShim(request: Request, url: URL) {
+  return {
+    headers: {
+      host: url.host,
+      'x-forwarded-host': request.headers.get('x-forwarded-host') || url.host,
+      'x-forwarded-proto': request.headers.get('x-forwarded-proto') || url.protocol.replace(':', ''),
+      cookie: request.headers.get('cookie') || undefined,
+    },
+    protocol: url.protocol.replace(':', ''),
+  };
 }
 
 const WORKER_CACHE_ORIGIN = 'https://loid-sites.internal';
@@ -506,6 +579,7 @@ function createWorkerSoraStore(env: WorkerEnv): SoraJobStore {
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+    syncWorkerEnvToProcess(env, url.origin);
     const { pathname } = url;
 
     if (pathname === '/robots.txt' && request.method === 'GET') {
@@ -1050,8 +1124,23 @@ export default {
         updateTaskRecord(task.id, { status: 'failed', stageLabel: 'Erro no Eval', error: result.error, cancellable: false });
         return jsonResponse({ ok: false, error: result.error }, 400);
       }
-      updateTaskRecord(task.id, { status: 'completed', stageLabel: 'Comparação concluída', cancellable: false });
-      return jsonResponse({ ok: true, run: result.run });
+      const okCount = result.run.outcomes.filter((o) => o.status === 'ok').length;
+      const totalCount = result.run.outcomes.length;
+      const taskStatus = okCount === 0 ? 'failed' : okCount < totalCount ? 'partial' : 'completed';
+      const stageLabel =
+        taskStatus === 'completed'
+          ? `Concluído (${okCount}/${totalCount} modelos)`
+          : taskStatus === 'partial'
+            ? `Parcial (${okCount}/${totalCount} responderam)`
+            : `Falhou (0/${totalCount} modelos)`;
+      updateTaskRecord(task.id, {
+        status: taskStatus,
+        stageLabel,
+        resultTab: 'eval',
+        resultRefId: result.run.id,
+        cancellable: false,
+      });
+      return jsonResponse({ ok: true, run: result.run, taskId: task.id, taskStatus });
     }
 
     if (pathname === '/api/eval/vote' && request.method === 'POST') {
@@ -1218,21 +1307,98 @@ export default {
         .slice('/api/connectors/oauth/'.length, -'/url'.length)
         .trim()
         .toLowerCase() as OAuthProviderId;
-      const cfg = OAUTH_PROVIDER_CONFIGS[provider];
-      if (!cfg) {
+      if (!(provider in OAUTH_PROVIDER_CONFIGS)) {
         return jsonResponse({ ok: false, oauthConfigured: false, message: 'Provedor OAuth não suportado.' }, 400);
       }
-      const callbackUrl = `${url.origin}/auth/callback`;
-      return jsonResponse(
-        {
-          ok: false,
-          oauthConfigured: false,
-          callbackUrl,
-          requiredEnvVars: [cfg.clientIdEnv, cfg.clientSecretEnv],
-          message: `OAuth de ${cfg.label} exige ${cfg.clientIdEnv}/${cfg.clientSecretEnv} configurados (callback: ${callbackUrl}). Você pode salvar um token pessoal com segurança no cofre do servidor.`,
-        },
-        400
+      const reqShim = buildWorkerReqShim(request, url);
+      const vault = resolveVaultSession(request.headers.get('cookie') || undefined);
+      const oauthReq = createOAuthAuthorizationRequest(provider, vault.sessionId, reqShim);
+      const headers = new Headers({
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      if (vault.isNew) {
+        headers.append(
+          'Set-Cookie',
+          `${CONNECTOR_SESSION_COOKIE}=${encodeURIComponent(vault.signedCookieValue)}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=604800`
+        );
+      }
+      if (!oauthReq.ok) {
+        return new Response(JSON.stringify(oauthReq), { status: 400, headers });
+      }
+      headers.append(
+        'Set-Cookie',
+        `${OAUTH_STATE_NONCE_COOKIE}=${encodeURIComponent(oauthReq.nonce)}; Path=/auth/callback; HttpOnly; Secure; SameSite=None; Max-Age=600`
       );
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          oauthConfigured: true,
+          url: oauthReq.url,
+          callbackUrl: oauthReq.callbackUrl,
+        }),
+        { status: 200, headers }
+      );
+    }
+
+    if ((pathname === '/auth/callback' || pathname === '/auth/callback/') && request.method === 'GET') {
+      const error = url.searchParams.get('error') || undefined;
+      const code = url.searchParams.get('code') || undefined;
+      const state = url.searchParams.get('state') || undefined;
+      const cookies = parseCookieHeader(request.headers.get('cookie') || undefined);
+      const nonce = cookies[OAUTH_STATE_NONCE_COOKIE];
+      const clearNonce = `${OAUTH_STATE_NONCE_COOKIE}=; Path=/auth/callback; HttpOnly; Secure; SameSite=None; Max-Age=0`;
+
+      const pending = error || !code ? null : consumePendingOAuthState(state, nonce);
+      if (!pending || !code) {
+        return new Response(
+          renderOAuthCallbackHtml(false, undefined, error || 'Estado OAuth inválido ou expirado.'),
+          {
+            status: 400,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Set-Cookie': clearNonce,
+              'Cache-Control': 'no-store',
+            },
+          }
+        );
+      }
+
+      try {
+        const exchanged = await completeOAuthCodeExchange({
+          pending,
+          code,
+          req: buildWorkerReqShim(request, url),
+        });
+        if (!exchanged.ok) {
+          return new Response(renderOAuthCallbackHtml(false, pending.connectorId, exchanged.error), {
+            status: 400,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Set-Cookie': clearNonce,
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+        return new Response(renderOAuthCallbackHtml(true, exchanged.connectorId), {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Set-Cookie': clearNonce,
+            'Cache-Control': 'no-store',
+          },
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erro interno ao trocar token OAuth.';
+        return new Response(renderOAuthCallbackHtml(false, pending.connectorId, msg), {
+          status: 500,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Set-Cookie': clearNonce,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
     }
 
     if (pathname.startsWith('/api/connectors/') && request.method === 'DELETE') {

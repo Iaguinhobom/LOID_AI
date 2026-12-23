@@ -544,7 +544,7 @@ export function ConnectorsModal({
             />
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex flex-wrap gap-1.5 pb-0.5">
             {CONNECTOR_CATEGORIES.map((cat) => {
               const active = category === cat.id;
               return (
@@ -552,7 +552,7 @@ export function ConnectorsModal({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className={`min-h-[38px] shrink-0 rounded-xl px-3 text-xs font-medium transition-colors ${
+                  className={`min-h-[34px] rounded-xl px-2.5 text-[11px] font-medium transition-colors sm:min-h-[38px] sm:px-3 sm:text-xs ${
                     active
                       ? 'loid-liquid-accent text-white'
                       : 'loid-liquid-btn text-[#D8D8E0] hover:text-white'
@@ -566,7 +566,7 @@ export function ConnectorsModal({
         </div>
 
         {/* Connectors List */}
-        <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 sm:px-5">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 pb-6 sm:px-5">
           {visibleConnectors.length === 0 ? (
             <div className="loid-glass-card rounded-2xl px-4 py-10 text-center">
               <Globe className="mx-auto mb-2 h-6 w-6 text-[#9693A0]" />
@@ -882,7 +882,7 @@ export function ConnectorsModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0B11] px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0B11] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <span className="flex items-center gap-1.5 text-[11px] text-[#9693A0]">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
             Tokens e segredos ficam isolados no servidor (sessão HttpOnly), nunca em localStorage ou prompts.

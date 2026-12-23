@@ -433,7 +433,10 @@ export function VoiceModeModal({
 
         {errorMessage && (
           <div className="mt-4 w-full rounded-xl border border-[#C83249]/40 bg-[#191116] px-4 py-3 text-xs leading-relaxed text-[#F3F2F4]">
-            {errorMessage}
+            <p>{errorMessage}</p>
+            <p className="mt-1.5 text-[11px] text-[#9693A0]">
+              A saída de voz (TTS) continua disponível enviando uma mensagem no campo de texto abaixo.
+            </p>
           </div>
         )}
 

@@ -1196,8 +1196,23 @@ async function startServer() {
       res.status(400).json({ ok: false, error: result.error });
       return;
     }
-    updateTaskRecord(task.id, { status: 'completed', stageLabel: 'Comparação concluída', cancellable: false });
-    res.json({ ok: true, run: result.run });
+    const okCount = result.run.outcomes.filter((o) => o.status === 'ok').length;
+    const totalCount = result.run.outcomes.length;
+    const taskStatus = okCount === 0 ? 'failed' : okCount < totalCount ? 'partial' : 'completed';
+    const stageLabel =
+      taskStatus === 'completed'
+        ? `Concluído (${okCount}/${totalCount} modelos)`
+        : taskStatus === 'partial'
+          ? `Parcial (${okCount}/${totalCount} responderam)`
+          : `Falhou (0/${totalCount} modelos)`;
+    updateTaskRecord(task.id, {
+      status: taskStatus,
+      stageLabel,
+      resultTab: 'eval',
+      resultRefId: result.run.id,
+      cancellable: false,
+    });
+    res.json({ ok: true, run: result.run, taskId: task.id, taskStatus });
   });
 
   app.post('/api/eval/vote', (req: Request, res: Response) => {

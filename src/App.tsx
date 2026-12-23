@@ -452,6 +452,9 @@ function LoidWorkspaceApp() {
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);
   const [operationsHubOpen, setOperationsHubOpen] = useState(false);
+  const [systemHealthStatus, setSystemHealthStatus] = useState<
+    'operational' | 'degraded' | 'unavailable' | 'unverified' | null
+  >(null);
   const [operationsHubTab, setOperationsHubTab] = useState<OperationsHubTab>('observability');
   const [soraModalOpen, setSoraModalOpen] = useState(false);
   const [soraInitialPrompt, setSoraInitialPrompt] = useState('');
@@ -646,6 +649,15 @@ function LoidWorkspaceApp() {
         setHealth(healthData as HealthStatus);
       }
     });
+
+    fetch('/api/observability', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; report?: { overallStatus?: 'operational' | 'degraded' | 'unavailable' | 'unverified' } } | null) => {
+        if (!cancelled && d?.ok && d.report?.overallStatus) {
+          setSystemHealthStatus(d.report.overallStatus);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -1757,6 +1769,7 @@ function LoidWorkspaceApp() {
         workspaceFilesCount={workspaceFiles.length}
         activeConnectorsCount={activeConnectorsCount}
         syncStatus={syncStatus}
+        systemHealthStatus={systemHealthStatus}
         authSession={authSession}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNewChat={handleNewChat}
@@ -1829,7 +1842,7 @@ function LoidWorkspaceApp() {
               onChange={handleChangeModel}
               searchable
               align="right"
-              className="w-[126px] sm:w-[210px]"
+              className="w-[116px] sm:w-[210px]"
               menuWidthClassName="w-[min(calc(100vw-24px),360px)]"
               headerTitle="Modelos de Chat"
               headerSubtitle={`${models.filter((m) => m.availability === 'verified').length} verificados · ${models.length} no catálogo`}
@@ -2211,6 +2224,7 @@ function LoidWorkspaceApp() {
             isOpen={operationsHubOpen}
             initialTab={operationsHubTab}
             models={models}
+            onObservabilityUpdate={setSystemHealthStatus}
             onClose={() => setOperationsHubOpen(false)}
           />
         )}

@@ -4211,19 +4211,25 @@ async function callSingleAiModel(
     signal,
   });
 
+  const normalizedText = typeof res.text === 'string' ? res.text.trim() : '';
+  const effectiveOk = Boolean(res.ok && normalizedText.length > 0);
+  const effectiveError = effectiveOk
+    ? undefined
+    : res.error || (res.ok ? `${spec.name} retornou resposta vazia.` : 'Falha ao consultar provedor.');
+
   recordMeasuredModelOutcome(spec.id, {
-    ok: res.ok,
+    ok: effectiveOk,
     latencyMs: res.latencyMs,
-    degraded: res.ok && res.latencyMs > 5500,
-    reason: res.ok ? `Respondido ao vivo (${res.latencyMs}ms).` : res.error,
+    degraded: effectiveOk && res.latencyMs > 5500,
+    reason: effectiveOk ? `Respondido ao vivo (${res.latencyMs}ms).` : effectiveError,
   });
 
   return {
-    ok: res.ok,
-    text: res.text,
+    ok: effectiveOk,
+    text: effectiveOk ? normalizedText : '',
     providerId: res.providerId,
     adapterId: res.adapterId,
-    error: res.error,
+    error: effectiveError,
   };
 }
 
@@ -4403,8 +4409,11 @@ export async function runObitoTechChat(params: {
 
   const isCodingForge = Boolean(skillResult.preferGameCodingChain || skillResult.preferWebsiteCodingChain);
 
+  // Prioritize SSL-valid verified endpoints (api.omegatech.app Gpt-4-mini) so TLS/526 issues on
+  // secondary neural hosts fail over fast without ever weakening certificate validation.
   const fallbackIds = isCodingForge
     ? [
+        'omega-gpt-4o-mini',
         'gpt-5.4-mini',
         'claude-haiku-5-5',
         'qwen-coder',
@@ -4412,6 +4421,7 @@ export async function runObitoTechChat(params: {
         'qwen3.8-27b',
       ]
     : [
+        'omega-gpt-4o-mini',
         'gpt-5.4-mini',
         'claude-haiku-5-5',
         'qwen3.8-27b',
@@ -4421,7 +4431,6 @@ export async function runObitoTechChat(params: {
         'compound',
         'ai-chat-unified',
         'warmgpt-normal',
-        'omega-gpt-4o-mini',
         'omega-claude',
         'omega-qwen3-80b',
       ];

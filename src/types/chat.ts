@@ -293,7 +293,16 @@ export interface ObservabilitySubsystemCheck {
 
 export interface ObservabilityReport {
   checkedAt: number;
+  traceId?: string;
   overallStatus: ObservabilitySubsystemStatus;
+  readiness?: 'ready' | 'degraded' | 'not_ready';
+  summary?: string;
+  catalogCounts?: {
+    cataloged: number;
+    configured: number;
+    verified: number;
+    unavailable: number;
+  };
   cacheHit: boolean;
   subsystems: ObservabilitySubsystemCheck[];
 }
@@ -316,6 +325,7 @@ export type LoidTaskStatus =
   | 'processing'
   | 'verifying'
   | 'awaiting_approval'
+  | 'partial'
   | 'completed'
   | 'failed'
   | 'cancelled';
@@ -328,6 +338,8 @@ export interface LoidTaskRecord {
   stageLabel: string;
   detail?: string;
   error?: string;
+  resultTab?: 'observability' | 'eval' | 'tasks' | 'workflows';
+  resultRefId?: string;
   retries: number;
   cancellable: boolean;
   createdAt: number;

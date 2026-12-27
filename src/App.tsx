@@ -766,13 +766,17 @@ function LoidWorkspaceApp() {
 
   // Garante que o modelo selecionado exista na lista do servidor (evita "Selecionar…").
   useEffect(() => {
-    if (!models.length || models.some((m) => m.id === selectedModel)) return;
+    if (!models.length) return;
+    const current = models.find((m) => m.id === selectedModel);
+    const brokenDefault =
+      !activeId && selectedModel === settings.defaultModel && current?.availability === 'unavailable';
+    if (current && !brokenDefault) return;
     const fallback =
       models.find((m) => m.id === 'gpt-5.4-mini') ||
       models.find((m) => m.availability !== 'unavailable') ||
       models[0];
     setSelectedModel(fallback.id);
-  }, [models, selectedModel]);
+  }, [models, selectedModel, activeId, settings.defaultModel]);
 
   useEffect(() => {
     if (activeConversation) {

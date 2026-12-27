@@ -40,6 +40,7 @@ import {
   type SoraJobStore,
   type StoredSoraJob,
 } from './soraService';
+import { checkAdmin } from './adminAuth';
 import {
   HOSTED_SITE_SECURITY_HEADERS,
   MAX_SITE_VERSIONS,
@@ -127,6 +128,7 @@ interface R2BucketLike {
 }
 
 interface WorkerEnv {
+  APP_ACCESS_PASSWORD?: string;
   ASSETS: AssetsFetcher;
   PROVIDERS_JSON?: string;
   LOID_VAULT_MASTER_KEY?: string;
@@ -912,6 +914,15 @@ export default {
       }
     }
 
+    // Alterar ou apagar sites publicados exige senha.
+    if (
+      pathname.startsWith('/api/sites/') &&
+      (request.method === 'PATCH' || request.method === 'DELETE' || request.method === 'POST')
+    ) {
+      const auth = await checkAdmin(request, env.APP_ACCESS_PASSWORD as string | undefined);
+      if (auth.ok === false) return jsonResponse({ ok: false, error: auth.error }, auth.status);
+    }
+
     if (pathname === '/api/sites' && request.method === 'GET') {
       const storageMeta = getWorkerStorageMeta(env);
       const sites = await readWorkerSiteIndex(env);
@@ -963,6 +974,10 @@ export default {
       }
       const now = Date.now();
       const existing = await getWorkerSite(env, validated.slug);
+      if (existing) {
+        const auth = await checkAdmin(request, env.APP_ACCESS_PASSWORD as string | undefined);
+        if (auth.ok === false) return jsonResponse({ error: auth.error }, auth.status);
+      }
       const nextVersions = existing
         ? [createSiteVersionSnapshot(existing), ...(existing.versions || [])].slice(0, MAX_SITE_VERSIONS)
         : [];

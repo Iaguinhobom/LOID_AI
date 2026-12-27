@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminFetch';
 import {
   Archive,
   Check,
@@ -207,7 +208,7 @@ export function WebsitePreviewCard({
     const inferredTitle = extractTitleFromHtmlClient(code, desiredSlug);
 
     try {
-      const resp = await fetch('/api/sites', {
+      const resp = await adminFetch('/api/sites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -290,7 +291,7 @@ export function WebsitePreviewCard({
     const clean = renameInput.trim();
     if (!clean || !slugInput) return;
     try {
-      const resp = await fetch(`/api/sites/${encodeURIComponent(slugInput)}`, {
+      const resp = await adminFetch(`/api/sites/${encodeURIComponent(slugInput)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: clean }),
@@ -323,7 +324,7 @@ export function WebsitePreviewCard({
     if (!slugInput || restoringVersionId) return;
     setRestoringVersionId(versionId);
     try {
-      const resp = await fetch(`/api/sites/${encodeURIComponent(slugInput)}/restore`, {
+      const resp = await adminFetch(`/api/sites/${encodeURIComponent(slugInput)}/restore`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ versionId }),

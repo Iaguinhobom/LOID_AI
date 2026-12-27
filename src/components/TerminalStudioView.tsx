@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminFetch';
 import {
   Archive,
   Code2,
@@ -516,7 +517,7 @@ export function TerminalStudioView({
   const handleDeletePublishedSite = async (slug: string) => {
     deleteStoredPublishedSite(slug);
     setPublishedSites((prev) => prev.filter((item) => item.slug !== slug));
-    await fetch(`/api/sites/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => null);
+    await adminFetch(`/api/sites/${encodeURIComponent(slug)}`, { method: 'DELETE' }).catch(() => null);
     refreshPublishedSites();
   };
 

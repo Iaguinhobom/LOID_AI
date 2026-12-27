@@ -1,3 +1,4 @@
+import { adminFetch } from '../utils/adminFetch';
 import {
   Archive,
   ChevronDown,
@@ -215,7 +216,7 @@ export function GameArcadePlayer({
     setPublishing(true);
     const desiredSlug = sanitizeClientSlug(`jogo-${filename.replace(/\.(html?|txt)$/i, '')}`) || 'loid-game';
     try {
-      const resp = await fetch('/api/sites', {
+      const resp = await adminFetch('/api/sites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

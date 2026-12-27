@@ -138,7 +138,7 @@ export function Sidebar({
 
       <aside
         aria-label="Navegação e histórico"
-        className={`loid-glass fixed inset-y-0 left-0 z-40 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/[0.08] p-4 transition-transform duration-200 ease-out lg:static lg:w-[272px] lg:translate-x-0 ${
+        className={`loid-glass loid-drawer fixed inset-y-0 left-0 z-40 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/[0.08] p-4 transition-transform duration-300 ease-[cubic-bezier(0.32,1.25,0.6,1)] lg:static lg:w-[272px] lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

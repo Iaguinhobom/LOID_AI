@@ -300,7 +300,7 @@ export function Composer({
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`relative mx-auto w-full max-w-3xl rounded-2xl transition-all sm:rounded-3xl ${
+        className={`relative mx-auto loid-composer w-full max-w-3xl rounded-[28px] transition-all ${
           isDragging
             ? 'border border-[#C83249] bg-[#191923]'
             : 'loid-glass-elevated focus-within:border-[#C83249]/70'
@@ -594,7 +594,7 @@ export function Composer({
                   onClick={onSend}
                   title="Enviar mensagem"
                   aria-label="Enviar mensagem"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#C83249] text-white shadow-[0_4px_14px_rgba(200,50,73,0.4)] transition-all hover:bg-[#D84158] disabled:cursor-not-allowed disabled:bg-[#191923] disabled:text-[#9693A0]/50 disabled:shadow-none"
+                  className="loid-send grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#C83249] text-white shadow-[0_4px_14px_rgba(200,50,73,0.4)] transition-all hover:bg-[#D84158] disabled:cursor-not-allowed disabled:bg-[#191923] disabled:text-[#9693A0]/50 disabled:shadow-none"
                 >
                   <ArrowUp className="h-4.5 w-4.5" />
                 </button>

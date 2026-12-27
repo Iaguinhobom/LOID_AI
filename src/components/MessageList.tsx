@@ -151,7 +151,7 @@ export function MessageList({
         if (isUser) {
           return (
             <article key={message.id} className="flex justify-end loid-animate-in">
-              <div className="loid-glass-card max-w-[90%] rounded-2xl border-[#C83249]/25 px-4 py-3 text-left sm:max-w-[78%]">
+              <div className="loid-glass-card loid-user-bubble max-w-[90%] rounded-[22px] rounded-br-md border-[#C83249]/25 px-4 py-3 text-left sm:max-w-[78%]">
                 {message.images && message.images.length > 0 && (
                   <div className="mb-2.5 flex flex-wrap gap-2">
                     {message.images.map((img) => {
@@ -222,7 +222,7 @@ export function MessageList({
         return (
           <article
             key={message.id}
-            className={`grid grid-cols-[34px_minmax(0,1fr)] gap-3 sm:grid-cols-[36px_minmax(0,1fr)] sm:gap-3.5 loid-animate-in ${
+            className={`grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-[36px_minmax(0,1fr)] sm:gap-3.5 loid-animate-in ${
               message.isError
                 ? 'rounded-xl border border-[#C83249]/40 bg-[#C83249]/10 p-3.5 sm:p-4'
                 : ''

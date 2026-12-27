@@ -219,7 +219,7 @@ export function WelcomeScreen({
       </p>
 
       {/* Primary Task Suggestions — Lightweight Liquid Glass cards */}
-      <div className="mt-2.5 grid w-full grid-cols-1 gap-1.5 sm:mt-3.5 sm:grid-cols-2 sm:gap-2.5">
+      <div className="loid-stagger mt-4 grid w-full grid-cols-2 gap-2.5">
         {NATURAL_SUGGESTIONS.map((item) => {
           const Icon = item.icon;
           return (
@@ -228,16 +228,16 @@ export function WelcomeScreen({
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
               onDoubleClick={() => onSendDirectPrompt(item.prompt)}
-              className="loid-liquid-btn group flex min-h-[46px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[54px] sm:px-3.5 sm:py-2.5"
+              className="loid-liquid-btn loid-tile group flex min-h-[112px] w-full flex-col items-start gap-2.5 rounded-3xl p-3.5 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[104px]"
             >
-              <span className="loid-glass-card grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[#E05267] transition-colors group-hover:border-[#C83249]/45 group-hover:bg-[#C83249]/20 sm:h-9 sm:w-9">
+              <span className="loid-glass-card grid loid-tile-icon h-10 w-10 shrink-0 place-items-center rounded-2xl text-[#E05267]">
                 <Icon className="h-4 w-4" />
               </span>
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+              <span className="w-full min-w-0 text-left">
+                <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#F3F2F4]">
                   {item.label}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[#9693A0]">
+                <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#9693A0]">
                   {item.detail}
                 </span>
               </span>
@@ -247,7 +247,7 @@ export function WelcomeScreen({
       </div>
 
       {/* Quick Tools Bar — Liquid Glass */}
-      <div className="mt-2.5 flex w-full flex-wrap items-center justify-center gap-1.5 sm:mt-3 sm:gap-2">
+      <div className="loid-chips -mx-3.5 mt-3 flex w-[calc(100%+1.75rem)] items-center gap-2 overflow-x-auto px-3.5 py-1 sm:mx-0 sm:w-full sm:flex-wrap sm:justify-center sm:px-0">
         {onOpenTerminal && (
           <button
             type="button"

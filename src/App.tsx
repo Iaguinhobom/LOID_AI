@@ -1792,7 +1792,7 @@ function LoidWorkspaceApp() {
       />
 
       <main className="loid-ambient-canvas flex min-w-0 flex-1 flex-col">
-        <header className="loid-glass relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/[0.1] px-3 sm:h-14 sm:gap-3 sm:px-6">
+        <header className="loid-glass loid-topbar relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.1] px-3 sm:h-14 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"

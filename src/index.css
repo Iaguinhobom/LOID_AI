@@ -445,3 +445,36 @@ div:has(> div > #loid-composer-input):focus-within {
 @media (max-width: 767px) {
   #loid-composer-input { font-size: 16px; } /* evita zoom automático ao focar */
 }
+
+/* ===== Redesenho mobile ===== */
+.loid-composer { border-radius: 28px; }
+.loid-send:not(:disabled) { animation: loidPop 0.3s cubic-bezier(0.34, 1.6, 0.64, 1); }
+@keyframes loidPop { from { transform: scale(0.6) rotate(-35deg); } to { transform: none; } }
+
+.loid-tile { position: relative; overflow: hidden; }
+.loid-tile::after {
+  content: ''; position: absolute; right: -28px; top: -28px; width: 90px; height: 90px;
+  border-radius: 9999px; pointer-events: none;
+  background: radial-gradient(circle, rgba(224, 82, 103, 0.22), transparent 70%);
+}
+.loid-tile-icon { background: rgba(200, 50, 73, 0.16); border: 1px solid rgba(224, 82, 103, 0.3); }
+
+.loid-stagger > * { animation: loidMsgIn 0.45s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+.loid-stagger > :nth-child(2) { animation-delay: 60ms; }
+.loid-stagger > :nth-child(3) { animation-delay: 120ms; }
+.loid-stagger > :nth-child(4) { animation-delay: 180ms; }
+.loid-stagger > :nth-child(5) { animation-delay: 240ms; }
+.loid-stagger > :nth-child(6) { animation-delay: 300ms; }
+
+.loid-chips { scrollbar-width: none; }
+.loid-chips::-webkit-scrollbar { display: none; }
+.loid-chips > button { flex-shrink: 0; min-height: 42px; border-radius: 9999px; white-space: nowrap; }
+
+.loid-user-bubble {
+  background: linear-gradient(145deg, rgba(200, 50, 73, 0.34), rgba(110, 24, 44, 0.42));
+}
+
+@media (max-width: 767px) {
+  .loid-topbar { margin: 6px 8px 0; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.1); }
+  .loid-drawer { border-radius: 0 28px 28px 0; }
+}

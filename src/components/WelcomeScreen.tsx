@@ -116,7 +116,7 @@ export function WelcomeScreen({
   return (
     <div
       ref={rootRef}
-      className="mx-auto flex w-full max-w-3xl flex-col items-center px-3.5 pt-2 pb-5 text-center sm:my-auto sm:px-6 sm:py-4 loid-animate-in"
+      className="mx-auto flex w-full max-w-3xl flex-col loid-welcome items-center px-3.5 pt-2 pb-5 text-center sm:my-auto sm:px-6 sm:py-4 loid-animate-in"
     >
       {/* Seamless RGBA LOID Galaxy centerpiece — true alpha PNG blends directly into obsidian canvas */}
       <div
@@ -202,7 +202,7 @@ export function WelcomeScreen({
         </p>
       )}
 
-      <h1 className="max-w-xl text-balance text-[20px] font-bold tracking-tight text-[#F3F2F4] sm:text-[29px] sm:leading-tight">
+      <h1 className="loid-greeting max-w-xl text-balance text-[20px] font-bold tracking-tight text-[#F3F2F4] sm:text-[29px] sm:leading-tight">
         {cleanName ? (
           <>
             {greeting}, <span className="text-[#E05267]">{cleanName}</span>

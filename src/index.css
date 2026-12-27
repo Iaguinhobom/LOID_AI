@@ -500,14 +500,3 @@ div:has(> div > #loid-composer-input):focus-within {
   .loid-mobile-bottom-dock { margin: 0 10px 6px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.07); }
   .loid-studio-tabs svg { display: none; }
 }
-
-/* ===== Inspirado em apps de IA atuais: plano, limpo, foco na conversa ===== */
-@media (max-width: 767px) {
-  .loid-topbar { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .loid-welcome { margin-block: auto; }
-  .loid-welcome .loid-greeting { font-size: 28px; line-height: 1.15; }
-  .loid-composer { background: #16161f; border-color: rgba(255,255,255,0.08); box-shadow: 0 -6px 30px rgba(0,0,0,0.35); }
-  .loid-composer .loid-liquid-btn { background: transparent; border-color: transparent; }
-  .loid-composer button[aria-label="Mais ferramentas"] { background: rgba(255,255,255,0.07); border-radius: 9999px; }
-  .loid-mobile-bottom-dock { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; margin-bottom: 0; }
-}

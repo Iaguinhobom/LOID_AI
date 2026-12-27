@@ -202,24 +202,19 @@ export function WelcomeScreen({
         </p>
       )}
 
-      <h1 className="max-w-xl text-balance text-[20px] font-bold tracking-tight text-[#F3F2F4] sm:text-[29px] sm:leading-tight">
-        {cleanName ? (
-          <>
-            {greeting}, <span className="text-[#E05267]">{cleanName}</span>
-          </>
-        ) : (
-          <>
-            {greeting}. <span className="text-[#E05267]">LOID AI</span> pronto.
-          </>
-        )}
+      <h1 className="loid-hero-title max-w-xl text-balance text-[20px] font-bold tracking-tight text-[#F3F2F4] sm:text-[29px] sm:leading-tight">
+        <span className="loid-hero-hello">
+          {greeting}
+          {cleanName ? ',' : '.'}
+        </span>{' '}
+        <span className="loid-hero-name">{cleanName || 'LOID AI pronto.'}</span>
       </h1>
 
-      <p className="mt-1 max-w-lg text-[11.5px] leading-relaxed text-[#9693A0] sm:text-[13.5px]">
-        Crie sites no domínio LOID, jogos 2D/3D/Pixel Art, filmes em streaming, músicas, imagens e conecte seus apps.
+      <p className="loid-hero-sub mt-1 max-w-lg text-[11.5px] leading-relaxed text-[#9693A0] sm:text-[13.5px]">
+        O que vamos criar hoje?
       </p>
 
-      {/* Primary Task Suggestions — Lightweight Liquid Glass cards */}
-      <div className="loid-stagger mt-4 grid w-full grid-cols-2 gap-2.5">
+      <div className="loid-bento mt-4 grid w-full grid-cols-2 gap-2.5">
         {NATURAL_SUGGESTIONS.map((item) => {
           const Icon = item.icon;
           return (
@@ -228,19 +223,13 @@ export function WelcomeScreen({
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
               onDoubleClick={() => onSendDirectPrompt(item.prompt)}
-              className="loid-liquid-btn loid-tile group flex min-h-[96px] w-full flex-col items-start gap-2 rounded-3xl p-3.5 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[104px]"
+              className="loid-bento-card group focus-visible:outline-2 focus-visible:outline-white"
             >
-              <span className="loid-glass-card grid loid-tile-icon h-10 w-10 shrink-0 place-items-center rounded-2xl text-[#E05267]">
-                <Icon className="h-4 w-4" />
+              <Icon aria-hidden="true" className="loid-bento-art" />
+              <span className="loid-bento-icon">
+                <Icon className="h-5 w-5" />
               </span>
-              <span className="w-full min-w-0 text-left">
-                <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#F3F2F4]">
-                  {item.label}
-                </span>
-                <span className="mt-1 hidden text-[11px] leading-snug text-[#9693A0] sm:block">
-                  {item.detail}
-                </span>
-              </span>
+              <span className="loid-bento-label">{item.label}</span>
             </button>
           );
         })}

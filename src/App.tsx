@@ -1,3 +1,4 @@
+import { installSwipeDrawer } from './utils/swipeDrawer';
 import {
   Compass,
   FolderKanban,
@@ -448,6 +449,10 @@ function LoidWorkspaceApp() {
   });
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEffect(
+    () => installSwipeDrawer(mobileSidebarOpen, setMobileSidebarOpen),
+    [mobileSidebarOpen]
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [apiHubOpen, setApiHubOpen] = useState(false);

@@ -764,6 +764,16 @@ function LoidWorkspaceApp() {
     }
   }, [authSession]);
 
+  // Garante que o modelo selecionado exista na lista do servidor (evita "Selecionar…").
+  useEffect(() => {
+    if (!models.length || models.some((m) => m.id === selectedModel)) return;
+    const fallback =
+      models.find((m) => m.id === 'gpt-5.4-mini') ||
+      models.find((m) => m.availability !== 'unavailable') ||
+      models[0];
+    setSelectedModel(fallback.id);
+  }, [models, selectedModel]);
+
   useEffect(() => {
     if (activeConversation) {
       setSelectedModel(migrateLegacyModelId(activeConversation.model));
@@ -1826,7 +1836,7 @@ function LoidWorkspaceApp() {
               onClick={() => setCommandPaletteOpen(true)}
               aria-label="Busca rápida e comandos"
               title="Busca rápida (⌘K)"
-              className="loid-liquid-btn grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[#D8D8E0] hover:text-[#F3F2F4] sm:h-10 sm:w-auto sm:px-2.5 sm:flex sm:items-center sm:gap-1.5"
+              className="loid-liquid-btn hidden h-9 w-9 shrink-0 place-items-center rounded-xl text-[#D8D8E0] hover:text-[#F3F2F4] sm:h-10 sm:w-auto sm:px-2.5 sm:flex sm:items-center sm:gap-1.5"
             >
               <Search className="h-3.5 w-3.5 text-[#E05267]" />
               <kbd className="hidden rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-[10px] text-[#9693A0] sm:inline">
@@ -1842,7 +1852,7 @@ function LoidWorkspaceApp() {
               onChange={handleChangeModel}
               searchable
               align="right"
-              className="w-[116px] sm:w-[210px]"
+              className="w-[150px] sm:w-[210px]"
               menuWidthClassName="w-[min(calc(100vw-24px),360px)]"
               headerTitle="Modelos de Chat"
               headerSubtitle={`${models.filter((m) => m.availability === 'verified').length} verificados · ${models.length} no catálogo`}
@@ -1863,6 +1873,7 @@ function LoidWorkspaceApp() {
               refreshing={refreshingModels}
               options={models
                 .filter((m) => {
+                  if (m.id === selectedModel) return true;
                   if (modelFilter === 'verified') return m.availability === 'verified';
                   if (modelFilter === 'fast') return m.tier === 'fast';
                   if (modelFilter === 'reasoning') return m.supportsReasoning || m.tier === 'reasoning';

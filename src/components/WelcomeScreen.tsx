@@ -228,7 +228,7 @@ export function WelcomeScreen({
               type="button"
               onClick={() => onSelectPrompt(item.prompt)}
               onDoubleClick={() => onSendDirectPrompt(item.prompt)}
-              className="loid-liquid-btn loid-tile group flex min-h-[112px] w-full flex-col items-start gap-2.5 rounded-3xl p-3.5 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[104px]"
+              className="loid-liquid-btn loid-tile group flex min-h-[96px] w-full flex-col items-start gap-2 rounded-3xl p-3.5 text-left hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#C83249] sm:min-h-[104px]"
             >
               <span className="loid-glass-card grid loid-tile-icon h-10 w-10 shrink-0 place-items-center rounded-2xl text-[#E05267]">
                 <Icon className="h-4 w-4" />
@@ -237,7 +237,7 @@ export function WelcomeScreen({
                 <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#F3F2F4]">
                   {item.label}
                 </span>
-                <span className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#9693A0]">
+                <span className="mt-1 hidden text-[11px] leading-snug text-[#9693A0] sm:block">
                   {item.detail}
                 </span>
               </span>
@@ -324,7 +324,7 @@ export function WelcomeScreen({
 
       {/* Available Models Showcase */}
       {featuredModels.length > 0 && onSelectModel && (
-        <div className="mt-3 w-full border-t border-white/[0.08] pt-2.5 text-left">
+        <div className="mt-3 hidden w-full border-t border-white/[0.08] pt-2.5 text-left sm:block">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-[#D8D8E0]">Modelos disponíveis</h2>
             <span className="text-[11px] tabular-nums text-[#9693A0]">

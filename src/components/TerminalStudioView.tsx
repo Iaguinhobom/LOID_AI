@@ -596,7 +596,7 @@ export function TerminalStudioView({
         <div
           role="tablist"
           aria-label="Seções do LOID Studios"
-          className="loid-glass-card grid w-full grid-cols-4 gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto"
+          className="loid-glass-card loid-studio-tabs grid w-full grid-cols-4 gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto"
         >
           {(
             [

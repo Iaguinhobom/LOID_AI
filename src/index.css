@@ -607,3 +607,36 @@ html.loid-reduced-glass .loid-ambient-canvas::before, html.loid-reduced-glass .l
   .loid-topbar, .loid-mobile-bottom-dock { background: #121219 !important; }
 }
 @media (max-width: 767px) and (max-height: 780px) { .loid-galaxy-stage { zoom: 1; scale: 0.8; margin-block: -10px; } }
+
+/* ===== v5: movimento calmo e sem falhas de GPU ===== */
+:root { --loid-ease: cubic-bezier(0.05, 0.7, 0.1, 1); }
+
+/* camadas grandes animadas, máscara e blur causavam chuvisco no celular */
+.loid-ambient-canvas::before, .loid-ambient-canvas::after { animation: none; }
+.loid-composer::before { content: none; }
+.loid-composer { border-color: rgba(255,255,255,0.10); transition: border-color 0.25s, box-shadow 0.25s; }
+.loid-composer:focus-within { border-color: rgba(255,92,120,0.65); box-shadow: 0 0 0 3px rgba(224,50,90,0.16); }
+.loid-hero-name { animation: none; }
+
+.loid-bento-card { animation: loidRise 0.45s var(--loid-ease) backwards; transition: scale 0.18s var(--loid-ease); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12); }
+button.loid-bento-card:active { scale: 0.975; }
+.loid-bento-card:active .loid-bento-art { transform: rotate(-6deg) scale(1.1); }
+.loid-animate-in { animation: loidMsgIn 0.28s var(--loid-ease) backwards; }
+
+@media (max-width: 767px) {
+  .loid-glass, .loid-glass-card, .loid-glass-elevated, .loid-liquid-btn { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .loid-topbar { background: rgba(18,18,27,0.94); }
+  .loid-composer { background: #14141d; }
+  .loid-drawer { background: #101018; transition-timing-function: var(--loid-ease); }
+
+  .loid-mobile-bottom-dock { position: relative; padding-inline: 6px; gap: 0; background: #12121b; }
+  .loid-mobile-bottom-dock button:active { scale: 1; }
+  .loid-mobile-bottom-dock button svg { transition: transform 0.25s var(--loid-ease); }
+  .loid-mobile-bottom-dock button[aria-current='page'] svg { animation: none; transform: translateY(-1px) scale(1.12); }
+}
+.loid-dock-slider {
+  position: absolute; top: 4px; bottom: 4px; left: 6px; width: calc((100% - 12px) / 4);
+  border-radius: 18px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(224,50,90,0.30), rgba(123,63,228,0.22));
+  transition: transform 0.32s var(--loid-ease), opacity 0.2s;
+}

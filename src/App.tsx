@@ -449,6 +449,14 @@ function LoidWorkspaceApp() {
   });
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void import('./components/ProjectsView');
+      void import('./components/ArtifactsView');
+      void import('./components/TerminalStudioView');
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
   useEffect(
     () => installSwipeDrawer(mobileSidebarOpen, setMobileSidebarOpen),
     [mobileSidebarOpen]
@@ -2151,6 +2159,14 @@ function LoidWorkspaceApp() {
           aria-label="Navegação principal"
           className="loid-glass loid-mobile-bottom-dock loid-safe-bottom flex min-h-[50px] shrink-0 items-center justify-around border-t border-white/[0.08] px-2 py-1"
         >
+          <span
+            aria-hidden="true"
+            className="loid-dock-slider"
+            style={{
+              transform: `translateX(${Math.max(0, ['chat', 'projects', 'terminal', 'artifacts'].indexOf(activeTab)) * 100}%)`,
+              opacity: ['chat', 'projects', 'terminal', 'artifacts'].includes(activeTab) ? 1 : 0,
+            }}
+          />
           {(
             [
               { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -2168,17 +2184,10 @@ function LoidWorkspaceApp() {
                 aria-current={active ? 'page' : undefined}
                 aria-label={tab.label}
                 onClick={() => navigateToTab(tab.id)}
-                className={`relative flex min-h-[42px] min-w-[68px] flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors ${
+                className={`relative z-10 flex min-h-[42px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors ${
                   active ? 'text-[#F3F2F4]' : 'text-[#9693A0] hover:text-[#D8D8E0]'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="loid-dock-pill"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.8 }}
-                    className="loid-dock-pill pointer-events-none absolute inset-0 rounded-2xl"
-                  />
-                )}
                 <Icon className={`relative z-10 h-4 w-4 ${active ? 'text-[#E05267]' : ''}`} />
                 <span className="relative z-10 text-[11px] font-medium leading-none">{tab.label}</span>
               </button>

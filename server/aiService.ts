@@ -4460,7 +4460,7 @@ export async function runObitoTechChat(params: {
     }
   }
 
-  const maxCandidates = isCodingForge ? candidates.slice(0, 3) : candidates;
+  const maxCandidates = isCodingForge ? candidates.slice(0, 4) : candidates;
   const codingAssets = skillResult.fetchedAssets || [];
   const taskClassification = classifyRequestComplexity({
     prompt: lastMsg.rawContent,
@@ -4516,7 +4516,7 @@ export async function runObitoTechChat(params: {
       effectiveSystemInstruction,
       candidate.supportsVision ? visionEnriched.primaryImageUrl : undefined,
       params.signal,
-      isCodingForge ? 9500 : undefined,
+      isCodingForge ? 26000 : undefined,
       false,
       params.conversationId,
       anyVisionTextExtracted
@@ -4561,8 +4561,8 @@ export async function runObitoTechChat(params: {
           [
             {
               role: 'user',
-              rawContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
-              enrichedContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
+              rawContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 6500)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
+              enrichedContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 6500)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
               images: [],
               files: [],
             },
@@ -4570,7 +4570,7 @@ export async function runObitoTechChat(params: {
           'Você é um revisor técnico estrito de Game Forge HTML5/JS.',
           undefined,
           params.signal,
-          4200,
+          6500,
           false
         ).catch(() => null);
 
@@ -4645,7 +4645,7 @@ export async function runObitoTechChat(params: {
       const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
       if (reviewer && !params.signal?.aborted) {
         const revStart = Date.now();
-        const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
+        const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 6500)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
         const revCall = await callSingleAiModel(
           reviewer,
           [
@@ -4660,7 +4660,7 @@ export async function runObitoTechChat(params: {
           'Você é um Diretor de Arte e Revisor Front-End rigoroso.',
           undefined,
           params.signal,
-          4200,
+          6500,
           false
         ).catch(() => null);
 

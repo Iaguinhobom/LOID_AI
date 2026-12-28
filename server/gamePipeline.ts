@@ -11,6 +11,7 @@ export interface GameDesignBrief {
     | 'pixel-platformer'
     | 'topdown-rpg'
     | 'puzzle-match'
+    | 'fighting-arena'
     | 'arcade-survival';
   instructions: string;
   accentHex: string;
@@ -25,10 +26,27 @@ export function buildStructuredGameBrief(rawQuery: string): GameDesignBrief {
     .trim();
 
   const fullText = `${rawQuery || ''} ${clean}`.toLowerCase();
+  const isFighting =
+    /\bluta|lutar|socos?|soqu?eira|murros?|chutes?|combate|versus|vs\.?\b|arena\s*de\s*luta|fight(ing)?|punch|kick|street\s*fighter|mortal\s*kombat|golpes?\s*especiais|poder\s*especial/i.test(
+      fullText
+    );
   const is3D = /\b3d|three\.?js|webgl|corrida\s*3d\b/i.test(fullText);
   const isPixel = /\bpixel|pixel[-_\s]*art|retr[oô]|plataforma|crystal|cristal\b/i.test(fullText);
   const isRpg = /\brpg|masmorra|dungeon|espada|her[oó]i|top[-_\s]?down|aventura\b/i.test(fullText);
   const isPuzzle = /\bpuzzle|quebra[-_\s]?cabe[çc]a|gemas|match|l[oó]gica|blocos|tetris\b/i.test(fullText);
+
+  if (isFighting) {
+    return {
+      title: is3D ? 'ARENA LUTA 3D LOID' : 'LOID FIGHT ARENA',
+      engineMode: is3D ? '3d' : '2d',
+      genre: 'fighting-arena',
+      instructions:
+        'Aproxime-se do oponente e use SOCO (rápido/fraco) e CHUTE (lento/forte) para reduzir a barra de vida dele. Encha a barra de PODER acertando golpes e solte o ataque especial para desequilibrar o combate.',
+      accentHex: '#e05267',
+      secondaryHex: '#38bdf8',
+      playerLabel: 'HP',
+    };
+  }
 
   if (is3D) {
     return {
@@ -97,6 +115,7 @@ export function buildModularGameFiles(rawQuery: string): ProjectFileEntry[] {
   const brief = buildStructuredGameBrief(rawQuery);
   const is3D = brief.engineMode === '3d';
   const isPixel = brief.engineMode === 'pixel-art';
+  const isFight = brief.genre === 'fighting-arena';
 
   const indexHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -124,7 +143,12 @@ export function buildModularGameFiles(rawQuery: string): ProjectFileEntry[] {
       <button type="button" class="tbtn" id="touchRight" aria-label="Mover direita">▶</button>
     </div>
     <div class="touch-right">
-      <button type="button" class="tbtn tbtn-action" id="touchAction" aria-label="Pular ou Turbo">${isPixel ? 'PULAR' : 'TURBO'}</button>
+      <button type="button" class="tbtn tbtn-action" id="touchAction" aria-label="${isFight ? 'Soco' : 'Pular ou Turbo'}">${isFight ? 'SOCO' : isPixel ? 'PULAR' : 'TURBO'}</button>
+      ${
+        isFight
+          ? '<button type="button" class="tbtn tbtn-action" id="touchKick" aria-label="Chute">CHUTE</button>\n      <button type="button" class="tbtn tbtn-power" id="touchPower" aria-label="Poder especial">PODER</button>'
+          : ''
+      }
     </div>
   </div>
 
@@ -181,6 +205,7 @@ canvas {
   color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; touch-action: none;
 }
 .tbtn-action { background: rgba(200, 50, 73, 0.85); border-color: rgba(255, 255, 255, 0.28); font-size: 11px; }
+.tbtn-power { background: rgba(56, 189, 248, 0.85); border-color: rgba(255, 255, 255, 0.28); font-size: 10px; }
 .tbtn:active { transform: scale(0.95); }
 .overlay {
   position: fixed; inset: 0; z-index: 25;
@@ -253,6 +278,12 @@ export function playTone(freq = 520, duration = 0.08, type = 'triangle') {
     if (isDown && (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W')) {
       callbacks.onAction?.();
     }
+    if (isDown && (k === 's' || k === 'S')) {
+      callbacks.onKick?.();
+    }
+    if (isDown && (k === 'q' || k === 'Q')) {
+      callbacks.onPower?.();
+    }
   };
 
   window.addEventListener('keydown', (e) => setKey(e.key, true));
@@ -275,6 +306,8 @@ export function playTone(freq = 520, duration = 0.08, type = 'triangle') {
   bindTouchHold('touchLeft', 'ArrowLeft');
   bindTouchHold('touchRight', 'ArrowRight');
   bindTouchHold('touchAction', ' ', () => callbacks.onAction?.());
+  bindTouchHold('touchKick', 's', () => callbacks.onKick?.());
+  bindTouchHold('touchPower', 'q', () => callbacks.onPower?.());
 
   canvas.addEventListener('pointerdown', (e) => {
     pointerActive = true;
@@ -322,7 +355,138 @@ export function drawPixelSprite(ctx, pattern, x, y, pixelSize, palette) {
 }
 `;
 
-  const sceneJs = is3D
+  const fightingSceneJs = `import { GAME_CONFIG } from '../game/config.js';
+import { playTone } from '../systems/audio.js';
+
+export function createGameScene(canvas, ui, input) {
+  const ctx = canvas.getContext('2d');
+  let W = 360, H = 400;
+  let score = 0, power = 0, gameOver = false;
+  let p1 = { x: 90, hp: 100, cd: 0, hitFx: 0 };
+  let p2 = { x: 270, hp: 100, cd: 0, hitFx: 0 };
+
+  function groundY() { return Math.floor(H * 0.72); }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, GAME_CONFIG.maxDpr);
+    W = window.innerWidth || 360;
+    H = Math.max(200, window.innerHeight || 400);
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function start() {
+    score = 0; power = 0; gameOver = false;
+    p1 = { x: W * 0.28, hp: 100, cd: 0, hitFx: 0 };
+    p2 = { x: W * 0.72, hp: 100, cd: 0, hitFx: 0 };
+    ui.setScore(0);
+    ui.setStatus('VOCÊ 100% · PODER 0%');
+    ui.setState('playing');
+    playTone(460, 0.12, 'square');
+  }
+
+  function dist() { return Math.abs(p2.x - p1.x); }
+
+  function land(dmg, kind) {
+    if (dist() > 58) return false;
+    p2.hp = Math.max(0, p2.hp - dmg);
+    p2.hitFx = 0.18;
+    power = Math.min(100, power + dmg * 0.65);
+    score += dmg * 4;
+    ui.setScore(Math.floor(score));
+    playTone(kind === 'power' ? 220 : kind === 'kick' ? 320 : 560, kind === 'power' ? 0.22 : 0.08, 'square');
+    if (p2.hp <= 0) endFight(true);
+    return true;
+  }
+
+  function endFight(won) {
+    gameOver = true;
+    ui.setStatus(won ? 'VITÓRIA!' : 'DERROTA');
+    ui.showGameOver(Math.floor(score));
+  }
+
+  function triggerAction() {
+    if (window.gameState !== 'playing' || gameOver || p1.cd > 0) return;
+    p1.cd = 0.22;
+    land(7, 'punch');
+  }
+
+  function triggerKick() {
+    if (window.gameState !== 'playing' || gameOver || p1.cd > 0) return;
+    p1.cd = 0.46;
+    land(13, 'kick');
+  }
+
+  function triggerPower() {
+    if (window.gameState !== 'playing' || gameOver || power < 100 || p1.cd > 0) return;
+    p1.cd = 0.7;
+    power = 0;
+    land(32, 'power');
+  }
+
+  function step(dt) {
+    ctx.fillStyle = '#0b0710';
+    ctx.fillRect(0, 0, W, H);
+    const gy = groundY();
+    ctx.fillStyle = '#1c1024';
+    ctx.fillRect(0, gy, W, H - gy);
+    ctx.fillStyle = '#e05267';
+    ctx.fillRect(0, gy, W, 3);
+
+    if (window.gameState === 'playing' && !gameOver) {
+      const spd = 150;
+      if (input.keys.ArrowLeft || input.keys.a || input.keys.A) p1.x = Math.max(30, p1.x - spd * dt);
+      if (input.keys.ArrowRight || input.keys.d || input.keys.D) p1.x = Math.min(W - 30, p1.x + spd * dt);
+      const px = input.getPointerXNorm();
+      if (px !== null) p1.x = Math.max(30, Math.min(W - 30, px * W));
+
+      p1.cd = Math.max(0, p1.cd - dt);
+      p1.hitFx = Math.max(0, p1.hitFx - dt);
+      p2.hitFx = Math.max(0, p2.hitFx - dt);
+      p2.cd = (p2.cd ?? 0) - dt;
+
+      const p2dir = p1.x >= p2.x ? 1 : -1;
+      if (dist() > 62) {
+        p2.x += p2dir * 58 * dt;
+      } else if (p2.cd <= 0) {
+        p2.cd = 1.05 + Math.random() * 0.9;
+        p1.hp = Math.max(0, p1.hp - 9);
+        p1.hitFx = 0.18;
+        playTone(180, 0.12, 'square');
+        if (p1.hp <= 0) endFight(false);
+      }
+
+      ui.setStatus('VOCÊ ' + Math.ceil(p1.hp) + '% · PODER ' + Math.floor(power) + '%');
+    }
+
+    const fighter = (f, color) => {
+      ctx.fillStyle = f.hitFx > 0 ? '#ffffff' : color;
+      ctx.fillRect(f.x - 14, gy - 58, 28, 58);
+    };
+    fighter(p1, '#38bdf8');
+    fighter(p2, '#e05267');
+
+    const bar = (x, pct, color) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(x, 12, W / 2 - 24, 10);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, 12, Math.max(0, (W / 2 - 24) * pct), 10);
+    };
+    bar(12, p1.hp / 100, '#38bdf8');
+    bar(W / 2 + 12, p2.hp / 100, '#e05267');
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillRect(12, 26, (W / 2 - 24) * (power / 100), 4);
+  }
+
+  resize();
+  return { resize, start, step, triggerAction, triggerKick, triggerPower, getScore: () => Math.floor(score) };
+}
+`;
+
+  const sceneJs = isFight
+    ? fightingSceneJs
+    : is3D
     ? `import { GAME_CONFIG } from '../game/config.js';
 import { playTone } from '../systems/audio.js';
 
@@ -1097,6 +1261,8 @@ let scene = null;
 const input = createInputController(canvas, {
   onTogglePause: () => setPaused(window.gameState === 'playing'),
   onAction: () => scene?.triggerAction(),
+  onKick: () => scene?.triggerKick?.(),
+  onPower: () => scene?.triggerPower?.(),
 });
 
 scene = createGameScene(canvas, ui, input);

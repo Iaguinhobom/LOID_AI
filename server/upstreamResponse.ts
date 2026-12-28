@@ -27,15 +27,52 @@ export function isBrokenAiResponse(rawText: string | null | undefined): boolean 
     /login credential expired/i,
     /^502 bad gateway$/i,
     /^504 gateway timeout$/i,
+    // Canned English refusal/error sentences some upstream providers leak instead of a real reply.
+    // These never make sense as a reply to a Portuguese chat, so treat them as broken and retry another model.
+    /i\s+seem\s+to\s+be\s+encountering\s+an\s+error/i,
+    /i('?m| am)\s+(currently\s+)?unable\s+to\s+(process|assist|complete|generate)/i,
+    /as\s+an\s+ai\s+(language\s+)?model/i,
+    /i\s+(cannot|can't)\s+assist\s+with\s+that\s+request/i,
+    /an\s+error\s+occurred\s+while\s+processing/i,
+    /something\s+went\s+wrong\.?\s*please\s+try\s+again/i,
+    /i\s+don'?t\s+have\s+the\s+ability\s+to/i,
   ];
-  return failurePatterns.some((re) => re.test(trimmed));
+  if (failurePatterns.some((re) => re.test(trimmed))) return true;
+
+  // Raw framework/tool-call artifacts (e.g. `<ElicitationsGroup><Elicitation .../></ElicitationsGroup>`)
+  // that some upstream providers leak verbatim instead of rendering them normally. A reply that is mostly
+  // made of these specific known tag names isn't a usable reply, so treat it as broken and retry another model.
+  const leakedTagMatches = trimmed.match(KNOWN_LEAKED_TAG_RE);
+  if (leakedTagMatches && leakedTagMatches.join('').length > trimmed.length * 0.3) return true;
+
+  return false;
+}
+
+// Specific tag names observed leaking raw from some upstream agent/tool frameworks instead of being
+// executed, e.g. <ElicitationsGroup>, <Elicitation label="..." query="..."/>. Kept to a known allow-list
+// (rather than "any PascalCase tag") so this never misfires on generated code that defines custom elements.
+const KNOWN_LEAKED_TAG_RE =
+  /<\/?(?:Elicitation|ElicitationsGroup|ToolCall|ToolUse|ToolResult|FunctionCall|Observation|Thinking|AgentAction|AgentStep|SystemPrompt)\b[^>]*>/gi;
+
+// Broader PascalCase/Upper-Kebab custom-tag cleanup used only to cosmetically strip stray leftover
+// artifacts from an otherwise good reply (never used to decide whether a whole reply is broken).
+const LEAKED_FRAMEWORK_TAG_RE = /<\/?[A-Z][A-Za-z0-9]*(?:[-:][A-Za-z0-9]+)*(?:\s+[\w-]+(?:="[^"]*"|='[^']*')?)*\s*\/?>/g;
+
+export function stripLeakedFrameworkTags(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(LEAKED_FRAMEWORK_TAG_RE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export function normalizeUpstreamReplyText(raw: string): string {
-  return raw
-    .replace(/-=-n--/g, '\n')
-    .replace(/-=-n/g, '\n')
-    .trim();
+  return stripLeakedFrameworkTags(
+    raw
+      .replace(/-=-n--/g, '\n')
+      .replace(/-=-n/g, '\n')
+      .trim()
+  );
 }
 
 export function extractObitoTechReply(data: unknown, echoedPromptHint?: string): string {

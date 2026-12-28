@@ -1194,7 +1194,7 @@ a { color: inherit; text-decoration: none; }
         <div class="contact-box">
           <div>
             <span class="badge">${escapeAttr(brief.businessName)}</span>
-            <h2 style="margin-top:12px;font-size:1.65rem;">Pronto para atender você</h2>
+            <h2 style="margin-top:12px;font-size:1.65rem;">${escapeAttr(brief.primaryCta)} com a ${escapeAttr(brief.businessName)}</h2>
             <p style="color:var(--muted);font-size:0.92rem;margin-top:8px;">
               ${escapeAttr(brief.primaryGoal)}. Envie seus dados para atendimento direto.
             </p>

@@ -280,7 +280,7 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="loid-menu-list mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
+        <div className="loid-menu-list mt-3 grid grid-cols-4 gap-1.5 border-t border-white/[0.08] pt-3">
           {onOpenAuth && (
             <button
               type="button"
@@ -288,31 +288,12 @@ export function Sidebar({
                 onOpenAuth();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[42px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              title={authSession?.displayName || 'Entrar / Conta'}
+              className="loid-liquid-btn relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <UserCheck className="h-4 w-4 shrink-0 text-[#E05267]" />
-                <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                    {authSession?.displayName || 'Entrar / Conta'}
-                  </span>
-                  <span className="block truncate text-[10px] text-[#9693A0]">
-                    {authSession
-                      ? `${
-                          authSession.method === 'google'
-                            ? 'Google'
-                            : authSession.method === 'email'
-                              ? 'E-mail'
-                              : authSession.method === 'phone'
-                                ? 'Telefone'
-                                : 'Convidado'
-                        } · ${authSession.identifier}`
-                      : 'Google, E-mail, Telefone ou Convidado'}
-                  </span>
-                </span>
-              </span>
-              <span className="shrink-0 rounded-lg border border-white/15 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[#D8D8E0]">
-                {authSession ? 'Trocar' : 'Entrar'}
+              <UserCheck className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+                {authSession ? 'Conta' : 'Entrar'}
               </span>
             </button>
           )}
@@ -323,22 +304,18 @@ export function Sidebar({
               onOpenFileWorkspace();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            title="LOID Studios"
+            className="loid-liquid-btn relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <FileCode2 className="h-4 w-4 shrink-0 text-[#D8D8E0]" />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                  LOID Studios
-                </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
-                  {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Sites, Jogos & Código'}
-                </span>
-              </span>
+            <FileCode2 className="h-4 w-4 shrink-0 text-[#D8D8E0]" />
+            <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+              Studios
             </span>
-            <kbd className="rounded border border-white/[0.12] bg-black/35 px-1.5 py-0.5 text-[10px] text-[#9693A0]">
-              ⌘E
-            </kbd>
+            {workspaceFilesCount > 0 && (
+              <span className="absolute right-1 top-1 grid h-3.5 min-w-[14px] place-items-center rounded-full bg-[#C83249] px-0.5 text-[8px] font-bold text-white">
+                {workspaceFilesCount > 99 ? '99+' : workspaceFilesCount}
+              </span>
+            )}
           </button>
 
           {onOpenConnectors && (
@@ -348,20 +325,14 @@ export function Sidebar({
                 onOpenConnectors();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              title="Conectores & Git"
+              className="loid-liquid-btn relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <PlugZap className="h-4 w-4 shrink-0 text-[#E05267]" />
-                <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                    Conectores & Git
-                  </span>
-                  <span className="block truncate text-[11px] text-[#9693A0]">
-                    15 apps & webhooks
-                  </span>
-                </span>
+              <PlugZap className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+                Conectores
               </span>
-              <span className="rounded border border-[#C83249]/30 bg-[#C83249]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#E05267]">
+              <span className="absolute right-1 top-1 grid h-3.5 min-w-[14px] place-items-center rounded-full bg-[#C83249] px-0.5 text-[8px] font-bold text-white">
                 15
               </span>
             </button>
@@ -373,18 +344,12 @@ export function Sidebar({
               onOpenApiHub();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl border-[#C83249]/35 bg-[#C83249]/12 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            title="Central de APIs"
+            className="loid-liquid-btn flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl border-[#C83249]/35 bg-[#C83249]/12 px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <Compass className="h-4 w-4 shrink-0 text-[#E05267]" />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                  Central de APIs
-                </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
-                  {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas integradas` : 'Modo simples + catálogo completo'}
-                </span>
-              </span>
+            <Compass className="h-4 w-4 shrink-0 text-[#E05267]" />
+            <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+              APIs
             </span>
           </button>
 
@@ -395,18 +360,12 @@ export function Sidebar({
                 onOpenOperationsHub();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              title="Central Operacional V3"
+              className="loid-liquid-btn relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Activity className="h-4 w-4 shrink-0 text-[#E05267]" />
-                <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                    Central Operacional V3
-                  </span>
-                  <span className="block truncate text-[11px] text-[#9693A0]">
-                    Saúde, Eval, Tarefas &amp; Workflows
-                  </span>
-                </span>
+              <Activity className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+                Operação
               </span>
               <span
                 title={
@@ -418,7 +377,7 @@ export function Sidebar({
                         ? 'Saúde do sistema: Indisponível'
                         : 'Saúde do sistema: Não verificada'
                 }
-                className={`h-2 w-2 shrink-0 rounded-full ${
+                className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
                   systemHealthStatus === 'operational'
                     ? 'bg-emerald-400'
                     : systemHealthStatus === 'degraded'
@@ -437,20 +396,13 @@ export function Sidebar({
               onOpenSettings();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            title="Configurações"
+            className="loid-liquid-btn flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249]"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <LoidLogo size={20} className="shrink-0" />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
-                  Configurações
-                </span>
-                <span className="block truncate text-[11px] text-[#9693A0]">
-                  Modelos, modo e voz
-                </span>
-              </span>
-            </span>
             <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#9693A0]" />
+            <span className="block max-w-full truncate px-0.5 text-[9.5px] font-medium leading-tight text-[#D8D8E0]">
+              Ajustes
+            </span>
           </button>
         </div>
       </aside>

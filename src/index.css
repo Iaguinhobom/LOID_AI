@@ -576,3 +576,34 @@ html.loid-reduced-glass .loid-ambient-canvas::before, html.loid-reduced-glass .l
   .loid-galaxy-stage { zoom: 0.75; }
   .loid-bento-card { min-height: 104px; gap: 10px; }
 }
+
+/* ===== v5: estável no celular e minimalista ===== */
+.loid-dock-pill {
+  transition: none !important;
+  background: linear-gradient(140deg, rgba(224,50,90,0.32), rgba(123,63,228,0.26));
+}
+.loid-mobile-bottom-dock button { transition: color 200ms ease, scale 120ms ease-out; }
+.loid-mobile-bottom-dock button[aria-current='page'] svg { animation: none; }
+
+/* entrada curta e suave ao trocar de aba */
+@keyframes loidView { from { opacity: 0; transform: translateY(8px); } }
+.loid-ambient-canvas > div { animation: loidView 260ms cubic-bezier(0.2, 0, 0, 1) backwards; }
+
+/* fundo parado: camadas enormes animadas causavam falhas de desenho */
+.loid-ambient-canvas::before, .loid-ambient-canvas::after { animation: none; }
+.loid-ambient-canvas, .loid-hero-name { animation: none; }
+.loid-composer::before, .loid-composer:focus-within::before { content: none; }
+.loid-composer { transition: border-color 200ms ease, box-shadow 200ms ease; }
+.loid-composer:focus-within { border-color: rgba(255,92,120,0.55); box-shadow: 0 0 0 3px rgba(224,50,90,0.14); }
+
+.loid-bento-card { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: inset 0 1px 0 rgba(255,255,255,0.1); background: linear-gradient(150deg, rgba(var(--tone), 0.24), rgba(var(--tone), 0.06) 65%, rgba(255,255,255,0.03)); }
+.loid-bento-art { opacity: 0.16; }
+
+@media (max-width: 767px) {
+  /* sem desfoque: evita chiado, campo sumindo e "fantasma" no menu */
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .loid-drawer { background: #111118 !important; }
+  .loid-composer { background: #15151d !important; }
+  .loid-topbar, .loid-mobile-bottom-dock { background: #121219 !important; }
+}
+@media (max-width: 767px) and (max-height: 780px) { .loid-galaxy-stage { zoom: 1; scale: 0.8; margin-block: -10px; } }

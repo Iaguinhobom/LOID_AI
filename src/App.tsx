@@ -1861,7 +1861,7 @@ function LoidWorkspaceApp() {
               onChange={handleChangeModel}
               searchable
               align="right"
-              className="w-[150px] sm:w-[210px]"
+              className="w-[132px] sm:w-[210px]"
               menuWidthClassName="w-[min(calc(100vw-24px),360px)]"
               headerTitle="Modelos de Chat"
               headerSubtitle={`${models.filter((m) => m.availability === 'verified').length} verificados · ${models.length} no catálogo`}
@@ -2175,8 +2175,8 @@ function LoidWorkspaceApp() {
                 {active && (
                   <motion.span
                     layoutId="loid-dock-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="loid-liquid-btn pointer-events-none absolute inset-0 rounded-xl"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.8 }}
+                    className="loid-dock-pill pointer-events-none absolute inset-0 rounded-2xl"
                   />
                 )}
                 <Icon className={`relative z-10 h-4 w-4 ${active ? 'text-[#E05267]' : ''}`} />

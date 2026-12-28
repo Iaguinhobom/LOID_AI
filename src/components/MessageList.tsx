@@ -284,6 +284,10 @@ export function MessageList({
                   <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249]" />
                   <span className="ml-1 text-xs">Processando resposta…</span>
                 </div>
+              ) : !message.content.trim() && !(isLastAssistant && isStreaming) ? (
+                <p className="py-1 text-sm text-[#9693A0]">
+                  A resposta foi interrompida antes de chegar. Toque em Regenerar.
+                </p>
               ) : (
                 <div className={message.isError ? 'text-sm text-[#F3F2F4]' : ''}>
                   <MarkdownRenderer

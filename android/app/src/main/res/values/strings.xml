@@ -1,0 +1,4 @@
+<resources>
+  <color name="bg">#08080C</color>
+  <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://loid-ai.my-loid.workers.dev\"}}]</string>
+</resources>

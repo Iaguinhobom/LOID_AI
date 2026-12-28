@@ -826,7 +826,7 @@ export function TerminalStudioView({
                 onPublished={() => refreshPublishedSites()}
               />
             ) : (
-              <div className="m-auto flex max-w-sm flex-col items-center p-6 text-center">
+              <div className="loid-empty m-auto flex max-w-sm flex-col items-center p-6 text-center">
                 <Globe className="mb-3 h-10 w-10 text-[#E05267]/80" />
                 <h3 className="text-sm font-semibold text-[#F3F2F4]">
                   Seu site multi-arquivo roda ao vivo aqui e no domínio /s/

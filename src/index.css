@@ -640,3 +640,42 @@ button.loid-bento-card:active { scale: 0.975; }
   background: linear-gradient(140deg, rgba(224,50,90,0.30), rgba(123,63,228,0.22));
   transition: transform 0.32s var(--loid-ease), opacity 0.2s;
 }
+
+/* ===== v6: o estilo dos cartões grandes no resto do app ===== */
+/* galáxia maior, com halo colorido e reação ao toque */
+.loid-galaxy-stage { scale: 1.34; margin-block: 18px 22px; }
+.loid-galaxy-stage::before {
+  content: ''; position: absolute; inset: -18px; pointer-events: none; border-radius: 9999px;
+  background: radial-gradient(closest-side, rgba(224,50,90,0.38), rgba(128,84,255,0.18) 55%, transparent);
+}
+.loid-galaxy-stage > * { transition: scale 0.45s cubic-bezier(0.34, 1.6, 0.64, 1); }
+.loid-galaxy-stage:active > * { scale: 1.12; }
+@media (max-width: 767px) and (max-height: 780px) {
+  .loid-galaxy-stage { zoom: 0.85; scale: 1.25; margin-block: 14px 16px; }
+}
+
+/* atalhos: cada um com sua cor */
+.loid-chips > button, .loid-menu-list > *, .loid-empty { --tone: 224, 50, 90; }
+.loid-chips > button:nth-child(4n+2), .loid-menu-list > *:nth-child(4n+2) { --tone: 128, 84, 255; }
+.loid-chips > button:nth-child(4n+3), .loid-menu-list > *:nth-child(4n+3) { --tone: 30, 140, 235; }
+.loid-chips > button:nth-child(4n), .loid-menu-list > *:nth-child(4n) { --tone: 235, 130, 40; }
+.loid-chips > button, .loid-menu-list button {
+  background: linear-gradient(140deg, rgba(var(--tone), 0.30), rgba(var(--tone), 0.06)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+}
+.loid-chips > button svg, .loid-menu-list button svg:first-of-type {
+  color: rgb(var(--tone)); filter: brightness(1.35);
+  transition: transform 0.45s cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+.loid-chips > button:active svg, .loid-menu-list button:active svg { transform: rotate(-14deg) scale(1.35); }
+.loid-menu-list > * { animation: loidRise 0.4s cubic-bezier(0.05, 0.7, 0.1, 1) backwards; }
+
+/* telas vazias: ícone grande, colorido, com brilho */
+.loid-empty { position: relative; overflow: hidden; }
+.loid-empty > span:first-child, .loid-empty > svg:first-child {
+  display: grid; place-items: center; width: 64px; height: 64px; padding: 16px; border-radius: 22px; color: #fff;
+  background: linear-gradient(145deg, rgb(var(--tone)), rgba(128,84,255,0.7));
+  box-shadow: 0 14px 30px -10px rgba(var(--tone), 0.9);
+  animation: loidRise 0.55s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+}
+.loid-empty > span:first-child > svg { width: 30px; height: 30px; }

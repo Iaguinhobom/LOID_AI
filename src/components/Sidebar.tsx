@@ -280,7 +280,7 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
+        <div className="loid-menu-list mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
           {onOpenAuth && (
             <button
               type="button"

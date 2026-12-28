@@ -268,7 +268,7 @@ export function ProjectsView({
       </AnimatePresence>
 
       {projects.length === 0 ? (
-        <div className="loid-glass-card mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
+        <div className="loid-empty loid-glass-card mt-8 flex flex-col items-center rounded-2xl px-6 py-12 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C83249]/15 text-[#E05267]">
             <FolderKanban className="h-6 w-6" />
           </span>

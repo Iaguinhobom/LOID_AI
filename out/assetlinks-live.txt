@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.myloid.loidai",
+      "sha256_cert_fingerprints": [
+        "A8:84:EE:B1:7A:91:A3:99:9E:FD:37:D2:8B:F3:31:6F:8D:84:5F:DF:C8:47:DE:20:AB:60:99:95:BF:1C:85:7B"
+      ]
+    }
+  }
+]
+HTTP 200
+manifest 200 application/manifest+json

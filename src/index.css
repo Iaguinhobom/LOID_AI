@@ -679,3 +679,21 @@ button.loid-bento-card:active { scale: 0.975; }
   animation: loidRise 0.55s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
 }
 .loid-empty > span:first-child > svg { width: 30px; height: 30px; }
+
+/* Mobile compact 3x2 sidebar tile tints (preserves --tone glass aesthetic) */
+.loid-tile-conta { --tone: 224, 50, 90; }
+.loid-tile-studios { --tone: 128, 84, 255; }
+.loid-tile-conectores { --tone: 30, 140, 235; }
+.loid-tile-apis { --tone: 235, 130, 40; }
+.loid-tile-operacao { --tone: 224, 50, 90; }
+.loid-tile-ajustes { --tone: 128, 84, 255; }
+
+.loid-menu-list > .loid-sidebar-tile {
+  border-color: rgba(var(--tone), 0.34);
+}
+@media (max-width: 1023px) {
+  .loid-menu-list > .loid-sidebar-tile {
+    aspect-ratio: 1 / 0.92;
+  }
+}
+

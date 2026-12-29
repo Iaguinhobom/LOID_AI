@@ -172,6 +172,17 @@ export function createSiteVersionSnapshot(existing: HostedSiteRecord): HostedSit
   };
 }
 
+export function injectHostedBaseHref(html: string, slug: string): string {
+  const safeSlug = sanitizeSiteSlug(slug, '');
+  if (!safeSlug || !html) return html;
+  if (/<base\b/i.test(html)) return html;
+  const baseTag = `<base href="/s/${safeSlug}/" />`;
+  if (/<head[^>]*>/i.test(html)) {
+    return html.replace(/<head([^>]*)>/i, `<head$1>\n  ${baseTag}`);
+  }
+  return html;
+}
+
 export function resolveHostedAssetResponse(
   record: HostedSiteRecord,
   subPath: string
@@ -182,8 +193,9 @@ export function resolveHostedAssetResponse(
 
   if (!subPath) {
     const entryFile = files.find((f) => f.path === entryPath) || files.find((f) => f.type === 'html');
+    const rawHtml = entryFile ? entryFile.content : record.html;
     return {
-      content: entryFile ? entryFile.content : record.html,
+      content: injectHostedBaseHref(rawHtml, norm.slug),
       contentType: 'text/html; charset=utf-8',
       resolvedPath: entryFile?.path || entryPath,
     };
@@ -193,9 +205,10 @@ export function resolveHostedAssetResponse(
     files.find((f) => f.path === subPath) ||
     files.find((f) => f.path.toLowerCase() === subPath.toLowerCase());
   if (exact) {
+    const ct = getMimeTypeForProjectPath(exact.path);
     return {
-      content: exact.content,
-      contentType: getMimeTypeForProjectPath(exact.path),
+      content: ct.startsWith('text/html') ? injectHostedBaseHref(exact.content, norm.slug) : exact.content,
+      contentType: ct,
       resolvedPath: exact.path,
     };
   }
@@ -207,7 +220,7 @@ export function resolveHostedAssetResponse(
       files.find((f) => f.path.toLowerCase() === `${subPath.toLowerCase()}/index.html`);
     if (htmlAlt) {
       return {
-        content: htmlAlt.content,
+        content: injectHostedBaseHref(htmlAlt.content, norm.slug),
         contentType: 'text/html; charset=utf-8',
         resolvedPath: htmlAlt.path,
       };

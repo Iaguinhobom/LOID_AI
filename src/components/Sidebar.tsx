@@ -138,7 +138,7 @@ export function Sidebar({
 
       <aside
         aria-label="Navegação e histórico"
-        className={`loid-glass loid-drawer fixed inset-y-0 left-0 z-40 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/[0.08] p-4 transition-transform duration-300 ease-[cubic-bezier(0.32,1.25,0.6,1)] lg:static lg:w-[272px] lg:translate-x-0 ${
+        className={`loid-glass loid-drawer fixed inset-y-0 left-0 z-40 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/[0.08] p-3 lg:p-4 transition-transform duration-300 ease-[cubic-bezier(0.32,1.25,0.6,1)] lg:static lg:w-[272px] lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -280,7 +280,7 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="loid-menu-list mt-3 space-y-1.5 border-t border-white/[0.08] pt-3">
+        <div className="loid-menu-list loid-safe-bottom mt-3 grid grid-cols-3 gap-1.5 border-t border-white/[0.08] pt-3 lg:flex lg:flex-col lg:space-y-1.5 lg:gap-0">
           {onOpenAuth && (
             <button
               type="button"
@@ -288,15 +288,19 @@ export function Sidebar({
                 onOpenAuth();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[42px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              aria-label={authSession?.displayName ? `Conta: ${authSession.displayName}` : 'Entrar ou gerenciar conta'}
+              className="loid-liquid-btn loid-sidebar-tile loid-tile-conta relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[42px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <UserCheck className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+                <UserCheck className="h-[18px] w-[18px] shrink-0 text-[#E05267] lg:h-4 lg:w-4" />
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                  <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                    Conta
+                  </span>
+                  <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                     {authSession?.displayName || 'Entrar / Conta'}
                   </span>
-                  <span className="block truncate text-[10px] text-[#9693A0]">
+                  <span className="hidden truncate text-[10px] text-[#9693A0] lg:block">
                     {authSession
                       ? `${
                           authSession.method === 'google'
@@ -311,7 +315,7 @@ export function Sidebar({
                   </span>
                 </span>
               </span>
-              <span className="shrink-0 rounded-lg border border-white/15 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[#D8D8E0]">
+              <span className="hidden shrink-0 rounded-lg border border-white/15 bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[#D8D8E0] lg:inline-block">
                 {authSession ? 'Trocar' : 'Entrar'}
               </span>
             </button>
@@ -323,20 +327,24 @@ export function Sidebar({
               onOpenFileWorkspace();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            aria-label="Abrir LOID Studios"
+            className="loid-liquid-btn loid-sidebar-tile loid-tile-studios relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[44px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <FileCode2 className="h-4 w-4 shrink-0 text-[#D8D8E0]" />
+            <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+              <FileCode2 className="h-[18px] w-[18px] shrink-0 text-[#A78BFA] lg:h-4 lg:w-4" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                  Studios
+                </span>
+                <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                   LOID Studios
                 </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
+                <span className="hidden truncate text-[11px] tabular-nums text-[#9693A0] lg:block">
                   {workspaceFilesCount > 0 ? `${workspaceFilesCount} arquivo(s)` : 'Sites, Jogos & Código'}
                 </span>
               </span>
             </span>
-            <kbd className="rounded border border-white/[0.12] bg-black/35 px-1.5 py-0.5 text-[10px] text-[#9693A0]">
+            <kbd className="hidden rounded border border-white/[0.12] bg-black/35 px-1.5 py-0.5 text-[10px] text-[#9693A0] lg:inline-block">
               ⌘E
             </kbd>
           </button>
@@ -348,20 +356,27 @@ export function Sidebar({
                 onOpenConnectors();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              aria-label="Abrir Conectores e Git (15 apps)"
+              className="loid-liquid-btn loid-sidebar-tile loid-tile-conectores relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[44px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <PlugZap className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span className="absolute right-1.5 top-1.5 rounded-full bg-[#C83249] px-1.5 py-0.2 text-[9px] font-bold leading-tight text-white tabular-nums lg:hidden">
+                15
+              </span>
+              <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+                <PlugZap className="h-[18px] w-[18px] shrink-0 text-[#38BDF8] lg:h-4 lg:w-4" />
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                  <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                    Conectores
+                  </span>
+                  <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                     Conectores & Git
                   </span>
-                  <span className="block truncate text-[11px] text-[#9693A0]">
+                  <span className="hidden truncate text-[11px] text-[#9693A0] lg:block">
                     15 apps & webhooks
                   </span>
                 </span>
               </span>
-              <span className="rounded border border-[#C83249]/30 bg-[#C83249]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#E05267]">
+              <span className="hidden rounded border border-[#C83249]/30 bg-[#C83249]/15 px-1.5 py-0.5 text-[10px] font-mono text-[#E05267] lg:inline-block">
                 15
               </span>
             </button>
@@ -373,15 +388,19 @@ export function Sidebar({
               onOpenApiHub();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl border-[#C83249]/35 bg-[#C83249]/12 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            aria-label="Abrir Central de APIs"
+            className="loid-liquid-btn loid-sidebar-tile loid-tile-apis relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[44px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <Compass className="h-4 w-4 shrink-0 text-[#E05267]" />
+            <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+              <Compass className="h-[18px] w-[18px] shrink-0 text-[#F59E0B] lg:h-4 lg:w-4" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                  APIs
+                </span>
+                <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                   Central de APIs
                 </span>
-                <span className="block truncate text-[11px] tabular-nums text-[#9693A0]">
+                <span className="hidden truncate text-[11px] tabular-nums text-[#9693A0] lg:block">
                   {totalCatalogEndpoints ? `${totalCatalogEndpoints} rotas integradas` : 'Modo simples + catálogo completo'}
                 </span>
               </span>
@@ -395,15 +414,31 @@ export function Sidebar({
                 onOpenOperationsHub();
                 onCloseMobile();
               }}
-              className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+              aria-label="Abrir Central Operacional V3"
+              className="loid-liquid-btn loid-sidebar-tile loid-tile-operacao relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[44px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Activity className="h-4 w-4 shrink-0 text-[#E05267]" />
+              <span
+                aria-hidden="true"
+                className={`absolute right-2 top-2 h-2 w-2 rounded-full lg:hidden ${
+                  systemHealthStatus === 'operational'
+                    ? 'bg-emerald-400'
+                    : systemHealthStatus === 'degraded'
+                      ? 'bg-amber-400'
+                      : systemHealthStatus === 'unavailable'
+                        ? 'bg-[#E05267]'
+                        : 'bg-white/25'
+                }`}
+              />
+              <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+                <Activity className="h-[18px] w-[18px] shrink-0 text-[#E05267] lg:h-4 lg:w-4" />
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                  <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                    Operação
+                  </span>
+                  <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                     Central Operacional V3
                   </span>
-                  <span className="block truncate text-[11px] text-[#9693A0]">
+                  <span className="hidden truncate text-[11px] text-[#9693A0] lg:block">
                     Saúde, Eval, Tarefas &amp; Workflows
                   </span>
                 </span>
@@ -418,7 +453,7 @@ export function Sidebar({
                         ? 'Saúde do sistema: Indisponível'
                         : 'Saúde do sistema: Não verificada'
                 }
-                className={`h-2 w-2 shrink-0 rounded-full ${
+                className={`hidden h-2 w-2 shrink-0 rounded-full lg:inline-block ${
                   systemHealthStatus === 'operational'
                     ? 'bg-emerald-400'
                     : systemHealthStatus === 'degraded'
@@ -437,20 +472,25 @@ export function Sidebar({
               onOpenSettings();
               onCloseMobile();
             }}
-            className="loid-liquid-btn flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[#C83249]"
+            aria-label="Abrir Configurações"
+            className="loid-liquid-btn loid-sidebar-tile loid-tile-ajustes relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-[#C83249] lg:min-h-[44px] lg:w-full lg:flex-row lg:justify-between lg:rounded-xl lg:px-3 lg:py-2 lg:text-left"
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <LoidLogo size={20} className="shrink-0" />
+            <span className="flex min-w-0 flex-col items-center gap-1 lg:flex-row lg:gap-2.5">
+              <SlidersHorizontal className="h-[18px] w-[18px] shrink-0 text-[#A78BFA] lg:hidden" />
+              <LoidLogo size={20} className="hidden shrink-0 lg:block" />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-[#F3F2F4]">
+                <span className="block whitespace-nowrap text-[10px] font-semibold tracking-[-0.02em] text-[#F3F2F4] lg:hidden">
+                  Ajustes
+                </span>
+                <span className="hidden truncate text-xs font-semibold text-[#F3F2F4] lg:block">
                   Configurações
                 </span>
-                <span className="block truncate text-[11px] text-[#9693A0]">
+                <span className="hidden truncate text-[11px] text-[#9693A0] lg:block">
                   Modelos, modo e voz
                 </span>
               </span>
             </span>
-            <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#9693A0]" />
+            <SlidersHorizontal className="hidden h-4 w-4 shrink-0 text-[#9693A0] lg:inline-block" />
           </button>
         </div>
       </aside>

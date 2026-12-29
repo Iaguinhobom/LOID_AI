@@ -3,6 +3,105 @@
  * Used by both server/modelAdapters.ts and server/aiService.ts without circular dependencies.
  */
 
+function stripBalancedJsonObjectAt(text: string, startIdx: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+export function stripRawManifestJson(raw: string): string {
+  if (!raw || !raw.includes('schemaVersion')) return raw;
+  let out = raw;
+  let searchFrom = 0;
+  while (searchFrom < out.length) {
+    const idx = out.indexOf('{', searchFrom);
+    if (idx === -1) break;
+    const endIdx = stripBalancedJsonObjectAt(out, idx);
+    if (endIdx === -1) break;
+    const candidate = out.slice(idx, endIdx);
+    if (
+      /"schemaVersion"\s*:\s*1\b/.test(candidate) &&
+      /"(?:projectType|kind|modularArchitecture|entryFile|entry|files)"\s*:/.test(candidate)
+    ) {
+      out = `${out.slice(0, idx)}\n${out.slice(endIdx)}`;
+      searchFrom = Math.max(0, idx);
+      continue;
+    }
+    searchFrom = idx + 1;
+  }
+  return out;
+}
+
+function stripProviderXmlFromPlainSegment(segment: string): string {
+  let s = segment;
+  // Full structured XML blocks that should be removed completely
+  s = s.replace(/<ElicitationsGroup\b[\s\S]*?<\/ElicitationsGroup>/gi, ' ');
+  s = s.replace(/<ElicitationsGroup\b[^>]*\/?>/gi, ' ');
+  s = s.replace(/<Elicitation\b[^>]*\/?>/gi, ' ');
+  s = s.replace(/<\/ElicitationsGroup>|<\/Elicitation>/gi, ' ');
+
+  s = s.replace(/<Carousel\b[\s\S]*?<\/Carousel>/gi, ' ');
+  s = s.replace(/<Carousel\b[^>]*\/?>|<\/Carousel>/gi, ' ');
+  s = s.replace(/<Video\b[^>]*component_placeholder_id=[^>]*>[\s\S]*?<\/Video>/gi, ' ');
+  s = s.replace(/<Video\b[^>]*component_placeholder_id=[^>]*\/?>/gi, ' ');
+  s = s.replace(/<Video\b[^>]*source=["']youtube["'][^>]*\/?>/gi, ' ');
+  s = s.replace(/<Image\b[^>]*agent=[^>]*>[\s\S]*?<\/Image>/gi, ' ');
+  s = s.replace(/<Image\b[^>]*agent=[^>]*\/?>/gi, ' ');
+  s = s.replace(/<Image\b[^>]*component_placeholder_id=[^>]*\/?>/gi, ' ');
+  s = s.replace(/<\/Image>|<\/Video>/gi, ' ');
+
+  // Keep natural inner prose of <Expansion term="...">...</Expansion>
+  s = s.replace(/<Expansion\b[^>]*>([\s\S]*?)<\/Expansion>/gi, '$1');
+  // Handle orphaned/split opening tag leaks like `term="telemetria">Transmissão sem fio...</Expansion>`
+  s = s.replace(/(?:^|[\s>])term\s*=\s*["'][^"']*["']\s*>([\s\S]*?)<\/Expansion>/gi, ' $1');
+  s = s.replace(/<Expansion\b[^>]*\/?>/gi, '');
+  s = s.replace(/<\/Expansion>/gi, '');
+  // Residual standalone attribute fragment right at start of response/line
+  s = s.replace(/(^|\n)\s*term\s*=\s*["'][^"']*["']\s*>/gi, '$1');
+
+  // Strip raw un-fenced project manifest JSON
+  s = stripRawManifestJson(s);
+
+  return s;
+}
+
+export function stripProviderXmlAndArtifacts(raw: string): string {
+  if (!raw) return '';
+  // Preserve fenced code blocks untouched while sanitizing prose segments
+  const parts = raw.split(/(```[\s\S]*?```)/g);
+  const cleaned = parts
+    .map((part, idx) => (idx % 2 === 1 ? part : stripProviderXmlFromPlainSegment(part)))
+    .join('');
+
+  return cleaned
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function isBrokenAiResponse(rawText: string | null | undefined): boolean {
   if (typeof rawText !== 'string') return true;
   const trimmed = rawText.trim();
@@ -25,24 +124,35 @@ export function isBrokenAiResponse(rawText: string | null | undefined): boolean 
     /anonymous session not initialized/i,
     /balance is insufficient/i,
     /login credential expired/i,
+    /i seem to be encountering an error/i,
+    /can i try something else for you\?/i,
+    /i(?:'m| am) having trouble responding/i,
+    /something went wrong(?: while| on our end|\.)/i,
+    /an error occurred while/i,
+    /n[aã]o consigo responder agora/i,
+    /ocorreu um erro ao gerar/i,
     /^502 bad gateway$/i,
     /^504 gateway timeout$/i,
   ];
-  return failurePatterns.some((re) => re.test(trimmed));
+  if (failurePatterns.some((re) => re.test(trimmed))) return true;
+
+  // Reject payloads that only contained stripped provider XML/widgets
+  if (!stripProviderXmlAndArtifacts(trimmed)) return true;
+
+  return false;
 }
 
 export function normalizeUpstreamReplyText(raw: string): string {
-  return raw
-    .replace(/-=-n--/g, '\n')
-    .replace(/-=-n/g, '\n')
-    .trim();
+  const unescaped = raw.replace(/-=-n--/g, '\n').replace(/-=-n/g, '\n');
+  return stripProviderXmlAndArtifacts(unescaped);
 }
 
 export function extractObitoTechReply(data: unknown, echoedPromptHint?: string): string {
   if (typeof data === 'string') {
     const trimmed = data.trim();
     if (trimmed && !isBrokenAiResponse(trimmed)) {
-      return normalizeUpstreamReplyText(trimmed);
+      const normalized = normalizeUpstreamReplyText(trimmed);
+      if (normalized && !isBrokenAiResponse(normalized)) return normalized;
     }
     return '';
   }
@@ -58,7 +168,8 @@ export function extractObitoTechReply(data: unknown, echoedPromptHint?: string):
   if (Array.isArray(choices) && choices[0]) {
     const content = choices[0].message?.content || choices[0].text;
     if (typeof content === 'string' && !isBrokenAiResponse(content)) {
-      return normalizeUpstreamReplyText(content);
+      const normalized = normalizeUpstreamReplyText(content);
+      if (normalized && !isBrokenAiResponse(normalized)) return normalized;
     }
   }
 
@@ -90,6 +201,7 @@ export function extractObitoTechReply(data: unknown, echoedPromptHint?: string):
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && !isBrokenAiResponse(candidate)) {
       const normalized = normalizeUpstreamReplyText(candidate);
+      if (!normalized || isBrokenAiResponse(normalized)) continue;
       if (normalized.startsWith('[Instruções')) continue;
       if (promptPrefix && normalized.toLowerCase() === promptPrefix) continue;
       return normalized;

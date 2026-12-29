@@ -49,11 +49,12 @@ interface WebsitePreviewCardProps {
 
 function suggestSlugFromFilenameOrHtml(filename: string, code: string): string {
   const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(code);
+  const rawTitle = (titleMatch?.[1] && titleMatch[1].trim().split(/\s*[—–|:]\s*/)[0]) || '';
   const raw =
-    (titleMatch?.[1] && titleMatch[1].trim()) ||
+    rawTitle ||
     filename.replace(/\.(html?|txt)$/i, '').replace(/index/i, '') ||
     'meu-site';
-  const slug = sanitizeClientSlug(raw).slice(0, 38);
+  const slug = sanitizeClientSlug(raw).slice(0, 32);
   return slug.length >= 2 ? slug : 'meu-site';
 }
 

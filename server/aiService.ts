@@ -749,7 +749,7 @@ export function normalizeGameForgeResponse(
     multiBlocks.push({ lang, fname, body });
   }
   if (multiBlocks.length > 1 && multiBlocks.some((b) => b.lang === 'html')) {
-    const intro = (firstIdx > 0 ? rawText.slice(0, firstIdx).trim() : '') || 'Jogo modular multi-arquivo gerado pelo LOID Game Forge:';
+    const intro = (firstIdx > 0 ? rawText.slice(0, firstIdx).trim() : '') || 'Jogo pronto para jogar agora mesmo:';
     const serialized = multiBlocks.map((b) => `\`\`\`${b.lang}:${b.fname}\n${b.body}\n\`\`\``).join('\n\n');
     return `${intro}\n\n${serialized}`;
   }
@@ -757,7 +757,7 @@ export function normalizeGameForgeResponse(
   const extracted = extractHtmlBlockFromReply(rawText);
   if (extracted && extracted.html) {
     const repaired = repairIncompleteHtml(extracted.html, 'game', assets);
-    const intro = extracted.intro || 'Jogo jogável gerado pelo LOID Game Forge:';
+    const intro = extracted.intro || 'Jogo pronto para jogar agora mesmo:';
     const fname = extracted.filename || 'loid_game.html';
     return `${intro}\n\n\`\`\`html:${fname}\n${repaired}\n\`\`\``;
   }
@@ -1046,9 +1046,85 @@ export function buildResilientWebsiteFiles(
 
 
 export function buildResilientGameHtml(rawQuery: string): string {
+  const brief = buildStructuredGameBrief(rawQuery);
   const q = rawQuery.replace(/^\/(?:jogo|jogos|game|arcade)\s+/i, '').trim();
   const is3D = /\b3d|three\.?js|webgl\b/i.test(q);
   const isPixel = /\bpixel|retr[oô]|plataforma\b/i.test(q);
+
+  if (brief.genre === 'fighting-arena') {
+    const files = buildModularGameFiles(rawQuery);
+    const css = files.find((f) => f.path === 'assets/css/game.css')?.content || '';
+    const scene = (files.find((f) => f.path === 'src/scenes/GameScene.js')?.content || '')
+      .replace(/^import[\s\S]*?;\n/gm, '')
+      .replace(/export\s+function\s+createGameScene/, 'function createGameScene');
+    const audio = (files.find((f) => f.path === 'src/systems/audio.js')?.content || '')
+      .replace(/export\s+function\s+playTone/, 'function playTone');
+    const input = (files.find((f) => f.path === 'src/systems/input.js')?.content || '')
+      .replace(/export\s+function\s+createInputController/, 'function createInputController');
+    const config = (files.find((f) => f.path === 'src/game/config.js')?.content || '')
+      .replace(/export\s+const\s+GAME_CONFIG/, 'const GAME_CONFIG');
+    const rawHtml = files.find((f) => f.path === 'index.html')?.content || '';
+    const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(rawHtml);
+    const bodyInner = (bodyMatch?.[1] || '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+      .trim();
+    const threeTag = brief.engineMode === '3d' ? '<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>' : '';
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>${brief.title}</title>
+<style>${css}</style>
+</head>
+<body data-state="menu">
+${bodyInner}
+${threeTag}
+<script>
+(function(){
+  ${config}
+  ${audio}
+  ${input}
+  ${scene}
+  const hudScore = document.getElementById('hudScore');
+  const hudStatus = document.getElementById('hudStatus');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayDesc = document.getElementById('overlayDesc');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const canvas = document.getElementById('gameCanvas');
+  window.gameState = 'menu';
+  window.gameMuted = false;
+  const ui = {
+    setScore(v){ if (hudScore) hudScore.textContent = String(v); },
+    setStatus(t){ if (hudStatus) hudStatus.textContent = t; },
+    setState(next){ window.gameState = next; document.body.dataset.state = next; if (overlay) overlay.style.display = next === 'playing' ? 'none' : 'flex'; },
+    showGameOver(finalScore){ window.gameState = 'gameover'; document.body.dataset.state = 'gameover'; if (overlayTitle) overlayTitle.textContent = 'FIM DE LUTA'; if (overlayDesc) overlayDesc.textContent = 'Pontuação final: ' + finalScore; if (startBtn) startBtn.textContent = 'REVANCHE'; if (overlay) overlay.style.display = 'flex'; },
+  };
+  let sc = null;
+  function setPaused(paused){
+    if (window.gameState !== 'playing' && window.gameState !== 'paused') return;
+    if (paused && window.gameState === 'playing') { ui.setState('paused'); if (overlayTitle) overlayTitle.textContent = 'JOGO PAUSADO'; if (overlayDesc) overlayDesc.textContent = 'Pontuação: ' + (sc ? sc.getScore() : 0); if (startBtn) startBtn.textContent = 'CONTINUAR'; }
+    else if (!paused && window.gameState === 'paused') { ui.setState('playing'); }
+  }
+  const ctrl = createInputController(canvas, { onTogglePause: () => setPaused(window.gameState === 'playing'), onAction: (k) => sc && sc.triggerAction(k), onAttack: (k) => sc && sc.triggerAttack(k) });
+  sc = createGameScene(canvas, ui, ctrl);
+  if (startBtn) startBtn.addEventListener('click', () => { if (window.gameState === 'paused') setPaused(false); else sc.start(); });
+  if (pauseBtn) pauseBtn.addEventListener('click', () => setPaused(window.gameState !== 'paused'));
+  if (muteBtn) muteBtn.addEventListener('click', () => { window.gameMuted = !window.gameMuted; muteBtn.textContent = window.gameMuted ? 'MUDO' : 'SOM'; });
+  window.addEventListener('resize', () => sc.resize());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && window.gameState === 'playing') setPaused(true); });
+  window.addEventListener('message', (ev) => { const d = ev && ev.data; if (!d || d.source !== 'loid-arcade-pad') return; if (d.type === 'pause') setPaused(true); if (d.type === 'resume') setPaused(false); if (d.type === 'mute') { window.gameMuted = true; if (muteBtn) muteBtn.textContent = 'MUDO'; } if (d.type === 'unmute') { window.gameMuted = false; if (muteBtn) muteBtn.textContent = 'SOM'; } });
+  let last = performance.now();
+  function loop(now){ requestAnimationFrame(loop); const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; sc.step(dt); }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>`;
+  }
 
   if (is3D) {
     return `<!DOCTYPE html>
@@ -4736,7 +4812,7 @@ export async function runObitoTechChat(params: {
       .join('\n\n');
     return {
       ok: true,
-      text: `Projeto web multi-arquivo construído com direção visual adaptada ao segmento${codingAssets.length ? ' e imagens verificadas' : ''}:\n\n${fencedOutput}`,
+      text: `Site criado com direção visual adaptada ao segmento${codingAssets.length ? ' e imagens selecionadas' : ''}. Use o preview abaixo para testar e publicar em /s/. \n\n${fencedOutput}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Website Forge',
       requestedModelId: requestedRawId || primary.id,
@@ -4744,7 +4820,7 @@ export async function runObitoTechChat(params: {
       providerId: 'loid-deterministic-forge',
       adapterId: 'website-forge-fallback',
       fallbackUsed: true,
-      fallbackReason: 'Modelos LLM indisponíveis ou fora do contrato; gerado via LOID Website Forge determinístico.',
+      fallbackReason: 'Gerado diretamente pelo motor visual do LOID.',
       orchestrationSteps: [
         ...orchestrationSteps,
         buildOperationalStepSummary({
@@ -4766,7 +4842,7 @@ export async function runObitoTechChat(params: {
       .join('\n\n');
     return {
       ok: true,
-      text: `Jogo modular multi-arquivo gerado e otimizado pelo LOID Game Forge (${gameFiles.length} arquivos):\n\n${fencedGame}`,
+      text: `Jogo pronto para jogar! Use os controles na tela ou no teclado e toque em **Jogar Ao Vivo**.\n\n${fencedGame}`,
       usedModelId: 'gpt-5.4-mini',
       usedModelName: 'LOID Game Forge Modular',
       requestedModelId: requestedRawId || primary.id,

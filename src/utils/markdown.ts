@@ -100,8 +100,88 @@ function parseEmbedServers(raw?: string): VideoEmbedServer[] {
   return items;
 }
 
+function findBalancedJsonEnd(text: string, startIdx: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function stripRawManifestJsonClient(segment: string): string {
+  if (!segment.includes('schemaVersion')) return segment;
+  let out = segment;
+  let searchFrom = 0;
+  while (searchFrom < out.length) {
+    const idx = out.indexOf('{', searchFrom);
+    if (idx === -1) break;
+    const endIdx = findBalancedJsonEnd(out, idx);
+    if (endIdx === -1) break;
+    const candidate = out.slice(idx, endIdx);
+    if (
+      /"schemaVersion"\s*:\s*1\b/.test(candidate) &&
+      /"(?:projectType|kind|modularArchitecture|entryFile|entry|files)"\s*:/.test(candidate)
+    ) {
+      out = `${out.slice(0, idx)}\n${out.slice(endIdx)}`;
+      searchFrom = Math.max(0, idx);
+      continue;
+    }
+    searchFrom = idx + 1;
+  }
+  return out;
+}
+
+export function sanitizeClientChatOutput(input: string): string {
+  if (!input) return '';
+  const parts = input.replace(/\r\n/g, '\n').split(/(```[\s\S]*?```)/g);
+  return parts
+    .map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      let s = part;
+      s = s.replace(/<ElicitationsGroup\b[\s\S]*?<\/ElicitationsGroup>/gi, ' ');
+      s = s.replace(/<ElicitationsGroup\b[^>]*\/?>|<Elicitation\b[^>]*\/?>|<\/ElicitationsGroup>|<\/Elicitation>/gi, ' ');
+      s = s.replace(/<Carousel\b[\s\S]*?<\/Carousel>/gi, ' ');
+      s = s.replace(/<Carousel\b[^>]*\/?>|<\/Carousel>/gi, ' ');
+      s = s.replace(/<Video\b[^>]*component_placeholder_id=[^>]*>[\s\S]*?<\/Video>/gi, ' ');
+      s = s.replace(/<Video\b[^>]*component_placeholder_id=[^>]*\/?>/gi, ' ');
+      s = s.replace(/<Video\b[^>]*source=["']youtube["'][^>]*\/?>/gi, ' ');
+      s = s.replace(/<Image\b[^>]*agent=[^>]*>[\s\S]*?<\/Image>/gi, ' ');
+      s = s.replace(/<Image\b[^>]*agent=[^>]*\/?>|<Image\b[^>]*component_placeholder_id=[^>]*\/?>/gi, ' ');
+      s = s.replace(/<\/Image>|<\/Video>/gi, ' ');
+      s = s.replace(/<Expansion\b[^>]*>([\s\S]*?)<\/Expansion>/gi, '$1');
+      s = s.replace(/(?:^|[\s>])term\s*=\s*["'][^"']*["']\s*>([\s\S]*?)<\/Expansion>/gi, ' $1');
+      s = s.replace(/<Expansion\b[^>]*\/?>|<\/Expansion>/gi, '');
+      s = s.replace(/(^|\n)\s*term\s*=\s*["'][^"']*["']\s*>/gi, '$1');
+      s = stripRawManifestJsonClient(s);
+      return s;
+    })
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function parseMarkdownBlocks(input: string): MarkdownBlock[] {
-  const normalized = input.replace(/\r\n/g, '\n');
+  const normalized = sanitizeClientChatOutput(input);
   const lines = normalized.split('\n');
   const blocks: MarkdownBlock[] = [];
   let i = 0;

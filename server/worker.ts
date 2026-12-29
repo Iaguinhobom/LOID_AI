@@ -1071,6 +1071,15 @@ export default {
       if (parts.unsafe) {
         return jsonResponse({ error: 'Caminho de arquivo inválido.' }, 400);
       }
+      if (!parts.subPath && !pathname.endsWith('/')) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `/s/${parts.slug}/${url.search || ''}`,
+            ...HOSTED_SITE_SECURITY_HEADERS,
+          },
+        });
+      }
       const site = await getWorkerSite(env, parts.slug);
       if (!site) {
         return new Response(renderSiteNotFoundHtml(parts.slug), {

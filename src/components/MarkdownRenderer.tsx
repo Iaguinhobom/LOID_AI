@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   Code2,
   Copy,
   Download,
@@ -716,11 +717,32 @@ function VideoDeliveryCard({
   );
 }
 
+function isProjectManifestBlock(
+  block: { type: 'code'; language: string; code: string } | { type: 'file'; filename: string; language: string; code: string }
+): boolean {
+  if (block.type === 'file') {
+    const base = block.filename.split('/').pop()?.toLowerCase() || '';
+    if (base === 'loid.project.json') return true;
+  }
+  const lang = (block.language || '').toLowerCase();
+  if (lang === 'json' || block.type === 'file') {
+    const code = block.code || '';
+    if (
+      /"schemaVersion"\s*:\s*1\b/.test(code) &&
+      /"(?:projectType|kind|modularArchitecture|entryFile|entry|files)"\s*:/.test(code)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function MarkdownRenderer({
   content,
   onOpenLightbox,
   onOpenFileInWorkspace,
 }: MarkdownRendererProps) {
+  const [showSecondaryFiles, setShowSecondaryFiles] = useState(false);
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
   const extractedProjectFiles = useMemo(
     () => extractProjectFilesFromResponse(content),
@@ -729,17 +751,40 @@ export function MarkdownRenderer({
   const primaryProjectEntry = useMemo(() => {
     if (extractedProjectFiles.length <= 1) return null;
     return (
-      extractedProjectFiles.find((f) => f.path === 'index.html') ||
-      extractedProjectFiles.find((f) => f.path === 'loid_game.html') ||
+      extractedProjectFiles.find((f) => f.path === 'index.html')?.path ||
+      extractedProjectFiles.find((f) => f.path === 'loid_game.html')?.path ||
       extractedProjectFiles.find((f) => f.type === 'html')?.path ||
       null
     );
   }, [extractedProjectFiles]);
 
+  const secondaryFileBlocks = useMemo(() => {
+    if (!primaryProjectEntry) return [];
+    return blocks.filter(
+      (b): b is { type: 'file'; filename: string; language: string; code: string } =>
+        b.type === 'file' &&
+        !isProjectManifestBlock(b) &&
+        b.filename !== primaryProjectEntry &&
+        /\.(?:css|js|mjs|ts|tsx|jsx|html|htm)$/i.test(b.filename)
+    );
+  }, [blocks, primaryProjectEntry]);
+
+  const secondaryFileSet = useMemo(
+    () => new Set(secondaryFileBlocks.map((b) => b.filename)),
+    [secondaryFileBlocks]
+  );
+  const firstSecondaryIdx = useMemo(() => {
+    if (secondaryFileBlocks.length === 0) return -1;
+    return blocks.findIndex(
+      (b) => b.type === 'file' && secondaryFileSet.has(b.filename)
+    );
+  }, [blocks, secondaryFileBlocks.length, secondaryFileSet]);
+
   return (
     <div className="space-y-3 text-[15px] leading-[1.68] text-[#F3F2F4] break-words">
       {blocks.map((block, index) => {
         if (block.type === 'code') {
+          if (isProjectManifestBlock(block)) return null;
           return (
             <CodeBlock
               key={index}
@@ -751,11 +796,54 @@ export function MarkdownRenderer({
         }
 
         if (block.type === 'file') {
+          if (isProjectManifestBlock(block)) return null;
+          if (primaryProjectEntry && secondaryFileSet.has(block.filename)) {
+            if (index !== firstSecondaryIdx) return null;
+            return (
+              <div
+                key={`secondary-group-${index}`}
+                className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#101017]/80"
+              >
+                <button
+                  type="button"
+                  aria-expanded={showSecondaryFiles}
+                  onClick={() => setShowSecondaryFiles((prev) => !prev)}
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-medium text-[#D8D8E0] transition-colors hover:bg-white/[0.04] hover:text-[#F3F2F4]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <FileCode2 className="h-3.5 w-3.5 text-[#E05267]" />
+                    <span>
+                      Arquivos do projeto ({secondaryFileBlocks.length} códigos) ·{' '}
+                      <span className="text-[#9693A0]">
+                        {showSecondaryFiles ? 'Ocultar' : 'Ver código'}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-[#9693A0] transition-transform ${
+                      showSecondaryFiles ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {showSecondaryFiles && (
+                  <div className="space-y-2 border-t border-white/[0.07] p-2.5">
+                    {secondaryFileBlocks.map((sf) => (
+                      <FileArtifactCard
+                        key={sf.filename}
+                        filename={sf.filename}
+                        language={sf.language}
+                        code={sf.code}
+                        onOpenFileInWorkspace={onOpenFileInWorkspace}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           const isPrimaryProjectFile =
-            extractedProjectFiles.length > 1 &&
-            (typeof primaryProjectEntry === 'string'
-              ? block.filename === primaryProjectEntry
-              : primaryProjectEntry?.path === block.filename);
+            extractedProjectFiles.length > 1 && block.filename === primaryProjectEntry;
           return (
             <FileArtifactCard
               key={index}

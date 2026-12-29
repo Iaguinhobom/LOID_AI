@@ -213,7 +213,7 @@ const SEGMENT_BLUEPRINTS: SegmentBlueprint[] = [
     secondaryCta: 'Encomendar Cesta',
     hoursOrBadge: 'Todos os dias · 06h30 às 20h30',
     heroArchetype: 'split-editorial',
-    displayFont: "'Plus Jakarta Sans', system-ui, sans-serif",
+    displayFont: "'Playfair Display', Georgia, serif",
     bodyFont: "'DM Sans', system-ui, sans-serif",
     palette: {
       mode: 'light',
@@ -658,6 +658,187 @@ const SEGMENT_BLUEPRINTS: SegmentBlueprint[] = [
     negativeKeywords: ['burger', 'pizza', 'sneaker', 'hoodie', 'dentist', 'dog', 'cat'],
     sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
   },
+  {
+    pattern: /\b(?:carros?|autom[oó]veis?|supercarros?|esportivos?|concession[aá]ria|motors?|ve[ií]culos?|bmw|porsche|ferrari|lamborghini|mercedes|mclaren|audi)\b/i,
+    segment: 'automotive',
+    businessName: 'Aurelia Motors',
+    tagline: 'Engenharia de exceção e curadoria de superesportivos',
+    subheadline: 'Showroom privado com procedência certificada, blindagem sob medida e atendimento de concierge para colecionadores exigentes.',
+    targetAudience: 'Colecionadores, executivos e entusiastas de veículos de alto padrão',
+    primaryGoal: 'Explorar o acervo selecionado e agendar experiência privada no showroom',
+    primaryCta: 'Agendar Test-Drive',
+    secondaryCta: 'Explorar Acervo',
+    hoursOrBadge: 'Showroom Privado · Seg–Sáb 09h às 19h',
+    heroArchetype: 'full-bleed-ember',
+    displayFont: "'Space Grotesk', system-ui, sans-serif",
+    bodyFont: "'DM Sans', system-ui, sans-serif",
+    palette: {
+      mode: 'dark',
+      bg: '#08090c',
+      surface: '#11131a',
+      surfaceAlt: '#1a1d27',
+      text: '#f8fafc',
+      muted: '#9aa3b2',
+      accent: '#d4af37',
+      accentText: '#08090c',
+      border: 'rgba(212,175,55,0.22)',
+    },
+    categories: ['Todos', 'Superesportivos', 'SUVs de Luxo', 'Clássicos'],
+    offerings: [
+      { cat: 'Superesportivos', name: 'Porsche 911 GT3 Touring', price: 'R$ 2.190.000', numPrice: 0, desc: 'Aspirado 4.0L de 510 cv, pacote Weissach e histórico integral de concessionária.' },
+      { cat: 'Superesportivos', name: 'McLaren 720S Performance', price: 'R$ 3.450.000', numPrice: 0, desc: 'Monocoque em fibra de carbono, V8 biturbo e aerodinâmica ativa.' },
+      { cat: 'SUVs de Luxo', name: 'Mercedes-AMG G 63', price: 'R$ 2.080.000', numPrice: 0, desc: 'Acabamento Manufaktur, V8 biturbo artesanal e blindagem nível III-A.' },
+      { cat: 'Clássicos', name: 'Aston Martin Vantage V8', price: 'R$ 1.640.000', numPrice: 0, desc: 'Interior em couro aniline costurado à mão e escapamento em titânio.' },
+    ],
+    highlights: [
+      { label: 'Curadoria', value: '100% Periciado' },
+      { label: 'Entrega', value: 'Todo o Brasil' },
+      { label: 'Atendimento', value: 'Concierge 1:1' },
+    ],
+    queries: [
+      'luxury supercar sports car dark showroom studio',
+      'porsche 911 mclaren ferrari exterior luxury automotive',
+      'luxury car interior leather cockpit steering wheel',
+    ],
+    positiveKeywords: ['car', 'supercar', 'sports', 'porsche', 'ferrari', 'mclaren', 'lamborghini', 'mercedes', 'audi', 'bmw', 'coupe', 'showroom', 'automotive', 'vehicle'],
+    negativeKeywords: ['burger', 'pizza', 'coffee', 'cake', 'bread', 'dentist', 'tooth', 'dog', 'cat', 'puppy', 'hoodie', 'sneaker', 'dress'],
+    sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
+  },
+  {
+    pattern: /\b(?:sushi|japon[eê]s[ao]?|sashimi|temaki|ramen|omakase|izakaya)\b/i,
+    segment: 'sushi',
+    businessName: 'Kuro Omakase',
+    tagline: 'Corte preciso, peixe fresco do dia e ritual japonês',
+    subheadline: 'Balcão intimista com degustação sazonal em 12 tempos, arroz shari temperado na temperatura exata e saquês selecionados.',
+    targetAudience: 'Apreciadores da alta gastronomia japonesa e jantares especiais',
+    primaryGoal: 'Reservar lugar no balcão omakase ou explorar o menu autoral',
+    primaryCta: 'Reservar Balcão',
+    secondaryCta: 'Ver Menu',
+    hoursOrBadge: 'Ter–Dom · 19h às 23h30',
+    heroArchetype: 'full-bleed-ember',
+    displayFont: "'Playfair Display', Georgia, serif",
+    bodyFont: "'DM Sans', system-ui, sans-serif",
+    palette: {
+      mode: 'dark',
+      bg: '#0a0c10',
+      surface: '#12161f',
+      surfaceAlt: '#1a202c',
+      text: '#f5f5f4',
+      muted: '#9ca3af',
+      accent: '#dc2626',
+      accentText: '#ffffff',
+      border: 'rgba(255,255,255,0.11)',
+    },
+    categories: ['Todos', 'Omakase', 'Niguiris', 'Combinados'],
+    offerings: [
+      { cat: 'Omakase', name: 'Degustação Kuro 12 Tempos', price: 'R$ 320,00', numPrice: 320, desc: 'Sequência guiada pelo itamae com peixes da estação e wasabi fresco ralado na hora.' },
+      { cat: 'Niguiris', name: 'Dupla Otoro Trufado', price: 'R$ 74,00', numPrice: 74, desc: 'Barriga nobre de atum azul levemente maçaricada com tare artesanal.' },
+      { cat: 'Combinados', name: 'Seleção do Chef 24 Peças', price: 'R$ 198,00', numPrice: 198, desc: 'Equilíbrio entre cortes brancos, salmão selvagem, atum e hossomakis especiais.' },
+    ],
+    highlights: [
+      { label: 'Peixe Fresco', value: 'Pesca Diária' },
+      { label: 'Balcão', value: '12 lugares' },
+      { label: 'Carta', value: '18 saquês' },
+    ],
+    queries: [
+      'luxury omakase sushi nigiri dark moody photography',
+      'japanese chef preparing fresh sashimi sushi counter',
+      'artisan sushi platter dark ceramic plate',
+    ],
+    positiveKeywords: ['sushi', 'nigiri', 'sashimi', 'omakase', 'japanese', 'ramen', 'tuna', 'salmon', 'chef'],
+    negativeKeywords: ['car', 'burger', 'pizza', 'hoodie', 'sneaker', 'dentist', 'dog', 'cat'],
+    sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
+  },
+  {
+    pattern: /\b(?:restaurante|bistr[oô]|gastronomia|jantar|churrascaria|cantina|trattoria|massa)\b/i,
+    segment: 'restaurant',
+    businessName: 'Mesa & Lenha',
+    tagline: 'Cozinha brasileira contemporânea feita no fogo lento',
+    subheadline: 'Ingredientes sazonais de pequenos produtores, cortes maturados na brasa e carta de vinhos curada para noites memoráveis.',
+    targetAudience: 'Casais, famílias e grupos buscando gastronomia autoral e ambiente acolhedor',
+    primaryGoal: 'Explorar o cardápio sazonal e reservar mesa online',
+    primaryCta: 'Reservar Mesa',
+    secondaryCta: 'Ver Cardápio',
+    hoursOrBadge: 'Ter–Dom · Almoço e Jantar',
+    heroArchetype: 'split-editorial',
+    displayFont: "'Playfair Display', Georgia, serif",
+    bodyFont: "'DM Sans', system-ui, sans-serif",
+    palette: {
+      mode: 'warm-cream',
+      bg: '#12100e',
+      surface: '#1c1814',
+      surfaceAlt: '#26201a',
+      text: '#f8f5f0',
+      muted: '#b8aa99',
+      accent: '#c2410c',
+      accentText: '#ffffff',
+      border: 'rgba(248,245,240,0.12)',
+    },
+    categories: ['Todos', 'Entradas', 'Principais', 'Sobremesas'],
+    offerings: [
+      { cat: 'Entradas', name: 'Crudo de Robalo & Caju', price: 'R$ 58,00', numPrice: 58, desc: 'Leche de tigre cítrico, azeite de coentro e crocante de tapioca.' },
+      { cat: 'Principais', name: 'Ancho Maturado na Brasa', price: 'R$ 124,00', numPrice: 124, desc: 'Servido com purê de mandioquinha assada e manteiga de ervas defumada.' },
+      { cat: 'Sobremesas', name: 'Torta de Queijo da Canastra', price: 'R$ 42,00', numPrice: 42, desc: 'Base aerada caramelizada no forno com calda de goiabada cascão.' },
+    ],
+    highlights: [
+      { label: 'Produtores', value: 'Origem Local' },
+      { label: 'Adega', value: '90+ rótulos' },
+      { label: 'Avaliação', value: '4.9 ★' },
+    ],
+    queries: [
+      'fine dining restaurant dish plating warm moody lighting',
+      'contemporary bistro dining room candlelit interior',
+      'wood fire grilled steak gourmet restaurant',
+    ],
+    positiveKeywords: ['restaurant', 'dining', 'dish', 'chef', 'bistro', 'steak', 'food', 'wine', 'plate'],
+    negativeKeywords: ['car', 'dentist', 'dog', 'cat', 'sneaker', 'hoodie', 'software'],
+    sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
+  },
+  {
+    pattern: /\b(?:m[uú]sica|est[uú]dio\s+musical|produtor|gravadora|banda|dj|beats|podcast|[aá]udio)\b/i,
+    segment: 'music',
+    businessName: 'Sonar Sound Lab',
+    tagline: 'Produção musical, mixagem analógica e masterização de impacto',
+    subheadline: 'Salas acusticamente tratadas, equipamentos híbridos de estúdio e engenheiros dedicados a transformar demos em lançamentos globais.',
+    targetAudience: 'Artistas independentes, produtores, selos e criadores de conteúdo em áudio',
+    primaryGoal: 'Agendar sessão de gravação ou solicitar pacote de mix e master',
+    primaryCta: 'Agendar Sessão',
+    secondaryCta: 'Ouvir Portfólio',
+    hoursOrBadge: 'Estúdios A & B · Agendamento 24/7',
+    heroArchetype: 'bento-tech',
+    displayFont: "'Space Grotesk', system-ui, sans-serif",
+    bodyFont: "'DM Sans', system-ui, sans-serif",
+    palette: {
+      mode: 'dark',
+      bg: '#07070b',
+      surface: '#101018',
+      surfaceAlt: '#171724',
+      text: '#f8fafc',
+      muted: '#94a3b8',
+      accent: '#06b6d4',
+      accentText: '#041318',
+      border: 'rgba(6,182,212,0.22)',
+    },
+    categories: ['Todos', 'Gravação', 'Mix & Master', 'Beats'],
+    offerings: [
+      { cat: 'Gravação', name: 'Diária Estúdio A (8h)', price: 'R$ 780,00', numPrice: 780, desc: 'Sala vocal isolada, pré-amplificadores valvulados e engenheiro assistente.' },
+      { cat: 'Mix & Master', name: 'Pacote Single Completo', price: 'R$ 490,00', numPrice: 490, desc: 'Mixagem híbrida, master para streaming (Spotify/Apple) e até 3 revisões.' },
+      { cat: 'Beats', name: 'Instrumental Exclusivo', price: 'R$ 650,00', numPrice: 650, desc: 'Arranjo autoral exclusivo com pistas separadas (stems WAV 24-bit).' },
+    ],
+    highlights: [
+      { label: 'Lançamentos', value: '180+ faixas' },
+      { label: 'Acústica', value: 'Sala Certificada' },
+      { label: 'Entrega', value: 'Até 5 dias' },
+    ],
+    queries: [
+      'recording studio mixing console neon dark music',
+      'music producer condenser microphone vocal booth',
+      'analog audio mixer studio desk dark lighting',
+    ],
+    positiveKeywords: ['music', 'studio', 'recording', 'audio', 'mixer', 'microphone', 'sound', 'dj', 'producer'],
+    negativeKeywords: ['burger', 'pizza', 'car', 'dentist', 'dog', 'cat', 'dress'],
+    sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
+  },
 ];
 
 function extractExplicitBrandName(rawQuery: string): string | null {
@@ -704,28 +885,39 @@ export function buildStructuredSiteBrief(rawQuery: string): SiteBrief {
     };
   }
 
-  const conciseTopic = cleanQuery
-    .replace(/^(?:cria|crie|faz|fa[çc]a|gere|monte|construa|quero)\s+(?:um\s+|uma\s+)?(?:site|p[aá]gina|landing\s*page|loja|e-commerce)\s*(?:de|sobre|para)?\s*/gi, '')
+  const fillerWords = /^(?:um|uma|uns|umas|o|a|os|as|de|do|da|dos|das|para|pra|pro|com|sobre|em|no|na|nos|nas|que|site|p[aá]gina|landing|page|loja|web|app|moderno|moderna|bonito|bonita|lindo|linda|incr[ií]vel|completo|completa|profissional|elegante|top|novo|nova|cria|crie|criar|faz|fa[çc]a|fazer|gere|gerar|monte|montar|construa|construir|quero)$/i;
+  const meaningfulTokens = cleanQuery
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3 && !fillerWords.test(w));
 
-  const words = conciseTopic ? conciseTopic.split(' ').slice(0, 4).join(' ') : 'Studio Moderno';
+  const topicLabel = meaningfulTokens.length > 0
+    ? meaningfulTokens
+        .slice(0, 3)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ')
+    : 'Experiência Sob Medida';
+
   const fallbackName =
     explicitBrand ||
-    conciseTopic
-      .split(' ')
-      .filter((w) => w.length > 2)
-      .slice(0, 2)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ') ||
-    'Atelier Prime';
+    (meaningfulTokens.length > 0
+      ? meaningfulTokens
+          .slice(0, 2)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+          .join(' ')
+      : 'Atelier Prime');
+
+  const safeTagline =
+    meaningfulTokens.length > 0
+      ? `${topicLabel} com direção autoral e presença marcante`
+      : 'Experiência digital desenhada com clareza';
 
   return {
     segment: 'general',
     businessName: fallbackName,
-    tagline: cleanQuery ? cleanQuery.charAt(0).toUpperCase() + cleanQuery.slice(1).slice(0, 74) : 'Experiência digital desenhada com clareza',
-    subheadline: `Apresentação clara de serviços, portfólio e contato direto para ${words}, otimizada para celular e desktop.`,
+    tagline: safeTagline,
+    subheadline: `Apresentação curada para ${topicLabel.toLowerCase()}, combinando design editorial, navegação fluida e contato direto no celular e desktop.`,
     targetAudience: 'Visitantes procurando serviços e soluções de alta confiança',
     primaryGoal: 'Apresentar proposta de valor e gerar contatos qualificados',
     primaryCta: 'Falar Conosco',
@@ -758,14 +950,14 @@ export function buildStructuredSiteBrief(rawQuery: string): SiteBrief {
     ],
     imageSearchSpec: {
       queries: [
-        `${words} modern photography`,
-        `${words} professional workspace`,
+        `${meaningfulTokens.slice(0, 3).join(' ') || 'modern studio'} editorial photography`,
+        `${meaningfulTokens.slice(0, 3).join(' ') || 'minimal brand'} workspace`,
       ],
-      positiveKeywords: words.toLowerCase().split(' ').filter((w) => w.length >= 3),
+      positiveKeywords: meaningfulTokens.map((w) => w.toLowerCase()),
       negativeKeywords: ['bikini', 'lingerie', 'meme', 'clipart', 'wallpaper-4k'],
     },
     sectionsOrder: ['hero', 'highlights', 'menu', 'gallery', 'contact'],
-    rawQuery: cleanQuery || words,
+    rawQuery: cleanQuery || topicLabel,
   };
 }
 
@@ -848,14 +1040,36 @@ function makeSegmentArtDataUri(brief: SiteBrief, label: string, subtitle: string
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+// Textless atmospheric backdrop used when a full-bleed hero has no remote photo yet,
+// preventing ghost SVG text behind the real HTML hero headline and buttons.
+function makeHeroBackdropDataUri(brief: SiteBrief): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${brief.palette.bg}"/><stop offset="55%" stop-color="${brief.palette.surface}"/><stop offset="100%" stop-color="${brief.palette.surfaceAlt}"/></linearGradient><radialGradient id="g1" cx="78%" cy="32%" r="48%"><stop offset="0%" stop-color="${brief.palette.accent}" stop-opacity="0.34"/><stop offset="100%" stop-color="${brief.palette.accent}" stop-opacity="0"/></radialGradient><radialGradient id="g2" cx="20%" cy="78%" r="42%"><stop offset="0%" stop-color="${brief.palette.accent}" stop-opacity="0.16"/><stop offset="100%" stop-color="${brief.palette.accent}" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="720" fill="url(#bg)"/><rect width="1280" height="720" fill="url(#g1)"/><rect width="1280" height="720" fill="url(#g2)"/><path d="M0 540 Q320 420 680 510 T1280 410 L1280 720 L0 720 Z" fill="${brief.palette.accent}" fill-opacity="0.06"/><circle cx="960" cy="260" r="210" fill="none" stroke="${brief.palette.accent}" stroke-opacity="0.2" stroke-width="1.5"/><circle cx="960" cy="260" r="145" fill="none" stroke="${brief.palette.accent}" stroke-opacity="0.12" stroke-width="1"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function buildGoogleFontsHref(brief: SiteBrief): string {
+  const families: string[] = [];
+  const all = `${brief.displayFont} ${brief.bodyFont}`;
+  if (/Playfair Display/i.test(all)) families.push('Playfair+Display:wght@500;700;800');
+  if (/Space Grotesk/i.test(all)) families.push('Space+Grotesk:wght@500;600;700');
+  if (/Plus Jakarta Sans/i.test(all)) families.push('Plus+Jakarta+Sans:wght@500;700;800');
+  families.push('DM+Sans:wght@400;500;600;700');
+  const unique = Array.from(new Set(families));
+  return `https://fonts.googleapis.com/css2?${unique.map((f) => `family=${f}`).join('&')}&display=swap`;
+}
+
 export function buildAuthorialWebsiteFiles(
   brief: SiteBrief,
   approvedAssets: CuratedSiteAsset[] = []
 ): Array<{ path: string; content: string; type: 'html' | 'css' | 'js' }> {
   const { palette } = brief;
+  const isFullBleed = brief.heroArchetype === 'full-bleed-ember';
+  const fontsHref = buildGoogleFontsHref(brief);
   const heroPhoto = approvedAssets.find((a) => a.role === 'hero') || approvedAssets[0];
-  const heroImg = heroPhoto?.url || makeSegmentArtDataUri(brief, brief.businessName, brief.tagline);
-  const fallbackHero = makeSegmentArtDataUri(brief, brief.businessName, brief.hoursOrBadge);
+  const fallbackHero = isFullBleed
+    ? makeHeroBackdropDataUri(brief)
+    : makeSegmentArtDataUri(brief, brief.businessName, brief.hoursOrBadge);
+  const heroImg = heroPhoto?.url || fallbackHero;
   const hasCommercialCart = brief.offerings.some((o) => o.numPrice > 0);
 
   const offeringsData = brief.offerings.map((item, idx) => {
@@ -937,17 +1151,47 @@ a { color: inherit; text-decoration: none; }
   font-size: 0.75rem; font-weight: 700; border: 1px solid var(--border);
   background: var(--surface); color: var(--accent);
 }
-.hero { padding: 40px 0 32px; }
+.hero { padding: ${isFullBleed ? '0' : '40px 0 32px'}; }
 .hero-grid { display: grid; gap: 28px; grid-template-columns: 1fr; align-items: center; }
 @media (min-width: 860px) {
-  .hero { padding: 64px 0 48px; }
-  .hero-grid { grid-template-columns: ${brief.heroArchetype === 'lookbook-grid' ? '1.15fr 0.85fr' : '1.05fr 0.95fr'}; gap: 40px; }
+  .hero { padding: ${isFullBleed ? '0' : '64px 0 48px'}; }
+  .hero-grid { grid-template-columns: ${brief.heroArchetype === 'lookbook-grid' ? '1.15fr 0.85fr' : brief.heroArchetype === 'clean-clinical' ? '0.96fr 1.04fr' : '1.05fr 0.95fr'}; gap: 40px; }
 }
-.hero-title { font-size: clamp(1.9rem, 4.4vw, 3.35rem); font-weight: 800; line-height: 1.08; margin-top: 14px; }
-.hero-sub { color: var(--muted); font-size: clamp(0.95rem, 1.8vw, 1.1rem); margin-top: 14px; max-width: 56ch; }
+.hero-fullbleed {
+  position: relative; min-height: min(76vh, 640px); display: flex; align-items: flex-end; overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.hero-fullbleed-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.hero-fullbleed-scrim {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(8,9,12,0.36) 0%, rgba(8,9,12,0.68) 46%, var(--bg) 100%);
+}
+.hero-fullbleed-inner { position: relative; z-index: 2; padding: 72px 0 48px; max-width: 760px; }
+.hero-clinical-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;
+  margin-top: 28px;
+}
+.hero-clinical-pill {
+  padding: 16px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border);
+}
+.hero-bento {
+  display: grid; gap: 16px; grid-template-columns: 1fr;
+}
+@media (min-width: 860px) {
+  .hero-bento { grid-template-columns: 1.35fr 0.95fr; grid-template-rows: auto auto; }
+  .hero-bento-main { grid-row: span 2; }
+}
+.hero-bento-card {
+  border-radius: 24px; border: 1px solid var(--border); background: var(--surface); padding: 28px;
+}
+.hero-title { font-size: clamp(2rem, 4.6vw, 3.55rem); font-weight: 800; line-height: 1.06; margin-top: 14px; }
+.hero-sub { color: var(--muted); font-size: clamp(0.95rem, 1.8vw, 1.12rem); margin-top: 14px; max-width: 56ch; }
+.hero-fullbleed .hero-sub { color: rgba(248,250,252,0.84); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 .hero-media {
-  position: relative; border-radius: 24px; overflow: hidden;
+  position: relative; border-radius: ${brief.heroArchetype === 'lookbook-grid' ? '8px' : '24px'}; overflow: hidden;
   border: 1px solid var(--border); background: var(--surface);
   aspect-ratio: ${brief.heroArchetype === 'lookbook-grid' ? '4 / 5' : '4 / 3'};
 }
@@ -1096,12 +1340,103 @@ a { color: inherit; text-decoration: none; }
 })();
 `;
 
+  const metricsHtml = brief.highlights
+    .map(
+      (h) => `<div><div class="metric-val">${escapeAttr(h.value)}</div><div class="metric-lbl">${escapeAttr(h.label)}</div></div>`
+    )
+    .join('');
+
+  const heroSectionHtml =
+    brief.heroArchetype === 'full-bleed-ember'
+      ? `<section class="hero hero-fullbleed">
+      <img class="hero-fullbleed-bg" src="${escapeAttr(heroImg)}" alt="${escapeAttr(brief.businessName)}" referrerpolicy="no-referrer" onerror="this.src='${escapeAttr(fallbackHero)}';this.onerror=null" />
+      <div class="hero-fullbleed-scrim" aria-hidden="true"></div>
+      <div class="wrap">
+        <div class="hero-fullbleed-inner">
+          <span class="badge">${escapeAttr(brief.hoursOrBadge)}</span>
+          <h1 class="hero-title">${escapeAttr(brief.tagline)}</h1>
+          <p class="hero-sub">${escapeAttr(brief.subheadline)}</p>
+          <div class="hero-actions">
+            <a href="#catalogo" class="btn-primary">${escapeAttr(brief.primaryCta)}</a>
+            <a href="./sobre.html" class="btn-secondary">${escapeAttr(brief.secondaryCta)}</a>
+          </div>
+          <div class="metrics">${metricsHtml}</div>
+        </div>
+      </div>
+    </section>`
+      : brief.heroArchetype === 'bento-tech'
+        ? `<section class="hero">
+      <div class="wrap hero-bento">
+        <div class="hero-bento-card hero-bento-main">
+          <span class="badge">${escapeAttr(brief.hoursOrBadge)}</span>
+          <h1 class="hero-title">${escapeAttr(brief.tagline)}</h1>
+          <p class="hero-sub">${escapeAttr(brief.subheadline)}</p>
+          <div class="hero-actions">
+            <a href="#catalogo" class="btn-primary">${escapeAttr(brief.primaryCta)}</a>
+            <a href="./sobre.html" class="btn-secondary">${escapeAttr(brief.secondaryCta)}</a>
+          </div>
+        </div>
+        <div class="hero-media" style="aspect-ratio:16/10;">
+          <img src="${escapeAttr(heroImg)}" alt="${escapeAttr(brief.businessName)}" referrerpolicy="no-referrer" onerror="this.src='${escapeAttr(fallbackHero)}';this.onerror=null" />
+        </div>
+        <div class="hero-bento-card" style="display:flex;flex-direction:column;justify-content:center;">
+          <div class="metrics" style="margin-top:0;padding-top:0;border-top:0;">${metricsHtml}</div>
+        </div>
+      </div>
+    </section>`
+        : brief.heroArchetype === 'clean-clinical'
+          ? `<section class="hero">
+      <div class="wrap">
+        <div class="hero-grid">
+          <div class="hero-media">
+            <img src="${escapeAttr(heroImg)}" alt="${escapeAttr(brief.businessName)}" referrerpolicy="no-referrer" onerror="this.src='${escapeAttr(fallbackHero)}';this.onerror=null" />
+          </div>
+          <div>
+            <span class="badge">${escapeAttr(brief.hoursOrBadge)}</span>
+            <h1 class="hero-title">${escapeAttr(brief.tagline)}</h1>
+            <p class="hero-sub">${escapeAttr(brief.subheadline)}</p>
+            <div class="hero-actions">
+              <a href="#catalogo" class="btn-primary">${escapeAttr(brief.primaryCta)}</a>
+              <a href="./sobre.html" class="btn-secondary">${escapeAttr(brief.secondaryCta)}</a>
+            </div>
+          </div>
+        </div>
+        <div class="hero-clinical-strip">
+          ${brief.highlights
+            .map(
+              (h) => `<div class="hero-clinical-pill"><div class="metric-val">${escapeAttr(h.value)}</div><div class="metric-lbl">${escapeAttr(h.label)}</div></div>`
+            )
+            .join('')}
+        </div>
+      </div>
+    </section>`
+          : `<section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="badge">${escapeAttr(brief.hoursOrBadge)}</span>
+          <h1 class="hero-title">${escapeAttr(brief.tagline)}</h1>
+          <p class="hero-sub">${escapeAttr(brief.subheadline)}</p>
+          <div class="hero-actions">
+            <a href="#catalogo" class="btn-primary">${escapeAttr(brief.primaryCta)}</a>
+            <a href="./sobre.html" class="btn-secondary">${escapeAttr(brief.secondaryCta)}</a>
+          </div>
+          <div class="metrics">${metricsHtml}</div>
+        </div>
+        <div class="hero-media">
+          <img src="${escapeAttr(heroImg)}" alt="${escapeAttr(brief.businessName)}" referrerpolicy="no-referrer" onerror="this.src='${escapeAttr(fallbackHero)}';this.onerror=null" />
+        </div>
+      </div>
+    </section>`;
+
   const indexHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeAttr(brief.businessName)} — ${escapeAttr(brief.tagline)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="${escapeAttr(fontsHref)}" />
   <style id="loid-site-base">
     html,body{margin:0;padding:0;background:${palette.bg};color:${palette.text};}
   </style>
@@ -1124,29 +1459,7 @@ a { color: inherit; text-decoration: none; }
   </header>
 
   <main>
-    <section class="hero">
-      <div class="wrap hero-grid">
-        <div>
-          <span class="badge">${escapeAttr(brief.hoursOrBadge)}</span>
-          <h1 class="hero-title">${escapeAttr(brief.tagline)}</h1>
-          <p class="hero-sub">${escapeAttr(brief.subheadline)}</p>
-          <div class="hero-actions">
-            <a href="#catalogo" class="btn-primary">${escapeAttr(brief.primaryCta)}</a>
-            <a href="./sobre.html" class="btn-secondary">${escapeAttr(brief.secondaryCta)}</a>
-          </div>
-          <div class="metrics">
-            ${brief.highlights
-              .map(
-                (h) => `<div><div class="metric-val">${escapeAttr(h.value)}</div><div class="metric-lbl">${escapeAttr(h.label)}</div></div>`
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="hero-media">
-          <img src="${escapeAttr(heroImg)}" alt="${escapeAttr(brief.businessName)}" referrerpolicy="no-referrer" onerror="this.src='${escapeAttr(fallbackHero)}';this.onerror=null" />
-        </div>
-      </div>
-    </section>
+    ${heroSectionHtml}
 
     <section id="catalogo" class="section">
       <div class="wrap">
@@ -1223,6 +1536,9 @@ a { color: inherit; text-decoration: none; }
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sobre — ${escapeAttr(brief.businessName)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="${escapeAttr(fontsHref)}" />
   <style id="loid-site-base">
     html,body{margin:0;padding:0;background:${palette.bg};color:${palette.text};}
   </style>

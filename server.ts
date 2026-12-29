@@ -762,6 +762,12 @@ async function startServer() {
       res.status(400).set(HOSTED_SITE_SECURITY_HEADERS).json({ error: 'Caminho de arquivo inválido.' });
       return;
     }
+    if (!parts.subPath && !req.path.endsWith('/')) {
+      const qsIndex = req.originalUrl.indexOf('?');
+      const qs = qsIndex >= 0 ? req.originalUrl.slice(qsIndex) : '';
+      res.redirect(302, `/s/${parts.slug}/${qs}`);
+      return;
+    }
     const site = getMemorySite(parts.slug);
     if (!site) {
       res

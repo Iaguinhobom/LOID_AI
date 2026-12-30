@@ -1,8 +1,9 @@
-import { Mic, MicOff, PhoneOff, RefreshCw, Send, Volume2 } from 'lucide-react';
+import { Keyboard, Mic, MicOff, PhoneOff, RefreshCw, Send, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppSettings, LoidModeId } from '../types/chat';
 import { blobToBase64Data, calculateRmsLevel } from '../utils/voiceAudio';
 import { LoidLogo } from './LoidLogo';
+import { VoiceOrb } from './VoiceOrb';
 
 interface VoiceModeModalProps {
   isOpen: boolean;
@@ -13,159 +14,159 @@ interface VoiceModeModalProps {
   onAppendVoiceExchange: (userText: string, assistantText: string) => void;
 }
 
-type VoicePhase =
-  | 'connecting'
-  | 'listening'
-  | 'thinking'
-  | 'speaking'
-  | 'muted'
-  | 'permission-denied'
-  | 'error';
+type VoicePhase = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'muted' | 'denied' | 'error';
 
-export function VoiceModeModal({
-  isOpen,
-  onClose,
-  settings,
-  selectedModel,
-  selectedMode,
-  onAppendVoiceExchange,
-}: VoiceModeModalProps) {
-  const [phase, setPhase] = useState<VoicePhase>('connecting');
-  const [statusNotice, setStatusNotice] = useState<string>('');
-  const [errorMessage, setErrorMessage] = useState<string>('');
-  const [userCaption, setUserCaption] = useState<string>('');
-  const [assistantCaption, setAssistantCaption] = useState<string>('');
+const SILENCE_MS = 1200; // pausa que encerra a sua fala
+const MIN_SPEECH_MS = 250; // ignora estalos curtos
+const MAX_TURN_MS = 30000;
+const IDLE_RESET_MS = 8000; // descarta gravação só com silêncio
+
+export function VoiceModeModal(props: VoiceModeModalProps) {
+  const { isOpen, onClose, settings, selectedModel } = props;
+  const [phase, setPhaseState] = useState<VoicePhase>('connecting');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [userCaption, setUserCaption] = useState('');
+  const [assistantCaption, setAssistantCaption] = useState('');
   const [isMuted, setIsMuted] = useState(false);
-  const [isRecordingTurn, setIsRecordingTurn] = useState(false);
-  const [audioLevel, setAudioLevel] = useState(0);
-  const [fallbackText, setFallbackText] = useState('');
+  const [hearing, setHearing] = useState(false);
+  const [showKeyboard, setShowKeyboard] = useState(false);
+  const [text, setText] = useState('');
   const [lastAudioSrc, setLastAudioSrc] = useState<string | null>(null);
 
-  const isMutedRef = useRef(false);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const phaseRef = useRef<VoicePhase>('connecting');
+  const levelRef = useRef(0);
+  const mutedRef = useRef(false);
+  const aliveRef = useRef(false);
+  const turnRef = useRef(0); // invalida respostas e áudios antigos
   const streamRef = useRef<MediaStream | null>(null);
-  const inputCtxRef = useRef<AudioContext | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordedChunksRef = useRef<Blob[]>([]);
-  const analyserRafRef = useRef<number | null>(null);
-  const turnAudioElRef = useRef<HTMLAudioElement | null>(null);
-  const closedByUserRef = useRef(false);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const vadRef = useRef({ start: 0, speech: 0, lastVoice: 0, floor: 0.03 });
+
+  const setPhase = useCallback((next: VoicePhase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  }, []);
 
   const stopPlayback = useCallback(() => {
-    if (turnAudioElRef.current) {
-      turnAudioElRef.current.pause();
-      turnAudioElRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }, []);
+
+  const discardRecording = useCallback(() => {
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    setHearing(false);
+    if (rec && rec.state !== 'inactive') {
+      rec.onstop = null;
+      rec.stop();
     }
   }, []);
 
-  const cleanupResources = useCallback(() => {
-    if (analyserRafRef.current !== null) {
-      cancelAnimationFrame(analyserRafRef.current);
-      analyserRafRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        // ignore
-      }
-    }
-    mediaRecorderRef.current = null;
-    recordedChunksRef.current = [];
+  // Volta a ouvir (ou ao estado de repouso possível).
+  const listen = useCallback(() => {
+    if (!aliveRef.current) return;
+    discardRecording();
+    const stream = streamRef.current;
+    if (!stream) return setPhase('denied');
+    if (mutedRef.current) return setPhase('muted');
 
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-
-    stopPlayback();
-
-    if (inputCtxRef.current) {
-      inputCtxRef.current.close().catch(() => {});
-      inputCtxRef.current = null;
-    }
-  }, [stopPlayback]);
-
-  const speakWithBrowserFallback = useCallback((text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setPhase(isMutedRef.current ? 'muted' : 'listening');
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'pt-BR';
-    utter.rate = 1.02;
-    utter.pitch = 0.92;
-    const voices = window.speechSynthesis.getVoices();
-    const ptVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('pt'));
-    const preferredMale = ptVoices.find((v) =>
-      /(antonio|daniel|felipe|rafael|luciano|tiago|rodrigo|fabio|donato|male|masculin)/i.test(v.name)
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) =>
+      MediaRecorder.isTypeSupported(t)
     );
-    const ptVoice = preferredMale ?? ptVoices[0];
-    if (ptVoice) utter.voice = ptVoice;
-    utter.onstart = () => setPhase('speaking');
-    utter.onend = () => {
-      if (!closedByUserRef.current) {
-        setPhase(isMutedRef.current ? 'muted' : 'listening');
-        setAudioLevel(0);
-      }
-    };
-    utter.onerror = () => {
-      if (!closedByUserRef.current) {
-        setPhase(isMutedRef.current ? 'muted' : 'listening');
-        setAudioLevel(0);
-      }
-    };
-    setPhase('speaking');
-    window.speechSynthesis.speak(utter);
-  }, []);
+    try {
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      recorderRef.current = rec;
+      rec.start();
+    } catch {
+      setErrorMessage('Não foi possível gravar neste navegador. Use o teclado.');
+      return setPhase('error');
+    }
+    vadRef.current = { ...vadRef.current, start: performance.now(), speech: 0, lastVoice: 0 };
+    setPhase('listening');
+  }, [discardRecording, setPhase]);
 
-  const playReturnedAudio = useCallback(
-    async (src: string, replyText: string) => {
-      stopPlayback();
-      const audio = new Audio(src);
-      turnAudioElRef.current = audio;
+  const speakWithBrowser = useCallback(
+    (reply: string, turn: number) => {
+      if (turn !== turnRef.current) return;
+      if (!('speechSynthesis' in window)) return listen();
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(reply);
+      utter.lang = 'pt-BR';
+      utter.rate = 1.02;
+      utter.pitch = 0.92;
+      const pt = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('pt'));
+      const voice =
+        pt.find((v) => /(antonio|daniel|felipe|rafael|luciano|tiago|rodrigo|fabio|donato|male|masculin)/i.test(v.name)) ??
+        pt[0];
+      if (voice) utter.voice = voice;
+      utter.onend = utter.onerror = () => {
+        if (turn === turnRef.current) listen();
+      };
       setPhase('speaking');
-      setAudioLevel(0.45);
+      window.speechSynthesis.speak(utter);
+    },
+    [listen, setPhase]
+  );
+
+  const play = useCallback(
+    async (src: string, reply: string) => {
+      stopPlayback();
+      discardRecording();
+      const turn = ++turnRef.current;
+      const audio = new Audio(src);
+      audioRef.current = audio;
+      setPhase('speaking');
+      let fellBack = false;
+      const fallback = () => {
+        if (fellBack || turn !== turnRef.current) return;
+        fellBack = true;
+        speakWithBrowser(reply, turn);
+      };
       audio.onended = () => {
-        if (!closedByUserRef.current) {
-          setPhase(isMutedRef.current ? 'muted' : 'listening');
-          setAudioLevel(0);
-        }
+        if (turn === turnRef.current) listen();
       };
-      audio.onerror = () => {
-        speakWithBrowserFallback(replyText);
-      };
+      audio.onerror = fallback;
       try {
         await audio.play();
       } catch {
-        speakWithBrowserFallback(replyText);
+        fallback();
       }
     },
-    [speakWithBrowserFallback, stopPlayback]
+    [discardRecording, listen, setPhase, speakWithBrowser, stopPlayback]
   );
 
-  const sendTurnPayload = useCallback(
+  const sendTurn = useCallback(
     async (payload: { audioBase64?: string; mimeType?: string; text?: string }) => {
+      stopPlayback();
+      discardRecording();
+      const turn = ++turnRef.current;
+      abortRef.current?.abort();
+      const abort = new AbortController();
+      abortRef.current = abort;
       setPhase('thinking');
       setErrorMessage('');
       setLastAudioSrc(null);
+      const p = propsRef.current;
       try {
         const res = await fetch('/api/voice/turn', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: abort.signal,
           body: JSON.stringify({
             ...payload,
-            model: selectedModel,
-            mode: selectedMode,
-            preset: settings.preset,
-            customInstruction: settings.customInstruction,
-            userName: settings.userName,
-            voiceName: settings.voiceName,
+            model: p.selectedModel,
+            mode: p.selectedMode,
+            preset: p.settings.preset,
+            customInstruction: p.settings.customInstruction,
+            userName: p.settings.userName,
+            voiceName: p.settings.voiceName,
           }),
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -176,378 +177,342 @@ export function VoiceModeModal({
           audioUrl?: string | null;
           error?: string;
         };
+        if (turn !== turnRef.current) return;
+        if (!res.ok) throw new Error(data.error || `Falha no modo de voz (HTTP ${res.status}).`);
 
-        if (!res.ok) {
-          throw new Error(data.error || `Falha no modo de voz (HTTP ${res.status}).`);
-        }
-
-        const userSpoken = (data.transcript || payload.text || '').trim();
+        const said = (data.transcript || payload.text || '').trim();
         const reply = (data.reply || '').trim();
-        if (userSpoken) setUserCaption(userSpoken);
-        if (reply) setAssistantCaption(reply);
-        if (userSpoken && reply) {
-          onAppendVoiceExchange(userSpoken, reply);
-        }
+        setUserCaption(said);
+        setAssistantCaption(reply);
+        if (said && reply) propsRef.current.onAppendVoiceExchange(said, reply);
 
-        const audioSrc = data.audioBase64
+        const src = data.audioBase64
           ? `data:${data.audioMimeType || 'audio/wav'};base64,${data.audioBase64}`
           : data.audioUrl || null;
-
-        if (audioSrc) {
-          setLastAudioSrc(audioSrc);
-          await playReturnedAudio(audioSrc, reply);
+        if (src) {
+          setLastAudioSrc(src);
+          await play(src, reply);
         } else if (reply) {
-          speakWithBrowserFallback(reply);
+          speakWithBrowser(reply, turn);
         } else {
-          setPhase(isMutedRef.current ? 'muted' : 'listening');
+          listen();
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Erro inesperado no modo de voz.';
-        setErrorMessage(msg);
+        if (turn !== turnRef.current) return;
+        setErrorMessage(err instanceof Error ? err.message : 'Erro inesperado no modo de voz.');
         setPhase('error');
       }
     },
-    [
-      onAppendVoiceExchange,
-      playReturnedAudio,
-      selectedMode,
-      selectedModel,
-      settings.customInstruction,
-      settings.preset,
-      settings.userName,
-      settings.voiceName,
-      speakWithBrowserFallback,
-    ]
+    [discardRecording, listen, play, setPhase, speakWithBrowser, stopPlayback]
   );
 
-  const startTurnListening = useCallback(async (stream: MediaStream) => {
-    setPhase('listening');
-    setStatusNotice('Voz LOID Neural ativa (Whisper STT + Chat + TTS sem chave).');
-    try {
-      const audioCtx = new AudioContext();
-      inputCtxRef.current = audioCtx;
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
-      source.connect(analyser);
-      const freqBuf = new Float32Array(analyser.fftSize);
-
-      const monitor = () => {
-        if (closedByUserRef.current) return;
-        analyser.getFloatTimeDomainData(freqBuf);
-        setAudioLevel(isMutedRef.current ? 0 : calculateRmsLevel(freqBuf));
-        analyserRafRef.current = requestAnimationFrame(monitor);
-      };
-      analyserRafRef.current = requestAnimationFrame(monitor);
-    } catch {
-      // AudioContext visualizer optional
-    }
-  }, []);
-
-  const startRecordingTurn = useCallback(() => {
-    const stream = streamRef.current;
-    if (!stream || isRecordingTurn || phase === 'thinking') return;
-    stopPlayback();
-
-    const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-    const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-
-    recordedChunksRef.current = [];
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+  const finishRecording = useCallback(() => {
+    const rec = recorderRef.current;
+    if (!rec || rec.state === 'inactive') return;
+    recorderRef.current = null;
+    setHearing(false);
+    setPhase('thinking');
+    const chunks: Blob[] = [];
+    const turn = turnRef.current;
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
     };
-    recorder.onstop = async () => {
-      setIsRecordingTurn(false);
-      const chunks = recordedChunksRef.current;
-      recordedChunksRef.current = [];
-      if (!chunks.length || closedByUserRef.current) return;
-      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-      if (blob.size < 350) return;
+    rec.onstop = async () => {
+      if (!aliveRef.current || turn !== turnRef.current) return;
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      if (blob.size < 350) return listen();
       const audioBase64 = await blobToBase64Data(blob);
-      await sendTurnPayload({ audioBase64, mimeType: blob.type || 'audio/webm' });
+      if (turn === turnRef.current) await sendTurn({ audioBase64, mimeType: blob.type });
     };
+    rec.stop();
+  }, [listen, sendTurn, setPhase]);
 
-    mediaRecorderRef.current = recorder;
-    recorder.start(200);
-    setIsRecordingTurn(true);
-    setPhase('listening');
-  }, [isRecordingTurn, phase, sendTurnPayload, stopPlayback]);
+  // Detecção de voz: roda a cada 50 ms enquanto a sessão está aberta.
+  const monitor = useCallback(
+    (analyser: AnalyserNode, buf: Float32Array<ArrayBuffer>) => {
+      analyser.getFloatTimeDomainData(buf);
+      const level = mutedRef.current ? 0 : calculateRmsLevel(buf);
+      levelRef.current = level;
+      if (phaseRef.current !== 'listening') return;
 
-  const stopRecordingAndSendTurn = useCallback(() => {
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== 'inactive') {
-      rec.stop();
-    }
-  }, []);
+      const v = vadRef.current;
+      const now = performance.now();
+      const talking = level > Math.max(0.07, v.floor * 2.5);
+      if (talking) {
+        v.speech += 50;
+        v.lastVoice = now;
+      } else {
+        v.floor = v.floor * 0.95 + level * 0.05;
+      }
+      const heard = v.speech >= MIN_SPEECH_MS;
+      setHearing(heard);
+      if (heard && (now - v.lastVoice > SILENCE_MS || now - v.start > MAX_TURN_MS)) finishRecording();
+      else if (!heard && now - v.start > IDLE_RESET_MS) listen();
+    },
+    [finishRecording, listen]
+  );
 
-  const initializeSession = useCallback(async () => {
-    cleanupResources();
-    closedByUserRef.current = false;
+  const cleanup = useCallback(() => {
+    aliveRef.current = false;
+    turnRef.current++;
+    abortRef.current?.abort();
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+    discardRecording();
+    stopPlayback();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    ctxRef.current?.close().catch(() => {});
+    ctxRef.current = null;
+  }, [discardRecording, stopPlayback]);
+
+  const start = useCallback(async () => {
+    cleanup();
+    aliveRef.current = true;
+    const session = turnRef.current;
+    mutedRef.current = false;
+    setIsMuted(false);
     setPhase('connecting');
     setErrorMessage('');
-    setStatusNotice('');
-    setUserCaption('');
-    setAssistantCaption('');
-    setLastAudioSrc(null);
-
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setPhase('permission-denied');
-      setErrorMessage(
-        'Navegador sem acesso ao microfone aqui. Você pode digitar abaixo para o LOID responder falando.'
-      );
-      return;
-    }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
-      streamRef.current = stream;
-      await startTurnListening(stream);
-    } catch (err) {
-      const name = err instanceof DOMException ? err.name : '';
-      setPhase('permission-denied');
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setErrorMessage(
-          'Permissão de microfone negada. Libere o microfone no navegador ou digite abaixo para conversar com áudio.'
-        );
-      } else if (name === 'NotFoundError') {
-        setErrorMessage(
-          'Nenhum microfone encontrado neste aparelho. Você pode enviar texto abaixo para ouvir a resposta.'
-        );
-      } else {
-        setErrorMessage(
-          'Não foi possível abrir o microfone agora. Use o campo de texto abaixo ou tente novamente.'
-        );
+      if (!aliveRef.current || session !== turnRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
+      streamRef.current = stream;
+      const ctx = new AudioContext();
+      ctxRef.current = ctx;
+      ctx.resume().catch(() => {});
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      timerRef.current = window.setInterval(() => monitor(analyser, buf), 50);
+      listen();
+    } catch (err) {
+      if (!aliveRef.current || session !== turnRef.current) return;
+      setPhase('denied');
+      setShowKeyboard(true);
+      setErrorMessage(
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Permissão de microfone negada. Libere no navegador ou digite abaixo.'
+          : 'Não foi possível abrir o microfone. Digite abaixo ou tente novamente.'
+      );
     }
-  }, [cleanupResources, startTurnListening]);
+  }, [cleanup, listen, monitor, setPhase]);
+
+  const toggleMute = useCallback(
+    (next: boolean) => {
+      mutedRef.current = next;
+      setIsMuted(next);
+      streamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
+      const current = phaseRef.current;
+      if (next && current === 'listening') {
+        discardRecording();
+        setPhase('muted');
+      } else if (!next && current === 'muted') {
+        listen();
+      }
+    },
+    [discardRecording, listen, setPhase]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
-    initializeSession();
-    return () => {
-      closedByUserRef.current = true;
-      cleanupResources();
+    setUserCaption('');
+    setAssistantCaption('');
+    setLastAudioSrc(null);
+    start();
+    // Microfone não fica aberto com o app em segundo plano.
+    const onHide = () => {
+      if (document.hidden) toggleMute(true);
     };
-  }, [isOpen, initializeSession, cleanupResources]);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      cleanup();
+    };
+  }, [isOpen, start, cleanup, toggleMute]);
 
   if (!isOpen) return null;
 
-  const toggleMute = () => {
-    const next = !isMuted;
-    isMutedRef.current = next;
-    setIsMuted(next);
-    if (streamRef.current) {
-      for (const track of streamRef.current.getAudioTracks()) {
-        track.enabled = !next;
-      }
-    }
-    if (next) {
-      setPhase('muted');
-      setAudioLevel(0);
-    } else if (phase === 'muted') {
-      setPhase('listening');
-    }
+  const tapOrb = () => {
+    const current = phaseRef.current;
+    if (current === 'speaking') {
+      turnRef.current++;
+      stopPlayback();
+      listen();
+    } else if (current === 'listening') finishRecording();
+    else if (current === 'muted') toggleMute(false);
+    else if (current === 'error') listen();
+    else if (current === 'denied') start();
   };
 
-  const phaseLabel: Record<VoicePhase, string> = {
-    connecting: 'Preparando microfone e voz…',
-    listening: isRecordingTurn ? 'Gravando sua fala… toque para enviar' : 'Pronto para ouvir você',
+  const title: Record<VoicePhase, string> = {
+    connecting: 'Iniciando',
+    listening: hearing ? 'Ouvindo você' : 'Pode falar',
+    thinking: 'Processando',
+    speaking: 'LOID falando',
+    muted: 'Em pausa',
+    denied: 'Sem microfone',
+    error: 'Falha na conexão',
+  };
+  const hint: Record<VoicePhase, string> = {
+    connecting: 'Preparando o microfone…',
+    listening: hearing ? 'Faça uma pausa para enviar' : 'Conversa contínua, sem apertar botão',
     thinking: 'Transcrevendo e pensando…',
-    speaking: 'LOID está falando…',
-    muted: 'Microfone silenciado',
-    'permission-denied': 'Microfone indisponível',
-    error: 'Erro ao processar fala',
+    speaking: 'Toque no núcleo para interromper',
+    muted: 'Toque no núcleo para voltar',
+    denied: 'Toque no núcleo para tentar de novo',
+    error: 'Toque no núcleo para tentar de novo',
   };
 
-  const ringScale = 1 + Math.min(0.32, audioLevel * 0.32);
+  const glass = 'border border-white/10 bg-white/[0.04] backdrop-blur-xl';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="voice-mode-title"
-      className="loid-safe-bottom fixed inset-0 z-50 flex flex-col justify-between bg-[#08080C]/98 px-4 py-5 backdrop-blur-md sm:px-8 sm:py-6"
+      className="loid-safe-bottom fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#05050A] px-4 py-4"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 90% 55% at 50% 38%, rgba(200,50,73,0.20), transparent 70%), radial-gradient(ellipse 70% 40% at 50% 105%, rgba(110,70,255,0.14), transparent 70%)',
+      }}
     >
-      <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <LoidLogo size={28} />
-          <div className="min-w-0">
-            <h2 id="voice-mode-title" className="truncate text-sm font-bold text-[#F3F2F4]">
-              Modo de Voz do LOID
-            </h2>
-            <p className="truncate text-xs text-[#9693A0]">
-              Whisper + {selectedModel} · Voz {settings.voiceName}
-            </p>
-          </div>
-        </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
+          maskImage: 'radial-gradient(ellipse at 50% 40%, #000, transparent 70%)',
+        }}
+      />
 
+      <header className={`relative mx-auto flex w-full max-w-xl items-center gap-3 rounded-2xl px-3 py-2.5 ${glass}`}>
+        <LoidLogo size={30} />
+        <div className="min-w-0 flex-1">
+          <h2 id="voice-mode-title" className="truncate text-sm font-bold tracking-[0.18em] text-white">
+            LOID VOICE
+          </h2>
+          <p className="truncate font-mono text-[10px] text-[#9693A0]">
+            {selectedModel} · {settings.voiceName}
+          </p>
+        </div>
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${
+            isMuted || phase === 'denied' || phase === 'error'
+              ? 'bg-[#6B6875]'
+              : 'animate-pulse bg-[#FF4D68] shadow-[0_0_10px_#FF4D68]'
+          }`}
+        />
+      </header>
+
+      <main className="relative mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col items-center justify-center text-center">
         <button
           type="button"
-          onClick={() => {
-            closedByUserRef.current = true;
-            cleanupResources();
-            onClose();
-          }}
-          aria-label="Encerrar modo de voz"
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#101017] px-3.5 text-xs font-semibold text-[#F3F2F4] transition-colors hover:bg-[#191923] whitespace-nowrap"
+          onClick={tapOrb}
+          aria-label={hint[phase]}
+          className="relative aspect-square w-full max-w-[min(100%,21rem,46dvh)] shrink rounded-full focus-visible:outline-2 focus-visible:outline-[#C83249]"
         >
-          <PhoneOff className="h-4 w-4 text-[#E05267]" />
-          <span>Encerrar</span>
+          <VoiceOrb phaseRef={phaseRef} levelRef={levelRef} />
         </button>
-      </div>
 
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center py-5 text-center">
-        <div className="relative flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
-          <div
-            aria-hidden="true"
-            style={{
-              transform: `scale(${ringScale})`,
-              opacity: phase === 'speaking' || isRecordingTurn ? 0.58 : 0.2,
-            }}
-            className={`absolute inset-2 rounded-full transition-transform duration-100 ${
-              phase === 'speaking' || isRecordingTurn
-                ? 'bg-[#C83249]/25 ring-2 ring-[#C83249]/65'
-                : 'bg-white/[0.06] ring-1 ring-white/20'
-            }`}
-          />
-          <div className="relative grid h-32 w-32 place-items-center rounded-full border border-white/[0.12] bg-[#101017] shadow-2xl">
-            <LoidLogo size={72} />
-          </div>
-        </div>
-
-        <div className="mt-5 flex items-center gap-2 text-sm font-semibold text-[#F3F2F4]">
-          {phase === 'speaking' && <Volume2 className="h-4 w-4 text-[#E05267]" />}
-          <span>{phaseLabel[phase]}</span>
-        </div>
-
-        {statusNotice && (
-          <p className="mt-1.5 max-w-md text-xs text-[#9693A0]">{statusNotice}</p>
-        )}
+        <p aria-live="polite" className="text-2xl font-semibold tracking-tight text-white">
+          {title[phase]}
+        </p>
+        <p className="mt-1 text-xs text-[#9693A0]">{hint[phase]}</p>
 
         {errorMessage && (
-          <div className="mt-4 w-full rounded-xl border border-[#C83249]/40 bg-[#191116] px-4 py-3 text-xs leading-relaxed text-[#F3F2F4]">
-            <p>{errorMessage}</p>
-            <p className="mt-1.5 text-[11px] text-[#9693A0]">
-              A saída de voz (TTS) continua disponível enviando uma mensagem no campo de texto abaixo.
-            </p>
-          </div>
+          <p className="mt-3 w-full rounded-2xl border border-[#C83249]/40 bg-[#C83249]/10 px-4 py-2.5 text-xs text-[#F3F2F4]">
+            {errorMessage}
+          </p>
         )}
 
         {(userCaption || assistantCaption) && (
-          <div className="mt-5 w-full space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#101017] p-4 text-left">
-            {userCaption && (
-              <p className="text-xs leading-relaxed text-[#D8D8E0]">
-                <span className="font-semibold text-[#F3F2F4]">Você:</span> {userCaption}
-              </p>
-            )}
-            {assistantCaption && (
-              <div className="space-y-2">
-                <p className="text-sm leading-relaxed text-[#F3F2F4]">
-                  <span className="font-semibold text-[#E05267]">LOID:</span> {assistantCaption}
-                </p>
-                {lastAudioSrc && (
-                  <button
-                    type="button"
-                    onClick={() => playReturnedAudio(lastAudioSrc, assistantCaption)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#191923] px-3 text-xs font-medium text-[#F3F2F4] hover:bg-white/[0.1]"
-                  >
-                    <Volume2 className="h-3.5 w-3.5 text-[#E05267]" />
-                    <span>Ouvir novamente</span>
-                  </button>
-                )}
-              </div>
+          <div className={`mt-4 max-h-[20dvh] w-full overflow-y-auto rounded-2xl p-4 text-left ${glass}`}>
+            {userCaption && <p className="text-xs text-[#9693A0]">{userCaption}</p>}
+            {assistantCaption && <p className="mt-1.5 text-sm leading-relaxed text-white">{assistantCaption}</p>}
+            {lastAudioSrc && phase !== 'speaking' && phase !== 'thinking' && (
+              <button
+                type="button"
+                onClick={() => play(lastAudioSrc, assistantCaption)}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#FF7A90]"
+              >
+                <Volume2 className="h-3.5 w-3.5" /> Ouvir novamente
+              </button>
             )}
           </div>
         )}
+      </main>
 
+      {showKeyboard && (
         <form
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            const text = fallbackText.trim();
-            if (!text || phase === 'thinking') return;
-            setFallbackText('');
-            await sendTurnPayload({ text });
+            const value = text.trim();
+            if (!value || phase === 'thinking') return;
+            setText('');
+            sendTurn({ text: value });
           }}
-          className="mt-4 flex w-full items-center gap-2"
+          className={`relative mx-auto mb-3 flex w-full max-w-xl items-center gap-2 rounded-2xl p-1.5 ${glass}`}
         >
-          <label htmlFor="voice-fallback-input" className="sr-only">
-            Enviar fala por texto
-          </label>
           <input
-            id="voice-fallback-input"
-            type="text"
-            value={fallbackText}
-            onChange={(e) => setFallbackText(e.target.value)}
-            placeholder="Ou digite uma frase para o LOID responder falando…"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#101017] px-3.5 text-sm text-[#F3F2F4] placeholder:text-[#9693A0]/70 focus:border-[#C83249] focus:outline-none"
+            autoFocus
+            aria-label="Mensagem para o LOID"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Digite para o LOID…"
+            className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm text-white focus:outline-none"
           />
           <button
             type="submit"
-            disabled={!fallbackText.trim() || phase === 'thinking'}
-            aria-label="Enviar fala em texto"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#C83249] text-white hover:bg-[#D84158] disabled:opacity-45"
+            disabled={!text.trim() || phase === 'thinking'}
+            aria-label="Enviar"
+            className="grid h-10 w-10 place-items-center rounded-xl bg-[#C83249] text-white disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </button>
         </form>
-      </div>
+      )}
 
-      <div className="mx-auto flex w-full max-w-xl flex-wrap items-center justify-center gap-3">
-        {phase !== 'permission-denied' && (
-          <button
-            type="button"
-            onClick={toggleMute}
-            className={`inline-flex h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors whitespace-nowrap ${
-              isMuted
-                ? 'border-[#C83249]/55 bg-[#C83249]/18 text-[#F3F2F4]'
-                : 'border-white/[0.1] bg-[#101017] text-[#F3F2F4] hover:bg-[#191923]'
-            }`}
-          >
-            {isMuted ? <MicOff className="h-4 w-4 text-[#E05267]" /> : <Mic className="h-4 w-4 text-[#E05267]" />}
-            <span>{isMuted ? 'Ativar microfone' : 'Silenciar'}</span>
-          </button>
-        )}
-
-        {phase !== 'permission-denied' && (
-          <button
-            type="button"
-            disabled={isMuted || phase === 'thinking'}
-            onClick={() => {
-              if (isRecordingTurn) {
-                stopRecordingAndSendTurn();
-              } else {
-                startRecordingTurn();
-              }
-            }}
-            className={`inline-flex h-12 shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition-colors whitespace-nowrap disabled:opacity-45 ${
-              isRecordingTurn
-                ? 'bg-[#B0243A] hover:bg-[#C83249]'
-                : 'bg-[#C83249] hover:bg-[#D84158]'
-            }`}
-          >
-            <Mic className="h-4 w-4" />
-            <span>{isRecordingTurn ? 'Enviar fala agora' : 'Gravar fala'}</span>
-          </button>
-        )}
-
-        {(phase === 'permission-denied' || phase === 'error') && (
-          <button
-            type="button"
-            onClick={() => initializeSession()}
-            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#101017] px-4 text-sm font-semibold text-[#F3F2F4] hover:bg-[#191923] whitespace-nowrap"
-          >
-            <RefreshCw className="h-4 w-4 text-[#E05267]" />
-            <span>Tentar microfone novamente</span>
-          </button>
-        )}
-      </div>
+      <footer className="relative mx-auto flex items-center justify-center gap-6 pb-1">
+        <button
+          type="button"
+          onClick={() => toggleMute(!isMuted)}
+          disabled={phase === 'denied'}
+          aria-label={isMuted ? 'Ativar microfone' : 'Silenciar'}
+          aria-pressed={isMuted}
+          className={`grid h-14 w-14 place-items-center rounded-full text-white disabled:opacity-40 ${glass}`}
+        >
+          {isMuted ? <MicOff className="h-5 w-5 text-[#FF4D68]" /> : <Mic className="h-5 w-5" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            cleanup();
+            onClose();
+          }}
+          aria-label="Encerrar modo de voz"
+          className="grid h-[68px] w-[68px] place-items-center rounded-full bg-gradient-to-br from-[#FF4D68] to-[#9E1B34] text-white shadow-[0_0_34px_rgba(255,77,104,0.45)]"
+        >
+          <PhoneOff className="h-6 w-6" />
+        </button>
+        <button
+          type="button"
+          onClick={() => (phase === 'denied' ? start() : setShowKeyboard((v) => !v))}
+          aria-label={phase === 'denied' ? 'Tentar microfone' : 'Teclado'}
+          className={`grid h-14 w-14 place-items-center rounded-full text-white ${glass}`}
+        >
+          {phase === 'denied' ? <RefreshCw className="h-5 w-5" /> : <Keyboard className="h-5 w-5" />}
+        </button>
+      </footer>
     </div>
   );
 }

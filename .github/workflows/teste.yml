@@ -1,0 +1,23 @@
+name: teste
+on:
+  push:
+    branches: [teste-ci]
+permissions:
+  contents: write
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp ci/e2e.mjs /tmp/e2e.mjs && git fetch -q --depth=1 origin main-work && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npx tsc --noEmit && npm run build && { npx tsx --test src/utils/*.test.ts || true; }
+      - run: |
+          npm i --no-save playwright && npx playwright install --with-deps chromium
+          npx --yes wrangler dev --port 8787 --var APP_ACCESS_PASSWORD:segredo > wrangler.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8787/api/health >/dev/null && break; sleep 3; done
+          cp /tmp/e2e.mjs ./e2e-tmp.mjs && node e2e-tmp.mjs
+      - run: |
+          git config user.name ci && git config user.email ci@example.com
+          git checkout -q -f --orphan telas && git rm -rq --cached . && git add -f shots && git commit -qm telas && git push -qf origin telas

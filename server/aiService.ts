@@ -4597,6 +4597,13 @@ export async function runObitoTechChat(params: {
       params.conversationId,
       anyVisionTextExtracted
     );
+    if (isCodingForge) {
+      console.error(
+        `[forge-diag] candidate=${candidate.id} ok=${callRes.ok} len=${callRes.text?.length || 0} ` +
+          `broken=${callRes.ok ? isBrokenAiResponse(callRes.text) : 'n/a'} err=${callRes.error || ''} ` +
+          `snippet=${JSON.stringify((callRes.text || '').slice(0, 180))}`
+      );
+    }
     if (!callRes.ok || isBrokenAiResponse(callRes.text)) continue;
     const text = callRes.text;
 
@@ -4615,7 +4622,10 @@ export async function runObitoTechChat(params: {
           if (isValidGameForgeResponse(repaired)) validCandidateText = repaired;
         }
       }
-      if (!validCandidateText || !isValidGameForgeResponse(validCandidateText)) continue;
+      if (!validCandidateText || !isValidGameForgeResponse(validCandidateText)) {
+        console.error(`[forge-diag] candidate=${candidate.id} FALHOU validação de jogo (len=${text.length})`);
+        continue;
+      }
 
       orchestrationSteps.push(
         buildOperationalStepSummary({
@@ -4703,7 +4713,10 @@ export async function runObitoTechChat(params: {
           if (isValidWebsiteBuilderResponse(repaired)) validCandidateText = repaired;
         }
       }
-      if (!validCandidateText || !isValidWebsiteBuilderResponse(validCandidateText)) continue;
+      if (!validCandidateText || !isValidWebsiteBuilderResponse(validCandidateText)) {
+        console.error(`[forge-diag] candidate=${candidate.id} FALHOU validação de site (len=${text.length})`);
+        continue;
+      }
 
       orchestrationSteps.push(
         buildOperationalStepSummary({

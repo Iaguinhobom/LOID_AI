@@ -44,8 +44,8 @@ export function GalaxyCanvas({ className = '', stars = 70 }: { className?: strin
       const radius = S * (0.13 + Math.sin(s * 1.4) * 0.008);
       const core = g.createRadialGradient(0, 0, 0, 0, 0, radius);
       core.addColorStop(0, 'rgba(255,250,235,.9)');
-      core.addColorStop(0.35, 'rgba(255,150,110,.35)');
-      core.addColorStop(1, 'rgba(255,30,40,0)');
+      core.addColorStop(0.35, 'rgba(255,200,160,.35)');
+      core.addColorStop(1, 'rgba(255,60,100,0)');
       g.fillStyle = core;
       g.fillRect(-radius, -radius, radius * 2, radius * 2);
 

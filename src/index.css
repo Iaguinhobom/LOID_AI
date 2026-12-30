@@ -699,10 +699,10 @@ button.loid-bento-card:active { scale: 0.975; }
 
 
 /* Logo com galáxia viva */
-.loid-galaxy-logo { position: relative; width: min(15rem, 66vw); aspect-ratio: 625 / 500; margin-inline: auto; pointer-events: none; user-select: none; }
+.loid-galaxy-logo { display: flex; flex-direction: column; align-items: center; width: min(15rem, 66vw); margin-inline: auto; pointer-events: none; user-select: none; }
 @media (min-width: 640px) { .loid-galaxy-logo { width: 18rem; } }
-.loid-galaxy-logo > img { position: absolute; left: 0; bottom: 0; width: 100%; filter: drop-shadow(0 4px 12px rgba(0,0,0,.6)); }
-.loid-galaxy-canvas { position: absolute; left: 3%; top: -20%; width: 90%; aspect-ratio: 1; }
+.loid-galaxy-canvas { width: 100%; aspect-ratio: 1; margin-block: -20% -19%; }
+.loid-wordmark { position: relative; width: 74%; filter: drop-shadow(0 0 9px rgba(255,36,56,.55)); }
 @keyframes loidSpin { to { transform: rotate(360deg); } }
 
 /* Indicador de processamento */

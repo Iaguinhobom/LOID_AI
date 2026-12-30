@@ -131,52 +131,6 @@ export function WelcomeScreen({
           className="pointer-events-none absolute h-28 w-28 rounded-full bg-[#C83249]/18 blur-2xl sm:h-48 sm:w-48 sm:blur-3xl"
         />
 
-        {/* Rotating cosmic ring halo behind emblem */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 260 260"
-          className="loid-galaxy-orbit-cw pointer-events-none absolute h-32 w-32 opacity-70 sm:h-56 sm:w-56"
-        >
-          <defs>
-            <linearGradient id="loidOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#E05267" stopOpacity="0.6" />
-              <stop offset="50%" stopColor="#F3F2F4" stopOpacity="0.15" />
-              <stop offset="100%" stopColor="#C83249" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <circle
-            cx="130"
-            cy="130"
-            r="114"
-            fill="none"
-            stroke="url(#loidOrbitGrad)"
-            strokeWidth="1.2"
-            strokeDasharray="4 6"
-          />
-          <circle cx="244" cy="130" r="2.6" fill="#E05267" />
-          <circle cx="48" cy="48" r="1.8" fill="#F3F2F4" opacity="0.85" />
-        </svg>
-
-        {/* Counter-rotating inner orbital shimmer */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 240 240"
-          className="loid-galaxy-orbit-ccw pointer-events-none absolute h-28 w-28 opacity-50 sm:h-48 sm:w-48"
-        >
-          <ellipse
-            cx="120"
-            cy="120"
-            rx="102"
-            ry="58"
-            transform="rotate(-24 120 120)"
-            fill="none"
-            stroke="rgba(224,82,103,0.45)"
-            strokeWidth="1"
-            strokeDasharray="16 14"
-          />
-          <circle cx="28" cy="152" r="2" fill="#E05267" />
-        </svg>
-
         <GalaxyLogo />
       </div>
 

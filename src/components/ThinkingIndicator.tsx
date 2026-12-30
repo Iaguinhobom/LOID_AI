@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { GalaxyCanvas } from './GalaxyCanvas';
 
 const PHRASES = ['Pensando', 'Conectando ideias', 'Montando a resposta', 'Quase lá'];
 
@@ -13,11 +14,7 @@ export function ThinkingIndicator() {
   return (
     <div className="loid-think" role="status" aria-label="Processando resposta">
       <div className="loid-think-head">
-        <span aria-hidden="true" className="loid-think-orb">
-          <i />
-          <i />
-          <b />
-        </span>
+        <GalaxyCanvas className="loid-think-orb" stars={700} />
         <span key={phrase} className="loid-think-text">{phrase}…</span>
         <span aria-hidden="true" className="loid-think-time">{seconds}s</span>
       </div>

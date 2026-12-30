@@ -937,11 +937,29 @@ export function buildStructuredSiteBrief(rawQuery: string): SiteBrief {
       accentText: '#ffffff',
       border: 'rgba(255,255,255,0.11)',
     },
-    categories: ['Todos', 'Essencial', 'Assinatura', 'Sob Medida'],
+    categories: ['Todos', 'Essencial', 'Completo', 'Sob Medida'],
     offerings: [
-      { cat: 'Essencial', name: 'Atendimento Essencial', price: 'Sob Consulta', numPrice: 0, desc: 'Diagnóstico objetivo com plano claro de execução.' },
-      { cat: 'Assinatura', name: 'Projeto Assinatura', price: 'Mais Escolhido', numPrice: 0, desc: 'Acompanhamento completo da concepção à entrega final.' },
-      { cat: 'Sob Medida', name: 'Pacote Exclusivo', price: 'Personalizado', numPrice: 0, desc: 'Estrutura dedicada conforme metas específicas do cliente.' },
+      {
+        cat: 'Essencial',
+        name: `${topicLabel} Essencial`,
+        price: 'Sob Consulta',
+        numPrice: 0,
+        desc: `Atendimento direto para quem busca ${topicLabel.toLowerCase()}, com resposta rápida e suporte dedicado.`,
+      },
+      {
+        cat: 'Completo',
+        name: `${topicLabel} Completo`,
+        price: 'Mais Escolhido',
+        numPrice: 0,
+        desc: `Solução completa de ${topicLabel.toLowerCase()}, do primeiro contato até a entrega final.`,
+      },
+      {
+        cat: 'Sob Medida',
+        name: 'Projeto Sob Medida',
+        price: 'Personalizado',
+        numPrice: 0,
+        desc: `Estrutura flexível pensada para as necessidades específicas de quem procura ${topicLabel.toLowerCase()}.`,
+      },
     ],
     highlights: [
       { label: 'Atendimento', value: 'Consultivo' },
@@ -988,20 +1006,24 @@ export function scoreAndFilterSiteImages(
       continue;
     }
 
-    let score = 0;
+    let keywordScore = 0;
     for (const pos of posTerms) {
-      if (haystack.includes(pos)) score += 3;
+      if (haystack.includes(pos)) keywordScore += 3;
     }
+    let score = keywordScore;
     if (/pinimg\.com|pexels\.com|unsplash\.com|pixabay\.com/i.test(item.url)) {
-      score += 2;
+      score += 1;
     }
     if (/\.(?:jpe?g|png|webp)(\?|$)/i.test(item.url)) {
       score += 1;
     }
 
-    // Strict threshold when segment has well-defined positive vocabulary
-    const hasPositiveDomainMatch = posTerms.length === 0 || posTerms.some((pos) => haystack.includes(pos));
-    if (!hasPositiveDomainMatch && posTerms.length >= 3 && score < 3) {
+    // Whenever the brief has a real topic/keyword list (virtually always, even with a single word),
+    // the title or URL must actually mention one of those words. A trusted stock-photo domain or a
+    // normal image extension is not evidence of relevance on its own — that gap let totally unrelated
+    // photos (e.g. a biology diagram for a bike shop) slip through just because the query only had
+    // one or two keywords, which used to skip this check entirely.
+    if (posTerms.length > 0 && keywordScore === 0) {
       rejected.push({
         url: item.url,
         title: item.title,
@@ -1507,7 +1529,7 @@ a { color: inherit; text-decoration: none; }
         <div class="contact-box">
           <div>
             <span class="badge">${escapeAttr(brief.businessName)}</span>
-            <h2 style="margin-top:12px;font-size:1.65rem;">Pronto para atender você</h2>
+            <h2 style="margin-top:12px;font-size:1.65rem;">${escapeAttr(brief.primaryCta)} com a ${escapeAttr(brief.businessName)}</h2>
             <p style="color:var(--muted);font-size:0.92rem;margin-top:8px;">
               ${escapeAttr(brief.primaryGoal)}. Envie seus dados para atendimento direto.
             </p>

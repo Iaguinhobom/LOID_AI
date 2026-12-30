@@ -38,6 +38,7 @@ import {
   buildModularGameFiles,
   buildStructuredGameBrief,
 } from './gamePipeline';
+import { forgeProject } from './studioForge';
 import {
   buildOperationalStepSummary,
   classifyRequestComplexity,
@@ -4536,7 +4537,6 @@ export async function runObitoTechChat(params: {
     }
   }
 
-  const maxCandidates = isCodingForge ? candidates.slice(0, 3) : candidates;
   const codingAssets = skillResult.fetchedAssets || [];
   const taskClassification = classifyRequestComplexity({
     prompt: lastMsg.rawContent,
@@ -4583,200 +4583,75 @@ export async function runObitoTechChat(params: {
   const orchestrationSteps: OrchestrationStepSummary[] = [];
   let effectiveSystemInstruction = params.systemInstruction;
 
-  for (const candidate of maxCandidates) {
+  // Sites e jogos: equipe de IAs em paralelo, sem modelo pronto disfarçado.
+  if (isCodingForge) {
+    const kind = skillResult.preferGameCodingChain ? 'game' : 'site';
+    const nameOf = (id?: string) => poolModels.find((m) => m.id === id)?.name || id || '';
+    const started = Date.now();
+    const result = await forgeProject({
+      kind,
+      request: skillResult.rawQuery || lastMsg.rawContent,
+      imageUrls: codingAssets.map((a) => a.url),
+      modelIds: poolModels.map((m) => m.id),
+      call: async (id, prompt, timeoutMs) => {
+        const spec = poolModels.find((m) => m.id === id);
+        if (!spec || params.signal?.aborted) return '';
+        const res = await callSingleAiModel(
+          spec,
+          [{ role: 'user', rawContent: prompt, enrichedContent: prompt, images: [], files: [] }],
+          'Você é um desenvolvedor front-end e de jogos de elite. Entregue código completo.',
+          undefined,
+          params.signal,
+          timeoutMs
+        );
+        return res.ok ? res.text : '';
+      },
+    });
+    if (!result) {
+      return {
+        ok: false,
+        error: `Nenhuma IA conseguiu entregar um ${kind === 'game' ? 'jogo' : 'site'} completo agora. Tente de novo ou descreva de forma mais curta.`,
+      };
+    }
+    const file = kind === 'game' ? 'loid_game.html' : 'index.html';
+    return {
+      ok: true,
+      text: `${kind === 'game' ? 'Jogo' : 'Site'} criado pela equipe de IAs do LOID.\n\n\`\`\`html:${file}\n${result.html}\n\`\`\``,
+      usedModelId: result.builder,
+      usedModelName: `${nameOf(result.builder)} · Estúdio LOID`,
+      requestedModelId: requestedRawId || primary.id,
+      requestedModelName: primary.name,
+      providerId: 'loid-studio',
+      adapterId: 'studio-forge',
+      fallbackUsed: false,
+      orchestrationSteps: [
+        buildOperationalStepSummary({
+          agent: 'DEVELOPER',
+          roleLabel: 'Estúdio em equipe',
+          modelName: nameOf(result.builder),
+          status: 'completed',
+          durationMs: Date.now() - started,
+          summary: `${result.planner ? `Plano: ${nameOf(result.planner)}. ` : ''}${result.tried} IAs construíram; venceu a mais completa.`,
+        }),
+      ],
+    };
+  }
+
+  for (const candidate of candidates) {
     if (params.signal?.aborted) break;
-    const candidateStart = Date.now();
     const callRes = await callSingleAiModel(
       candidate,
       effectiveMessages,
       effectiveSystemInstruction,
       candidate.supportsVision ? visionEnriched.primaryImageUrl : undefined,
       params.signal,
-      isCodingForge ? 9500 : undefined,
+      undefined,
       false,
       params.conversationId,
       anyVisionTextExtracted
     );
     if (!callRes.ok || isBrokenAiResponse(callRes.text)) continue;
     const text = callRes.text;
-
-    if (skillResult.preferGameCodingChain) {
-      let validCandidateText = isValidGameForgeResponse(text)
-        ? normalizeGameForgeResponse(text, codingAssets)
-        : '';
-      if (!validCandidateText) {
-        const hasBodyAndCanvas =
-          text.length >= 1000 &&
-          /<body\b/i.test(text) &&
-          /<canvas\b|\bTHREE\./i.test(text) &&
-          !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
-        if (hasBodyAndCanvas) {
-          const repaired = normalizeGameForgeResponse(text, codingAssets);
-          if (isValidGameForgeResponse(repaired)) validCandidateText = repaired;
-        }
-      }
-      if (!validCandidateText || !isValidGameForgeResponse(validCandidateText)) continue;
-
-      orchestrationSteps.push(
-        buildOperationalStepSummary({
-          agent: 'DEVELOPER',
-          roleLabel: 'Engenharia Game Forge',
-          modelName: candidate.name,
-          status: 'completed',
-          durationMs: Date.now() - candidateStart,
-          summary: 'Motor do jogo gerado com loop e controles integrados.',
-        })
-      );
-
-      let attributionNote = '';
-      const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
-      if (reviewer && !params.signal?.aborted) {
-        const revStart = Date.now();
-        const revCall = await callSingleAiModel(
-          reviewer,
-          [
-            {
-              role: 'user',
-              rawContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
-              enrichedContent: `Revise rapidamente este código de jogo HTML5/JS:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" se jogável sem erros críticos de sintaxe/loop/mobile, ou "DEFECT: <curto>" se houver bug claro.`,
-              images: [],
-              files: [],
-            },
-          ],
-          'Você é um revisor técnico estrito de Game Forge HTML5/JS.',
-          undefined,
-          params.signal,
-          4200,
-          false
-        ).catch(() => null);
-
-        if (revCall?.ok && /\bAPPROVED\b/i.test(revCall.text)) {
-          attributionNote = ` · Revisado por ${reviewer.name}`;
-          orchestrationSteps.push(
-            buildOperationalStepSummary({
-              agent: 'VERIFIER',
-              roleLabel: 'Auditoria de Jogabilidade',
-              modelName: reviewer.name,
-              status: 'completed',
-              durationMs: Date.now() - revStart,
-              summary: 'Sintaxe JS, loop de quadros e controles móveis aprovados.',
-            })
-          );
-        } else if (revCall?.ok && /\bDEFECT:/i.test(revCall.text)) {
-          continue;
-        }
-      }
-
-      const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
-      const fallbackReason =
-        candidate.id !== primary.id
-          ? `${primary.name} indisponível ou reprovado na validação Game Forge; alternado para ${candidate.name}.`
-          : visionFallbackNotice;
-
-      return {
-        ok: true,
-        text: validCandidateText,
-        usedModelId: candidate.id,
-        usedModelName: `${candidate.name} · Game Forge${attributionNote}`,
-        requestedModelId: requestedRawId || primary.id,
-        requestedModelName: primary.name,
-        providerId: callRes.providerId,
-        adapterId: callRes.adapterId,
-        fallbackUsed,
-        ...(fallbackReason ? { fallbackReason } : {}),
-        orchestrationSteps,
-      };
-    }
-
-    if (skillResult.preferWebsiteCodingChain) {
-      let validCandidateText = isValidWebsiteBuilderResponse(text)
-        ? normalizeWebsiteBuilderResponse(text, codingAssets)
-        : '';
-      if (!validCandidateText) {
-        const hasBodyStructure =
-          text.length >= 950 &&
-          /<body\b/i.test(text) &&
-          /<(?:h1|section|header|main|div|nav)\b/i.test(text) &&
-          !/assistente\s+do\s+free\.ai|não\s+posso\s+assumir\s+a\s+identidade/i.test(text);
-        if (hasBodyStructure) {
-          const repaired = normalizeWebsiteBuilderResponse(text, codingAssets);
-          if (isValidWebsiteBuilderResponse(repaired)) validCandidateText = repaired;
-        }
-      }
-      if (!validCandidateText || !isValidWebsiteBuilderResponse(validCandidateText)) continue;
-
-      orchestrationSteps.push(
-        buildOperationalStepSummary({
-          agent: 'DEVELOPER',
-          roleLabel: 'Construção Web',
-          modelName: candidate.name,
-          status: 'completed',
-          durationMs: Date.now() - candidateStart,
-          summary: 'Layout responsivo e ativos visuais estruturados.',
-        })
-      );
-
-      const siteBrief = buildStructuredSiteBrief(skillResult.rawQuery || lastMsg.rawContent);
-      let attributionNote = '';
-      const reviewer = maxCandidates.find((c) => c.id !== candidate.id);
-      if (reviewer && !params.signal?.aborted) {
-        const revStart = Date.now();
-        const reviewPrompt = `Audite rapidamente se este HTML respeita o segmento "${siteBrief.segment}" (marca "${siteBrief.businessName}") sem misturar produtos de outro nicho, sem links quebrados e responsivo em 360px:\n${validCandidateText.slice(0, 4200)}\nResponda APENAS "APPROVED" ou "DEFECT: <curto>".`;
-        const revCall = await callSingleAiModel(
-          reviewer,
-          [
-            {
-              role: 'user',
-              rawContent: reviewPrompt,
-              enrichedContent: reviewPrompt,
-              images: [],
-              files: [],
-            },
-          ],
-          'Você é um Diretor de Arte e Revisor Front-End rigoroso.',
-          undefined,
-          params.signal,
-          4200,
-          false
-        ).catch(() => null);
-
-        if (revCall?.ok && /\bAPPROVED\b/i.test(revCall.text)) {
-          attributionNote = ` · Revisado por ${reviewer.name}`;
-          orchestrationSteps.push(
-            buildOperationalStepSummary({
-              agent: 'VERIFIER',
-              roleLabel: 'QA & Direção Visual',
-              modelName: reviewer.name,
-              status: 'completed',
-              durationMs: Date.now() - revStart,
-              summary: 'Coerência de nicho, links e responsividade aprovados.',
-            })
-          );
-        } else if (revCall?.ok && /\bDEFECT:/i.test(revCall.text)) {
-          continue;
-        }
-      }
-
-      const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
-      const fallbackReason =
-        candidate.id !== primary.id
-          ? `${primary.name} indisponível ou reprovado na auditoria Web; alternado para ${candidate.name}.`
-          : visionFallbackNotice;
-
-      return {
-        ok: true,
-        text: validCandidateText,
-        usedModelId: candidate.id,
-        usedModelName: `${candidate.name} · Site Builder${attributionNote}`,
-        requestedModelId: requestedRawId || primary.id,
-        requestedModelName: primary.name,
-        providerId: callRes.providerId,
-        adapterId: callRes.adapterId,
-        fallbackUsed,
-        ...(fallbackReason ? { fallbackReason } : {}),
-        orchestrationSteps,
-      };
-    }
 
     const fallbackUsed = candidate.id !== primary.id || Boolean(visionFallbackNotice) || resolvedViaAlias;
     let fallbackReason = visionFallbackNotice;
@@ -4798,70 +4673,6 @@ export async function runObitoTechChat(params: {
       fallbackUsed,
       ...(fallbackReason ? { fallbackReason } : {}),
       ...(orchestrationSteps.length > 0 ? { orchestrationSteps } : {}),
-    };
-  }
-
-  // Deterministic resilient fallback so Website Builder & Game Forge NEVER fail with empty/incomplete code
-  if (skillResult.preferWebsiteCodingChain) {
-    const projectFiles = buildResilientWebsiteFiles(
-      skillResult.rawQuery || lastMsg.rawContent,
-      codingAssets
-    );
-    const fencedOutput = projectFiles
-      .map((f) => `\`\`\`${f.type}:${f.path}\n${f.content}\n\`\`\``)
-      .join('\n\n');
-    return {
-      ok: true,
-      text: `Site criado com direção visual adaptada ao segmento${codingAssets.length ? ' e imagens selecionadas' : ''}. Use o preview abaixo para testar e publicar em /s/. \n\n${fencedOutput}`,
-      usedModelId: 'gpt-5.4-mini',
-      usedModelName: 'LOID Website Forge',
-      requestedModelId: requestedRawId || primary.id,
-      requestedModelName: primary.name,
-      providerId: 'loid-deterministic-forge',
-      adapterId: 'website-forge-fallback',
-      fallbackUsed: true,
-      fallbackReason: 'Gerado diretamente pelo motor visual do LOID.',
-      orchestrationSteps: [
-        ...orchestrationSteps,
-        buildOperationalStepSummary({
-          agent: 'DEVELOPER',
-          roleLabel: 'Website Forge Resiliente',
-          modelName: 'LOID Website Forge',
-          status: 'completed',
-          durationMs: 120,
-          summary: `Gerados ${projectFiles.length} arquivos estruturados com fallback garantido.`,
-        }),
-      ],
-    };
-  }
-
-  if (skillResult.preferGameCodingChain) {
-    const gameFiles = buildModularGameFiles(skillResult.rawQuery || lastMsg.rawContent);
-    const fencedGame = gameFiles
-      .map((f) => `\`\`\`${f.type === 'js' ? 'js' : f.type}:${f.path}\n${f.content}\n\`\`\``)
-      .join('\n\n');
-    return {
-      ok: true,
-      text: `Jogo pronto para jogar! Use os controles na tela ou no teclado e toque em **Jogar Ao Vivo**.\n\n${fencedGame}`,
-      usedModelId: 'gpt-5.4-mini',
-      usedModelName: 'LOID Game Forge Modular',
-      requestedModelId: requestedRawId || primary.id,
-      requestedModelName: primary.name,
-      providerId: 'loid-deterministic-forge',
-      adapterId: 'game-forge-fallback',
-      fallbackUsed: true,
-      fallbackReason: 'Modelos LLM indisponíveis; gerado via LOID Game Forge modular determinístico.',
-      orchestrationSteps: [
-        ...orchestrationSteps,
-        buildOperationalStepSummary({
-          agent: 'DEVELOPER',
-          roleLabel: 'Game Forge Modular',
-          modelName: 'LOID Game Forge Modular',
-          status: 'completed',
-          durationMs: 110,
-          summary: `Gerados ${gameFiles.length} arquivos modulares de jogo.`,
-        }),
-      ],
     };
   }
 

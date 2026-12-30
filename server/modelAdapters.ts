@@ -368,7 +368,7 @@ export const duckOpenAiAdapter: ModelAdapter = {
         }
         const res = await fetchJsonSafe(
           u.toString(),
-          { signal: buildEffectiveSignal(Math.min(timeoutMs, 9500), input.signal) },
+          { signal: buildEffectiveSignal(timeoutMs, input.signal) },
           fetchImpl
         );
         const reply = extractObitoTechReply(res.data);
@@ -420,7 +420,7 @@ export const duckOpenAiAdapter: ModelAdapter = {
               ...input.messages.map((m) => ({ role: m.role, content: m.content })),
             ],
           }),
-          signal: buildEffectiveSignal(Math.min(timeoutMs, 9000), input.signal),
+          signal: buildEffectiveSignal(timeoutMs, input.signal),
         },
         fetchImpl
       );

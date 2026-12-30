@@ -260,7 +260,7 @@ export function TerminalStudioView({
     const promptText = (customPrompt ?? sitePrompt).trim();
     if (!promptText || siteGenerating) return;
     setSiteGenerating(true);
-    setSiteStatus('Buscando fotos reais nas APIs e montando projeto web multi-arquivo…');
+    setSiteStatus('Equipe de IAs planejando e construindo… pode levar até 2 minutos.');
 
     handleFetchStudioAssets(promptText, 'site');
 
@@ -308,7 +308,7 @@ export function TerminalStudioView({
     const base = (customPrompt ?? gamePrompt).trim();
     if (!base || gameGenerating) return;
     setGameGenerating(true);
-    setGameStatus(`Forjando jogo ${gameStyle} e otimizando controles/desempenho…`);
+    setGameStatus(`Equipe de IAs construindo o jogo ${gameStyle}… pode levar até 2 minutos.`);
 
     const fullPrompt = `/jogo [${gameStyle}] ${base}`;
     handleFetchStudioAssets(base, 'game');

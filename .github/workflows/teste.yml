@@ -18,6 +18,7 @@ jobs:
           npx --yes wrangler dev --port 8787 --var APP_ACCESS_PASSWORD:segredo > wrangler.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:8787/api/health >/dev/null && break; sleep 3; done
           cp /tmp/e2e.mjs ./e2e-tmp.mjs && node e2e-tmp.mjs
+          grep -i "forge-diag" wrangler.log > shots/forge-diag.log || true
       - run: |
           git config user.name ci && git config user.email ci@example.com
           git checkout -q -f --orphan telas && git rm -rq --cached . && git add -f shots && git commit -qm telas && git push -qf origin telas

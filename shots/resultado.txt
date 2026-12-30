@@ -1,0 +1,14 @@
+criar: 200 {"ok":true,"site":{"slug":"teste-ci","title":"Teste","url":"/s/teste-ci","projectType":"website","framework":"static","entrypoint":"index.html","fileCount":1,"v
+sobrescrever sem senha: 401 {"error":"Senha incorreta ou ausente."}
+sobrescrever com senha: 200 {"ok":true,"site":{"slug":"teste-ci","title":"Teste","url":"/s/teste-ci","projectType":"website","framework":"static","entrypoint":"index.html","fileCount":1,"v
+renomear sem senha: 401 {"ok":false,"error":"Senha incorreta ou ausente."}
+apagar senha errada: 401 {"ok":false,"error":"Senha incorreta ou ausente."}
+ver pagina: 200 <!doctype html><html><head>
+  <base href="/s/teste-ci/" />
+<style id="loid-site-base">html{background:#09090d}body:not([class*="bg-white"]):not([class*="bg-ston
+apagar com senha: 200 {"ok":true}
+health: 200 {"ok":true,"service":"loid-ai","configured":true,"engine":"loid-unified-core","keyMode":"none","customProvidersCount":0,"totalCatalogEndpoints":674,"voiceLiveAv
+largura: 412/412
+seletor: GPT-4o Mini Vision
+gen-site: status=200 tempo=34747ms providerId=loid-deterministic-forge fallbackUsed=true tamanho=35350 tem_html=true vazamento=false texto_generico=false
+gen-jogo: status=200 tempo=47237ms providerId=loid-deterministic-forge fallbackUsed=true tamanho=32265 tem_html=true vazamento=false texto_generico=false

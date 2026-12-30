@@ -1,0 +1,422 @@
+Site criado com direção visual adaptada ao segmento e imagens selecionadas. Use o preview abaixo para testar e publicar em /s/. 
+
+```html:index.html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pedal Prime — Bicicletas Chamada Pedal com direção autoral e presença marcante</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=DM+Sans:wght@400;500;600;700&amp;display=swap" />
+  <style id="loid-site-base">
+    html,body{margin:0;padding:0;background:#09090d;color:#f4f4f6;}
+  </style>
+  <link rel="stylesheet" href="./assets/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="./index.html" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Pedal Prime</span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="./index.html" class="active">Início</a>
+        <a href="#catalogo">Soluções</a>
+        <a href="./sobre.html" class="nav-hide-sm">Sobre</a>
+        <a href="#contato" class="btn-primary">Falar Conosco</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="badge">Atendimento Especializado · Seg–Sáb</span>
+          <h1 class="hero-title">Bicicletas Chamada Pedal com direção autoral e presença marcante</h1>
+          <p class="hero-sub">Apresentação curada para bicicletas chamada pedal, combinando design editorial, navegação fluida e contato direto no celular e desktop.</p>
+          <div class="hero-actions">
+            <a href="#catalogo" class="btn-primary">Falar Conosco</a>
+            <a href="./sobre.html" class="btn-secondary">Ver Soluções</a>
+          </div>
+          <div class="metrics"><div><div class="metric-val">Consultivo</div><div class="metric-lbl">Atendimento</div></div><div><div class="metric-val">Etapas reais</div><div class="metric-lbl">Prazo Claro</div></div><div><div class="metric-val">Sob medida</div><div class="metric-lbl">Qualidade</div></div></div>
+        </div>
+        <div class="hero-media">
+          <img src="https://i.pinimg.com/originals/9e/d6/35/9ed635ae4178a2225bf4c7abb106894a.jpg" alt="Pedal Prime" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+        </div>
+      </div>
+    </section>
+
+    <section id="catalogo" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2>Serviços & Especialidades</h2>
+            <p style="margin:6px 0 0;color:var(--muted);font-size:0.92rem;">Escolha uma categoria para filtrar ou iniciar seu atendimento.</p>
+          </div>
+          <div id="categoryFilters" class="filter-row">
+            <button type="button" data-cat="Todos" class="chip active">Todos</button><button type="button" data-cat="Essencial" class="chip">Essencial</button><button type="button" data-cat="Completo" class="chip">Completo</button><button type="button" data-cat="Sob Medida" class="chip">Sob Medida</button>
+          </div>
+        </div>
+
+        <div id="offeringsGrid" class="cards-grid"></div>
+
+        <div id="bagBar" class="bag-bar" aria-live="polite">
+          <span id="bagSummary" style="font-weight:700;font-size:0.9rem;">0 itens</span>
+          <a href="#contato" class="btn-primary" style="min-height:38px;padding:0 14px;font-size:0.82rem;">Finalizar</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <h2 style="margin-bottom:16px;">Galeria</h2>
+        <div class="gallery-grid">
+          <div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/9e/d6/35/9ed635ae4178a2225bf4c7abb106894a.jpg" alt="bicicletas chamada Pedal editorial photography" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div><div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/58/27/de/5827decff31cecfd516f21339a05b891.jpg" alt="bicicletas chamada Pedal editorial photography" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div><div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/b8/64/7c/b8647c1da4c31d28913d88f121421b6d.jpg" alt="bicicletas chamada Pedal editorial photography" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div><div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/ee/ad/fb/eeadfb4b214018ebfd277e6e319ad0c7.png" alt="bicicletas chamada Pedal editorial photography" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div><div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/00/d4/8c/00d48c380ddba6c329bfefb34ddfefd6.jpg" alt="bicicletas chamada Pedal editorial photography" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div><div class="gallery-tile">
+            <img src="https://i.pinimg.com/originals/3f/32/1e/3f321eaf2d6b9d06ce92bf8f359bbebb.jpg" alt="bicicletas chamada Pedal workspace" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contato" class="section">
+      <div class="wrap">
+        <div class="contact-box">
+          <div>
+            <span class="badge">Pedal Prime</span>
+            <h2 style="margin-top:12px;font-size:1.65rem;">Falar Conosco com a Pedal Prime</h2>
+            <p style="color:var(--muted);font-size:0.92rem;margin-top:8px;">
+              Apresentar proposta de valor e gerar contatos qualificados. Envie seus dados para atendimento direto.
+            </p>
+          </div>
+          <form id="contactForm" style="display:grid;gap:10px;">
+            <input id="leadName" class="input" type="text" required placeholder="Seu nome" aria-label="Seu nome" />
+            <input id="leadMsg" class="input" type="text" required placeholder="Como podemos ajudar?" aria-label="Mensagem" />
+            <button type="submit" class="btn-primary">Falar Conosco</button>
+            <p id="contactFeedback" style="margin:0;font-size:0.82rem;color:var(--accent);" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top:1px solid var(--border);padding:24px 0;text-align:center;color:var(--muted);font-size:0.82rem;">
+    <div class="wrap">Pedal Prime · Atendimento Especializado · Seg–Sáb</div>
+  </footer>
+  <script src="./assets/js/app.js"></script>
+</body>
+</html>
+```
+
+```html:sobre.html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sobre — Pedal Prime</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&amp;family=DM+Sans:wght@400;500;600;700&amp;display=swap" />
+  <style id="loid-site-base">
+    html,body{margin:0;padding:0;background:#09090d;color:#f4f4f6;}
+  </style>
+  <link rel="stylesheet" href="./assets/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="./index.html" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Pedal Prime</span>
+      </a>
+      <nav class="nav">
+        <a href="./index.html">Início</a>
+        <a href="./sobre.html" class="active">Sobre</a>
+        <a href="./index.html#contato" class="btn-primary">Falar Conosco</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="badge">Nossa História</span>
+        <h1 class="hero-title" style="font-size:clamp(1.7rem,3.6vw,2.6rem);">Pedal Prime</h1>
+        <p class="hero-sub">Apresentação curada para bicicletas chamada pedal, combinando design editorial, navegação fluida e contato direto no celular e desktop.</p>
+        <p class="hero-sub">Público principal: Visitantes procurando serviços e soluções de alta confiança.</p>
+        <div class="hero-actions">
+          <a href="./index.html" class="btn-primary">Voltar ao Início</a>
+          <a href="./index.html#contato" class="btn-secondary">Falar com a Equipe</a>
+        </div>
+      </div>
+      <div class="hero-media">
+        <img src="https://i.pinimg.com/originals/9e/d6/35/9ed635ae4178a2225bf4c7abb106894a.jpg" alt="Pedal Prime" referrerpolicy="no-referrer" onerror="this.src='data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EPedal%20Prime%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EAtendimento%20Especializado%20%C2%B7%20Seg%E2%80%93S%C3%A1b%3C%2Ftext%3E%3C%2Fsvg%3E';this.onerror=null" />
+      </div>
+    </div>
+  </main>
+
+  <footer style="border-top:1px solid var(--border);padding:24px 0;text-align:center;color:var(--muted);font-size:0.82rem;">
+    <div class="wrap">Pedal Prime · Todos os direitos reservados</div>
+  </footer>
+</body>
+</html>
+```
+
+```css:assets/css/styles.css
+:root {
+  --bg: #09090d;
+  --surface: #12121a;
+  --surface-alt: #1a1a25;
+  --text: #f4f4f6;
+  --muted: #9ca3af;
+  --accent: #e11d48;
+  --accent-text: #ffffff;
+  --border: rgba(255,255,255,0.11);
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'DM Sans', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.025em; margin: 0; }
+a { color: inherit; text-decoration: none; }
+.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.brand { font-family: var(--font-display); font-size: 1.125rem; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+.brand-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); display: inline-block; }
+.nav { display: flex; align-items: center; gap: 18px; font-size: 0.875rem; color: var(--muted); }
+.nav a:hover, .nav a.active { color: var(--text); font-weight: 600; }
+.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 20px; border-radius: 12px; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 0.9rem;
+}
+.btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: 12px; cursor: pointer;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 0.9rem;
+}
+.badge {
+  display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 700; border: 1px solid var(--border);
+  background: var(--surface); color: var(--accent);
+}
+.hero { padding: 40px 0 32px; }
+.hero-grid { display: grid; gap: 28px; grid-template-columns: 1fr; align-items: center; }
+@media (min-width: 860px) {
+  .hero { padding: 64px 0 48px; }
+  .hero-grid { grid-template-columns: 1.05fr 0.95fr; gap: 40px; }
+}
+.hero-fullbleed {
+  position: relative; min-height: min(76vh, 640px); display: flex; align-items: flex-end; overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.hero-fullbleed-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.hero-fullbleed-scrim {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(8,9,12,0.36) 0%, rgba(8,9,12,0.68) 46%, var(--bg) 100%);
+}
+.hero-fullbleed-inner { position: relative; z-index: 2; padding: 72px 0 48px; max-width: 760px; }
+.hero-clinical-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;
+  margin-top: 28px;
+}
+.hero-clinical-pill {
+  padding: 16px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border);
+}
+.hero-bento {
+  display: grid; gap: 16px; grid-template-columns: 1fr;
+}
+@media (min-width: 860px) {
+  .hero-bento { grid-template-columns: 1.35fr 0.95fr; grid-template-rows: auto auto; }
+  .hero-bento-main { grid-row: span 2; }
+}
+.hero-bento-card {
+  border-radius: 24px; border: 1px solid var(--border); background: var(--surface); padding: 28px;
+}
+.hero-title { font-size: clamp(2rem, 4.6vw, 3.55rem); font-weight: 800; line-height: 1.06; margin-top: 14px; }
+.hero-sub { color: var(--muted); font-size: clamp(0.95rem, 1.8vw, 1.12rem); margin-top: 14px; max-width: 56ch; }
+.hero-fullbleed .hero-sub { color: rgba(248,250,252,0.84); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.hero-media {
+  position: relative; border-radius: 24px; overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface);
+  aspect-ratio: 4 / 3;
+}
+.hero-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.metrics {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border);
+}
+.metric-val { font-family: var(--font-display); font-size: 1.05rem; font-weight: 800; color: var(--text); }
+.metric-lbl { font-size: 0.75rem; color: var(--muted); }
+.section { padding: 36px 0; }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 22px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  min-height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+}
+.chip.active { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.cards-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.card {
+  border-radius: 18px; border: 1px solid var(--border); background: var(--surface);
+  overflow: hidden; display: flex; flex-direction: column;
+}
+.card-img { aspect-ratio: 16 / 10; background: var(--surface-alt); overflow: hidden; }
+.card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-body { padding: 16px; display: flex; flex-direction: column; flex: 1; gap: 8px; }
+.card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card-cat { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.card-price { font-size: 0.88rem; font-weight: 800; color: var(--text); }
+.card-desc { font-size: 0.85rem; color: var(--muted); margin: 0; flex: 1; }
+.gallery-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.gallery-tile { border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; border: 1px solid var(--border); background: var(--surface); }
+.gallery-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.contact-box {
+  border-radius: 24px; border: 1px solid var(--border); background: var(--surface);
+  padding: 26px; display: grid; gap: 22px; grid-template-columns: 1fr;
+}
+@media (min-width: 760px) { .contact-box { grid-template-columns: 1fr 1fr; align-items: center; } }
+.input {
+  width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.9rem;
+}
+.bag-bar {
+  position: sticky; bottom: 14px; margin: 18px auto 0; max-width: 460px;
+  border-radius: 16px; padding: 12px 16px; background: var(--surface-alt);
+  border: 1px solid var(--border); display: none; align-items: center; justify-content: space-between; gap: 12px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+}
+.bag-bar.visible { display: flex; }
+@media (max-width: 640px) { .nav-hide-sm { display: none; } }
+
+```
+
+```js:assets/js/app.js
+// Pedal Prime — Interactive Storefront & Navigation
+(function () {
+  var offerings = [{"id":1,"cat":"Essencial","name":"Bicicletas Chamada Pedal Essencial","price":"Sob Consulta","numPrice":0,"desc":"Atendimento direto para quem busca bicicletas chamada pedal, com resposta rápida e suporte dedicado.","image":"https://i.pinimg.com/originals/58/27/de/5827decff31cecfd516f21339a05b891.jpg","fallback":"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EBicicletas%20Chamada%20Pedal%20Ess%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3EEssencial%3C%2Ftext%3E%3C%2Fsvg%3E"},{"id":2,"cat":"Completo","name":"Bicicletas Chamada Pedal Completo","price":"Mais Escolhido","numPrice":0,"desc":"Solução completa de bicicletas chamada pedal, do primeiro contato até a entrega final.","image":"https://i.pinimg.com/originals/b8/64/7c/b8647c1da4c31d28913d88f121421b6d.jpg","fallback":"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EBicicletas%20Chamada%20Pedal%20Com%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3ECompleto%3C%2Ftext%3E%3C%2Fsvg%3E"},{"id":3,"cat":"Sob Medida","name":"Projeto Sob Medida","price":"Personalizado","numPrice":0,"desc":"Estrutura flexível pensada para as necessidades específicas de quem procura bicicletas chamada pedal.","image":"https://i.pinimg.com/originals/ee/ad/fb/eeadfb4b214018ebfd277e6e319ad0c7.png","fallback":"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20520%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2312121a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231a1a25%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22520%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22650%22%20cy%3D%22110%22%20r%3D%22150%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.22%22%2F%3E%3Ccircle%20cx%3D%22150%22%20cy%3D%22420%22%20r%3D%22180%22%20fill%3D%22%23e11d48%22%20fill-opacity%3D%220.10%22%2F%3E%3Crect%20x%3D%2248%22%20y%3D%22330%22%20width%3D%22704%22%20height%3D%22140%22%20rx%3D%2220%22%20fill%3D%22%2309090d%22%20fill-opacity%3D%220.82%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%3Ctext%20x%3D%2280%22%20y%3D%22388%22%20fill%3D%22%23f4f4f6%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22800%22%3EProjeto%20Sob%20Medida%3C%2Ftext%3E%3Ctext%20x%3D%2280%22%20y%3D%22428%22%20fill%3D%22%239ca3af%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2218%22%3ESob%20Medida%3C%2Ftext%3E%3C%2Fsvg%3E"}];
+  var bagCount = 0;
+  var bagTotal = 0;
+  var activeCat = 'Todos';
+  var hasPrices = false;
+
+  var grid = document.getElementById('offeringsGrid');
+  var filters = document.getElementById('categoryFilters');
+  var bagBar = document.getElementById('bagBar');
+  var bagSummary = document.getElementById('bagSummary');
+  var contactForm = document.getElementById('contactForm');
+  var contactFeedback = document.getElementById('contactFeedback');
+
+  function formatMoney(v) {
+    return 'R$ ' + v.toFixed(2).replace('.', ',');
+  }
+
+  function renderCards() {
+    if (!grid) return;
+    var list = activeCat === 'Todos' ? offerings : offerings.filter(function (o) { return o.cat === activeCat; });
+    grid.innerHTML = '';
+    list.forEach(function (item) {
+      var card = document.createElement('article');
+      card.className = 'card';
+
+      var imgWrap = document.createElement('div');
+      imgWrap.className = 'card-img';
+      var img = document.createElement('img');
+      img.src = item.image;
+      img.alt = item.name;
+      img.setAttribute('referrerpolicy', 'no-referrer');
+      img.onerror = function () { this.src = item.fallback; this.onerror = null; };
+      imgWrap.appendChild(img);
+
+      var body = document.createElement('div');
+      body.className = 'card-body';
+      body.innerHTML =
+        '<div class="card-top"><span class="card-cat">' + item.cat + '</span><span class="card-price">' + item.price + '</span></div>' +
+        '<h3>' + item.name + '</h3>' +
+        '<p class="card-desc">' + item.desc + '</p>';
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-secondary';
+      btn.style.marginTop = '6px';
+      btn.textContent = hasPrices ? 'Adicionar ao pedido' : 'Solicitar detalhes';
+      btn.addEventListener('click', function () {
+        if (hasPrices) {
+          bagCount += 1;
+          bagTotal += Number(item.numPrice || 0);
+          if (bagBar && bagSummary) {
+            bagBar.classList.add('visible');
+            bagSummary.textContent = bagCount + (bagCount === 1 ? ' item · ' : ' itens · ') + formatMoney(bagTotal);
+          }
+        } else {
+          var target = document.getElementById('contato');
+          var msg = document.getElementById('leadMsg');
+          if (msg) msg.value = 'Gostaria de informações sobre: ' + item.name;
+          if (target) target.scrollIntoView({ behavior: 'smooth' });
+        }
+      });
+      body.appendChild(btn);
+
+      card.appendChild(imgWrap);
+      card.appendChild(body);
+      grid.appendChild(card);
+    });
+  }
+
+  if (filters) {
+    filters.querySelectorAll('button[data-cat]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activeCat = btn.getAttribute('data-cat') || 'Todos';
+        filters.querySelectorAll('button').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        renderCards();
+      });
+    });
+  }
+
+  if (contactForm && contactFeedback) {
+    contactForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var nameEl = document.getElementById('leadName');
+      var name = nameEl ? nameEl.value.trim() : '';
+      contactFeedback.textContent = 'Recebemos seu contato' + (name ? ', ' + name : '') + '! Retornaremos em breve.';
+      contactForm.reset();
+    });
+  }
+
+  renderCards();
+})();
+
+```

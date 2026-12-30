@@ -8,7 +8,6 @@ import {
   Mic,
   Plus,
   Search,
-  Sparkles,
   TerminalSquare,
 } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
@@ -2107,18 +2106,6 @@ function LoidWorkspaceApp() {
 
         {activeTab === 'chat' && (
           <>
-            {isStreaming && (
-              <div className="mx-auto w-full max-w-3xl px-3 pb-1 sm:px-5">
-                <div className="loid-glass loid-task-shimmer flex items-center justify-between gap-2 rounded-2xl border-[#C83249]/30 px-3 py-1.5 text-[11px] text-[#F3F2F4]">
-                  <span className="flex items-center gap-2 truncate">
-                    <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#E05267]" />
-                    <span className="truncate font-medium">
-                      LOID está gerando e buscando recursos nas APIs...
-                    </span>
-                  </span>
-                </div>
-              </div>
-            )}
             <Composer
               value={inputValue}
               onChange={setInputValue}

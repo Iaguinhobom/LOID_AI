@@ -12,6 +12,7 @@ import {
   Volume2,
   ZoomIn,
 } from 'lucide-react';
+import { ThinkingIndicator } from './ThinkingIndicator';
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage, LightboxImage, VoiceId } from '../types/chat';
 import { LoidLogo } from './LoidLogo';
@@ -278,12 +279,7 @@ export function MessageList({
               )}
 
               {isThinkingEmpty ? (
-                <div className="flex items-center gap-2 py-2 text-sm text-[#9693A0]">
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249] [animation-delay:-0.2s]" />
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249] [animation-delay:-0.1s]" />
-                  <span className="inline-block h-2 w-2 animate-bounce rounded-full bg-[#C83249]" />
-                  <span className="ml-1 text-xs">Processando resposta…</span>
-                </div>
+                <ThinkingIndicator />
               ) : !message.content.trim() && !(isLastAssistant && isStreaming) ? (
                 <p className="py-1 text-sm text-[#9693A0]">
                   A resposta foi interrompida antes de chegar. Toque em Regenerar.

@@ -13,6 +13,7 @@ import {
   TerminalSquare,
   Video,
 } from 'lucide-react';
+import { GalaxyLogo } from './GalaxyLogo';
 import { useEffect, useRef } from 'react';
 import type { LoidModelOption } from '../types/chat';
 import { getGreetingForHour } from '../utils/chatLogic';
@@ -176,24 +177,7 @@ export function WelcomeScreen({
           <circle cx="28" cy="152" r="2" fill="#E05267" />
         </svg>
 
-        {/* Native transparent RGBA WebP/PNG with high-priority LCP preload */}
-        <picture>
-          <source
-            type="image/webp"
-            srcSet="/assets/loid-galaxy-320.webp 320w, /assets/loid-galaxy.webp 625w"
-            sizes="(max-width: 640px) 144px, 240px"
-          />
-          <img
-            src="/assets/loid-galaxy.png"
-            alt="LOID AI"
-            width={625}
-            height={450}
-            loading="eager"
-            decoding="sync"
-            fetchPriority="high"
-            className="loid-galaxy-animated pointer-events-none relative h-28 w-36 select-none object-contain drop-shadow-[0_6px_22px_rgba(200,50,73,0.22)] sm:h-48 sm:w-60"
-          />
-        </picture>
+        <GalaxyLogo />
       </div>
 
       {activeProjectName && (

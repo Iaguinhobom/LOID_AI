@@ -39,6 +39,7 @@ import {
   buildStructuredGameBrief,
 } from './gamePipeline';
 import { forgeProject } from './studioForge';
+import { isVoxelRequest, VOXEL_CRAFT_HTML } from './kits/voxelCraft';
 import {
   buildOperationalStepSummary,
   classifyRequestComplexity,
@@ -4588,6 +4589,20 @@ export async function runObitoTechChat(params: {
     const kind = skillResult.preferGameCodingChain ? 'game' : 'site';
     const nameOf = (id?: string) => poolModels.find((m) => m.id === id)?.name || id || '';
     const started = Date.now();
+    // Jogo de blocos: motor próprio, pronto e testado, avisado como tal.
+    if (kind === 'game' && isVoxelRequest(skillResult.rawQuery || lastMsg.rawContent)) {
+      return {
+        ok: true,
+        text: `LOID Craft: base de blocos em modo criativo do próprio LOID (motor pronto).\n\n\`\`\`html:loid_game.html\n${VOXEL_CRAFT_HTML}\n\`\`\``,
+        usedModelId: primary.id,
+        usedModelName: 'LOID Craft · motor próprio',
+        requestedModelId: requestedRawId || primary.id,
+        requestedModelName: primary.name,
+        providerId: 'loid-studio',
+        adapterId: 'voxel-kit',
+        fallbackUsed: false,
+      };
+    }
     const result = await forgeProject({
       kind,
       request: skillResult.rawQuery || lastMsg.rawContent,

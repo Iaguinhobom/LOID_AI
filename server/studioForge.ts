@@ -37,6 +37,9 @@ export function scoreForgeHtml(html: string, kind: ForgeKind, request: string): 
   if (count(/<script\b/gi) !== count(/<\/script>/gi)) return 0;
   if (kind === 'game' && !/requestAnimationFrame|setAnimationLoop/.test(html)) return 0;
   if (/lorem ipsum/i.test(html)) return 0;
+  // Site sem estilo embutido sai como texto solto: recusado.
+  const css = (html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || []).join('').length;
+  if (kind === 'site' && css < 1500 && !/cdn\.tailwindcss\.com/.test(html)) return 0;
 
   const words = [...new Set(request.toLowerCase().match(/[\p{L}]{4,}/gu) || [])].filter((w) => !STOP.has(w));
   const lower = html.toLowerCase();
@@ -100,7 +103,7 @@ export async function forgeProject(input: {
     plan && `Plano:\n${plan}`,
     `Regras: ${RULES[kind]}`,
     images.length ? `Fotos reais para usar:\n${images.join('\n')}` : '',
-    'Responda SOMENTE com um único arquivo HTML completo (CSS e JS dentro), começando em <!DOCTYPE html> e terminando em </html>.',
+    'Responda SOMENTE com um único arquivo HTML completo (CSS completo dentro de <style> no <head>, nunca em arquivo separado; JS dentro), começando em <!DOCTYPE html> e terminando em </html>.',
   ]
     .filter(Boolean)
     .join('\n\n')

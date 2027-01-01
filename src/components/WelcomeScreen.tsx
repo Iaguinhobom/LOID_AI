@@ -14,7 +14,7 @@ import {
   Video,
 } from 'lucide-react';
 import { GalaxyLogo } from './GalaxyLogo';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LoidModelOption } from '../types/chat';
 import { getGreetingForHour } from '../utils/chatLogic';
 
@@ -65,6 +65,46 @@ const NATURAL_SUGGESTIONS = [
     icon: Music,
   },
 ];
+
+const HINTS = [
+  'O que vamos criar hoje?',
+  'Um jogo 3D em poucos minutos?',
+  'Um site com domínio próprio?',
+  'Bora achar aquela música?',
+];
+
+/** Frases que se digitam sozinhas; para enquanto a pessoa escreve. */
+function TypingHint() {
+  const [text, setText] = useState(HINTS[0]);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let phrase = 0;
+    let size = HINTS[0].length;
+    let step = -1;
+    let timer = 0;
+    const tick = () => {
+      let wait = step > 0 ? 55 : 28;
+      const busy = document.hidden || document.activeElement?.id === 'loid-composer-input';
+      if (!busy) {
+        size += step;
+        setText(HINTS[phrase].slice(0, size));
+        if (size <= 0) {
+          phrase = (phrase + 1) % HINTS.length;
+          step = 1;
+        } else if (step > 0 && size >= HINTS[phrase].length) {
+          step = -1;
+          wait = 2600;
+        }
+      } else {
+        wait = 500;
+      }
+      timer = window.setTimeout(tick, wait);
+    };
+    timer = window.setTimeout(tick, 2600);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <span className="loid-typing">{text}</span>;
+}
 
 export function WelcomeScreen({
   userName,
@@ -149,7 +189,7 @@ export function WelcomeScreen({
       </h1>
 
       <p className="loid-hero-sub mt-1 max-w-lg text-[11.5px] leading-relaxed text-[#9693A0] sm:text-[13.5px]">
-        O que vamos criar hoje?
+        <TypingHint />
       </p>
 
       <div className="loid-bento mt-4 grid w-full grid-cols-2 gap-2.5">

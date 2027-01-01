@@ -389,6 +389,7 @@ export function Composer({
             id="loid-composer-input"
             ref={textareaRef}
             rows={1}
+            autoComplete="off"
             value={value}
             maxLength={MAX_MESSAGE_CHARS}
             onChange={(e) => onChange(e.target.value)}

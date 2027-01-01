@@ -1984,7 +1984,7 @@ function LoidWorkspaceApp() {
           {activeTab === 'projects' && (
             <motion.div
               key="tab-projects"
-              initial={{ opacity: 0, x: tabDirection * 12 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="flex min-h-0 flex-1 flex-col overflow-y-auto"
@@ -2015,7 +2015,7 @@ function LoidWorkspaceApp() {
           {activeTab === 'terminal' && (
             <motion.div
               key="tab-terminal"
-              initial={{ opacity: 0, x: tabDirection * 12 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="flex min-h-0 flex-1 flex-col overflow-y-auto"
@@ -2038,7 +2038,7 @@ function LoidWorkspaceApp() {
           {activeTab === 'artifacts' && (
             <motion.div
               key="tab-artifacts"
-              initial={{ opacity: 0, x: tabDirection * 12 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="flex min-h-0 flex-1 flex-col overflow-y-auto"
@@ -2063,7 +2063,7 @@ function LoidWorkspaceApp() {
           {activeTab === 'chat' && (
             <motion.div
               key="tab-chat"
-              initial={{ opacity: 0, x: tabDirection * 12 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               className="flex min-h-0 flex-1 flex-col overflow-y-auto"

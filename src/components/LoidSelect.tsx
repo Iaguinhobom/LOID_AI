@@ -173,9 +173,8 @@ export function LoidSelect({
       requestAnimationFrame(() => {
         if (window.innerWidth >= 640) {
           desktopSearchInputRef.current?.focus();
-        } else {
-          mobileSearchInputRef.current?.focus();
         }
+        // No celular o teclado só abre quando a pessoa toca na busca.
       });
     }
     const onPointerDown = (e: MouseEvent) => {
@@ -344,6 +343,8 @@ export function LoidSelect({
                       <input
                         ref={mobileSearchInputRef}
                         type="text"
+                          autoComplete="off"
+                          enterKeyHint="search"
                         value={query}
                         onChange={(e) => {
                           setQuery(e.target.value);
@@ -490,6 +491,8 @@ export function LoidSelect({
                         <input
                           ref={desktopSearchInputRef}
                           type="text"
+                          autoComplete="off"
+                          enterKeyHint="search"
                           value={query}
                           onChange={(e) => {
                             setQuery(e.target.value);

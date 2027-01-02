@@ -291,7 +291,7 @@ export function SettingsModal({
               )}
 
               {/* Grouped Menu List */}
-              <div className="loid-glass overflow-hidden rounded-2xl">
+              <div className="loid-glass loid-settings-list overflow-hidden rounded-2xl">
                 {filteredRows.length === 0 ? (
                   <p className="px-4 py-6 text-center text-xs text-[#9693A0]">
                     Nenhuma opção encontrada para &ldquo;{searchQuery}&rdquo;.
@@ -313,7 +313,8 @@ export function SettingsModal({
                         key={row.id}
                         type="button"
                         onClick={() => setSection(row.id)}
-                        className={`flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#191923] ${
+                        data-row={row.id}
+                        className={`loid-settings-row flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#191923] ${
                           idx > 0 ? 'border-t border-white/[0.07]' : ''
                         }`}
                       >

@@ -64,7 +64,6 @@ import {
   validateIncomingHostedPayload,
   type HostedSiteRecord,
 } from './server/siteHosting';
-import { buildProjectZipBuffer } from './server/devZipExporter';
 import {
   CONNECTOR_SESSION_COOKIE,
   OAUTH_PROVIDER_CONFIGS,
@@ -1729,18 +1728,6 @@ async function startServer() {
       })}\n\n`
     );
     res.end();
-  });
-
-  app.get('/api/dev-export/LOID_AI_ATUALIZADO.zip', (_req: Request, res: Response) => {
-    try {
-      const zipBuf = buildProjectZipBuffer(__dirname);
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="LOID_AI_ATUALIZADO.zip"');
-      res.setHeader('Cache-Control', 'no-store');
-      res.send(zipBuf);
-    } catch (err) {
-      res.status(500).json({ error: `Erro ao gerar pacote: ${String(err).slice(0, 120)}` });
-    }
   });
 
   if (!isProd) {

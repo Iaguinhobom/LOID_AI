@@ -6,7 +6,7 @@
 
 - **Cofre Criptografado (`server/providerVault.ts` e `server/connectorVault.ts`)**:
   - Chaves de API pessoais e tokens OAuth são armazenados com **AES-256-GCM** no servidor, usando cookies assinados por sessão (`HttpOnly`, `Secure`, `SameSite=None`).
-  - Nenhuma chave secreta trafega em `src/`, `localStorage`, Firestore, mensagens de erro ou no exportador ZIP (`server/devZipExporter.ts`).
+  - Nenhuma chave secreta trafega em `src/`, `localStorage`, Firestore, mensagens de erro.
 - **Guarda Anti-SSRF (`isAllowedAdapterEndpoint` / `isAllowedMediaProxyTarget`)**:
   - Bloqueia protocolos não-HTTP(S), `localhost`, `.internal`, `.local`, endereços IPv4 privados (`10.x`, `127.x`, `169.254.x`, `172.16-31.x`, `192.168.x`) e IPv6 loopback/link-local (`::1`, `fc00:`, `fe80:`).
 
@@ -27,4 +27,4 @@ Ambas as execuções expõem os mesmos contratos críticos:
 - `GET /api/tasks`, `POST /api/tasks/:id/cancel`, `DELETE /api/tasks/:id`
 - `GET /api/skills`, `GET /api/workflows`, `POST /api/workflows`, `POST /api/workflows/run`, `POST /api/workflows/runs/:id/approve`, `POST /api/workflows/runs/:id/cancel`
 - `POST /api/chat` (retornando `requestedModel`, `model`, `providerId`, `adapterId`, `fallbackUsed`, `fallbackReason`, `orchestrationSteps`), `POST /api/voice/turn`, `/api/sites/*`, `/s/:slug`
-- Somente local em desenvolvimento (`server.ts`): `/api/dev-export/LOID_AI_ATUALIZADO.zip` e persistência em disco local (`.loid-tasks.json`, `.loid-eval.json`, `.loid-sites.json`, `.loid-vault.enc`) — ausentes no Worker por ausência de sistema de arquivos persistente.
+- Somente local em desenvolvimento (`server.ts`): persistência em disco local (`.loid-tasks.json`, `.loid-eval.json`, `.loid-sites.json`, `.loid-vault.enc`) — ausentes no Worker por ausência de sistema de arquivos persistente.
